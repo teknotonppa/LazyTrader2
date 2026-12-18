@@ -546,6 +546,7 @@ async function searchTrade() {
       :item="item"
       :options="settings?.trade"
       :league="league"
+      :price-units="settings?.prices?.enabled ? settings.prices.units : []"
       @back="toggleTrade"
       @layout="onLayout"
     />

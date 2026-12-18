@@ -535,6 +535,16 @@ const FR: Record<string, string> = {
   "A Normal or Magic item is a crafting base: items of another rarity with the same modifiers are priced differently.":
     "Un objet normal ou magique est une base de craft : les objets d'une autre rareté aux mêmes modificateurs n'ont pas le même prix.",
   "Open affixes": "Affixes libres",
+  "Attacks per Second": "Attaques par seconde",
+  "Critical Hit Chance": "Chances de coup critique",
+  Estimate: "Estimation",
+  "{n} listings": "{n} annonces",
+  "few listings: a rough estimate": "peu d'annonces : estimation grossière",
+  "The middle of the {n} cheapest listings counted, in poe.ninja currency values. Listings marked ? are left out.":
+    "Le milieu des {n} annonces les moins chères comptées, aux valeurs de poe.ninja. Les annonces marquées ? sont écartées.",
+  "The same seller again: counted once in the estimate": "Le même vendeur encore : compté une fois dans l'estimation",
+  "Far cheaper than the others and not Instant Buyout: often not a real offer, left out of the estimate":
+    "Bien moins cher que les autres et sans achat instantané : souvent pas une vraie offre, écarté de l'estimation",
   "Fire, cold and lightning resistances": "Résistances au feu, au froid et à la foudre",
   "Any element: searched as total Elemental Resistance (30% Lightning finds 30% Fire too)":
     "N'importe quel élément : cherchées en Résistance élémentaire totale (30 % foudre trouve aussi 30 % feu)",

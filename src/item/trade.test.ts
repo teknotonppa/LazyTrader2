@@ -305,6 +305,23 @@ describe("tradeQuery", () => {
     expect(found.rows.some((r) => r.group === "weapon" && r.target.id === "pdps")).toBe(true);
   });
 
+  it("gives a weapon its attacks per second, unticked at first", () => {
+    const found = tradeRows(parseItem(rareCrossbow)!, data);
+    const aps = found.rows.find((r) => r.target.id === "aps")!;
+    expect(aps.group).toBe("weapon");
+    expect(aps.value).toBeGreaterThan(0);
+    expect(presetPicks(found, "similar", OPTIONS)[aps.key]).toEqual({ checked: false, min: aps.value });
+  });
+
+  it("gives a weapon its critical hit chance, in percent, unticked at first", () => {
+    const sword = parseItem(magicSword)!;
+    expect(sword.weapon?.critChance).toBe(5);
+    const found = tradeRows(sword, data);
+    const crit = found.rows.find((r) => r.target.id === "crit")!;
+    expect([crit.group, crit.value]).toEqual(["weapon", 5]);
+    expect(presetPicks(found, "similar", OPTIONS)[crit.key].checked).toBe(false);
+  });
+
   it("opens the search on the trade site for the league", () => {
     const url = tradeUrl(tradeSearch(gloves, data).query, "Conquerors of Wraeclast");
     expect(url.startsWith("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=")).toBe(true);

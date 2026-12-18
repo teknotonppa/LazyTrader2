@@ -3,7 +3,7 @@
 // prefixes, suffixes), each with its lowest value, pre-ticked by tier; then one click opens the
 // search on the official trade site. LazyPoe2 sends no request to the trade site itself.
 import { listingItem, type ListingItem } from "../item/listing-item";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, h, nextTick, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { modData } from "../mod-data";
@@ -26,8 +26,16 @@ import {
 } from "../item/trade";
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
+import { COUNTED, estimatePrice, pickUnit, type Flag } from "../item/estimate";
+import { formatPrice, prices, PRICE_UNITS } from "../prices";
 
-const props = defineProps<{ item: ParsedItem; options?: Partial<TradeOptions>; league: string }>();
+const props = defineProps<{
+  item: ParsedItem;
+  options?: Partial<TradeOptions>;
+  league: string;
+  /** Units chosen for poe.ninja prices (Options → Prices); none: prices off, no estimate. */
+  priceUnits?: string[];
+}>();
 const emit = defineEmits<{ back: []; layout: [] }>();
 
 const opts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
@@ -283,6 +291,31 @@ watch(found, () => {
   searchPrices();
 }, { immediate: true });
 
+// Estimate: the listings in one currency (poe.ninja's values for the same league), misleading ones left out.
+const estimate = computed(() => {
+  const r = results.value;
+  const s = prices.snapshot;
+  if (!r || !s || !props.priceUnits?.length || s.league !== props.league) return undefined;
+  return estimatePrice(r.listings, s);
+});
+/** "12 [Exalted Orb icon]", "1.5 [Divine Orb icon]": a value of the league's primary currency in the chosen unit that suits it. */
+function Money({ value }: { value: number }) {
+  const s = prices.snapshot;
+  const units = PRICE_UNITS.filter((u) => props.priceUnits?.includes(u.id) && s?.units[u.id]).map((u) => ({ id: u.id, value: s!.units[u.id]! }));
+  const unit = pickUnit(value, units);
+  if (!unit) return null;
+  const def = PRICE_UNITS.find((u) => u.id === unit.id)!;
+  const icon = currencyIcon(unit.id);
+  return h("span", { class: "money", title: def.name }, [
+    formatPrice(value / unit.value),
+    icon ? h("img", { src: icon, alt: def.short }) : ` ${def.short}`,
+  ]);
+}
+const FLAG_TITLES: Record<Flag, string> = {
+  seller: "The same seller again: counted once in the estimate",
+  cheap: "Far cheaper than the others and not Instant Buyout: often not a real offer, left out of the estimate",
+};
+
 /** The search on the trade site (to see the item, or use its Travel to Hideout button). */
 /** Travel to the seller's hideout, as the trade site's button (one click, one request). */
 async function travel(l: Listing) {
@@ -453,10 +486,23 @@ function openListing(l: Listing) {
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
           <span v-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
         </p>
+        <p
+          v-if="estimate"
+          class="estimate"
+          :title="t('The middle of the {n} cheapest listings counted, in poe.ninja currency values. Listings marked ? are left out.', { n: COUNTED })"
+        >
+          {{ t("Estimate") }}: <strong>~<Money :value="estimate.value" /></strong>
+          <span class="range">
+            (<template v-if="estimate.low !== estimate.high"><Money :value="estimate.low" /> – <Money :value="estimate.high" />, </template>{{ t("{n} listings", { n: estimate.used }) }})
+          </span>
+          <span v-if="estimate.used < 3" class="few">· {{ t("few listings: a rough estimate") }}</span>
+        </p>
         <table v-if="results.listings.length">
-          <template v-for="l in results.listings" :key="l.id">
-          <tr :class="{ open: opened[l.id] }">
-            <td class="amount">{{ l.amount }}</td>
+          <template v-for="(l, i) in results.listings" :key="l.id">
+          <tr :class="{ open: opened[l.id], flagged: estimate?.flags[i] }">
+            <td class="amount">
+              <span v-if="estimate?.flags[i]" class="flag" :title="t(FLAG_TITLES[estimate.flags[i]])">?</span>{{ l.amount }}
+            </td>
             <td class="currency">
               <img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" alt="" />{{ currencyName(l.currency) }}
             </td>
@@ -585,6 +631,14 @@ function openListing(l: Listing) {
 .prices { margin-top: 0.4rem; border-top: 1px solid #3a342a; padding-top: 0.3rem; }
 .prices .total { margin: 0 0 0.2rem; color: #c9c2ad; font-size: 0.85em; }
 .prices .stale { color: #d8b36a; }
+.prices .estimate { margin: 0 0 0.3rem; color: #c9c2ad; font-size: 0.9em; cursor: help; }
+.prices .estimate strong { color: #2fd6a6; font-size: 1.1em; }
+.prices .estimate .range { color: #8a8170; font-size: 0.9em; }
+.prices .estimate :deep(.money img) { width: 1.35em; height: 1.35em; vertical-align: middle; margin-left: 0.1rem; }
+.prices .estimate .range :deep(.money img) { width: 1.15em; height: 1.15em; }
+.prices .estimate .few { color: #d8b36a; font-size: 0.9em; }
+.prices tr.flagged td { opacity: 0.5; }
+.prices .flag { margin-right: 0.3rem; color: #d8b36a; font-weight: 600; cursor: help; }
 .prices .error { margin: 0; color: #ff8a7a; font-size: 0.85em; }
 .prices table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
 .prices td { padding: 0.12rem 0.25rem; border-bottom: 1px solid #241f18; color: #c9c2ad; }

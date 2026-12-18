@@ -416,6 +416,13 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     add("pdps", "Physical DPS", dps.physicalAtQ20 ?? dps.physical, physical, q20 ? dps.physical : undefined);
     add("edps", "Elemental DPS", dps.elemental, elemental);
     add("dps", "Total DPS", dps.total - dps.physical + (dps.physicalAtQ20 ?? dps.physical), [...new Set([...physical, ...elemental])], q20 ? dps.total : undefined);
+    // The weapon's own speed, base and modifiers together: unticked at first (the DPS has it already),
+    // for builds that need a speed. Not linked to the attack speed modifier, so it never ticks it.
+    const aps = item.weapon?.attacksPerSecond;
+    if (aps) rows.push({ key: "w-aps", group: "weapon", label: "Attacks per Second", target: { kind: "equipment", id: "aps" }, value: round(aps) });
+    // The same for its critical hit chance (in percent, as the trade site's "crit").
+    const crit = item.weapon?.critChance;
+    if (crit) rows.push({ key: "w-crit", group: "weapon", label: "Critical Hit Chance", target: { kind: "equipment", id: "crit" }, value: round(crit) });
   }
 
   // Armour pieces: the defence values (at 20% quality, as the trade site counts them), from the

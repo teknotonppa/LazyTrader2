@@ -11,6 +11,8 @@ export interface WeaponStats {
   elemental: Range[];
   chaos?: Range;
   attacksPerSecond: number;
+  /** "Critical Hit Chance: 5.00%", in percent. */
+  critChance?: number;
 }
 
 const NUMBER = String.raw`\d+(?:[.,]\d+)?`;
@@ -21,6 +23,8 @@ const LINES = {
     /^(?:Elemental Damage|Fire Damage|Cold Damage|Lightning Damage|D[ée]g[âa]ts (?:[ée]l[ée]mentaires|de feu|de froid|de foudre)) ?: (.+)$/i,
   chaos: /^(?:Chaos Damage|D[ée]g[âa]ts de chaos) ?: (.+)$/i,
   attacksPerSecond: new RegExp(String.raw`^(?:Attacks per Second|Attaques par seconde) ?: (${NUMBER})`, "i"),
+  // French label not seen in a copy yet: read loosely.
+  critChance: new RegExp(String.raw`^(?:Critical (?:Hit|Strike) Chance|Chances? de coup critique) ?: (${NUMBER}) ?%`, "i"),
 };
 
 const ranges = (text: string): Range[] => [...text.matchAll(RANGE)].map((m) => [Number(m[1]), Number(m[2])]);
@@ -34,15 +38,17 @@ export function parseWeaponStats(lines: string[]): WeaponStats | undefined {
   const elemental: Range[] = [];
   const chaos: Range[] = [];
   let aps: number | undefined;
+  let crit: number | undefined;
   for (const line of lines) {
     const text = line.trim();
     let m: RegExpExecArray | null;
     if ((m = LINES.attacksPerSecond.exec(text))) aps = Number(m[1].replace(",", "."));
+    else if ((m = LINES.critChance.exec(text))) crit = Number(m[1].replace(",", "."));
     else if ((m = LINES.physical.exec(text))) physical.push(...ranges(m[1]));
     else if ((m = LINES.chaos.exec(text))) chaos.push(...ranges(m[1]));
     else if ((m = LINES.elemental.exec(text))) elemental.push(...ranges(m[1]));
   }
-  if (aps) stats = { physical: sum(physical), elemental, chaos: sum(chaos), attacksPerSecond: aps };
+  if (aps) stats = { physical: sum(physical), elemental, chaos: sum(chaos), attacksPerSecond: aps, critChance: crit };
   return stats;
 }
 

@@ -42,6 +42,12 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
    - **Resistanssit:** asetus "Fire, cold and lightning resistances": oletuksena "any element",
      eli yksikin elementti haetaan `total Elemental Resistance` -totalina, eikä elementin modiriviä
      ruksata "Both"-tilassa (Similar). Chaos haetaan aina erikseen. "Same elements" = vanha tapa.
+   - **Hinta-arvio** (`src/item/estimate.ts`): tulosten yllä "Estimate: ~X" = 5 halvimman lasketun
+     listauksen mediaani poe.ninjan kursseilla, valuutan kuvakkeella; yksikkö Options → Prices
+     -valinnoista (suurin, jota arvo on vähintään 1). Pois jätetään (himmennetty, "?"): sama myyjä
+     uudestaan ja In Person -listaus alle puolet mediaanista. Näkyy vain, kun poe.ninja-hinnat päällä.
+   - **Aseen rivit:** "Attacks per Second" (`aps`) ja "Critical Hit Chance" (`crit`, prosentteina),
+     ei ruksattuina oletuksena.
    - Tunnettu, jo ennestään kaatuva testi: "searches a rune's local stats…" (fixturen CRLF-rivinvaihdot).
 
 ## Muutokset asetuksiin (ei koodia)
