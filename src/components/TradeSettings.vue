@@ -3,7 +3,7 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { DEFAULT_TRADE_OPTIONS, LISTED_WITHIN, SALE_TYPES, type AlwaysTick, type ListedWithin } from "../item/trade";
+import { DEFAULT_TRADE_OPTIONS, LISTED_WITHIN, PROFILES, SALE_TYPES, type AlwaysTick, type ListedWithin, type ProfileSetting } from "../item/trade";
 import type { SaleType } from "../settings";
 import { t } from "../i18n";
 import TradeLoginSettings from "./TradeLoginSettings.vue";
@@ -63,7 +63,17 @@ onUnmounted(() => unlisten?.());
       {{ t("Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search; then open it on the trade site. Alt + T opens the search straight in your browser. Both search in the league chosen at the top of the options.") }}
     </p>
 
-    <p class="name">{{ t("Items searched") }}</p>
+    <div class="row">
+      <span class="name">{{ t("Profile at first") }}</span>
+      <select :value="trade().profile ?? 'auto'" @change="update({ profile: ($event.target as HTMLSelectElement).value as ProfileSetting })">
+        <option value="auto">{{ t("Auto: Crafting base for Normal and Magic items, Sell otherwise") }}</option>
+        <option v-for="p in PROFILES" :key="p.id" :value="p.id">{{ t(p.label) }}</option>
+      </select>
+    </div>
+    <p v-for="p in PROFILES" :key="p.id" class="help">{{ t(p.label) }}: {{ t(p.help) }}.</p>
+    <p class="help">{{ t("Switch it in the price check at any time. The settings below are those of Sell; the other profiles change some of them.") }}</p>
+
+    <p class="name next">{{ t("Items searched") }}</p>
     <label class="check">
       <input type="radio" name="trade-base" :checked="!trade().sameBase" @change="update({ sameBase: false })" />
       {{ t("Any item of the same kind (any body armour, any ring…): more results, a better idea of the price") }}

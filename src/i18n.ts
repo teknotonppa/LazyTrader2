@@ -565,6 +565,18 @@ const FR: Record<string, string> = {
   "{total} results, {used} listings counted, the dearest {spread}× the cheapest. Reliable: 20 results or more, 5 listings counted, within 1.5×. Rough: under 5 results, under 3 listings or 3× apart.":
     "{total} résultats, {used} annonces comptées, la plus chère à {spread}× la moins chère. Fiable : 20 résultats ou plus, 5 annonces comptées, à 1,5× près. Grossière : moins de 5 résultats, moins de 3 annonces ou 3× d'écart.",
   "Compared with:": "Comparé avec :",
+  Sell: "Vente",
+  "Crafting base": "Base de craft",
+  Levelling: "Leveling",
+  "Its price, to sell it: as the options say": "Son prix, pour le vendre : comme le disent les options",
+  "The same base and rarity, item level or more, open slots, the modifiers themselves":
+    "La même base et rareté, niveau d'objet ou plus, emplacements libres, les modificateurs eux-mêmes",
+  "Gear to buy while levelling: any base or rarity, needing its level or less":
+    "De l'équipement à acheter en leveling : toute base ou rareté, demandant son niveau ou moins",
+  "Profile at first": "Profil au départ",
+  "Auto: Crafting base for Normal and Magic items, Sell otherwise": "Auto : Base de craft pour les objets normaux et magiques, Vente sinon",
+  "Switch it in the price check at any time. The settings below are those of Sell; the other profiles change some of them.":
+    "Changez-le à tout moment dans le price check. Les réglages ci-dessous sont ceux de Vente ; les autres profils en changent certains.",
   "Few results: searched again without {filters}.": "Peu de résultats : cherché à nouveau sans {filters}.",
   Undo: "Annuler",
   "Search again with your ticks as they were": "Chercher à nouveau avec vos cases comme avant",

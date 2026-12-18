@@ -15,6 +15,11 @@ import {
   LISTED_WITHIN,
   looseningRank,
   MAX_LOOSENING,
+  PROFILES,
+  profileFor,
+  startFilters,
+  withProfile,
+  type Profile,
   presetPicks,
   sameRarityAtFirst,
   SALE_TYPES,
@@ -41,15 +46,19 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ back: []; layout: [] }>();
 
-const opts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
-const found = computed(() => tradeRows(props.item, modData, opts.value));
+/** The options as set (Options → Price check). */
+const baseOpts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
+/** What the search is for (Sell, Crafting base, Levelling): its options on top of the user's. */
+const profile = ref<Profile>(profileFor(props.item, props.options?.profile));
+const opts = computed<TradeOptions>(() => withProfile(baseOpts.value, profile.value));
+// The rows don't depend on the profile: switching it mustn't make them anew (and search twice).
+const found = computed(() => tradeRows(props.item, modData, { resistances: baseOpts.value.resistances }));
 const sameBase = ref(opts.value.sameBase);
 /** Only items of the item's rarity: on at first for a Normal or Magic item (a crafting base). */
 const sameRarity = ref(sameRarityAtFirst(found.value.rarity));
-/** Only items of at least this item level: on at first for a Normal or Magic item (a base, worth what can still roll on it). */
 const RARITY_LABELS = { normal: "Only Normal items", magic: "Only Magic items", rare: "Only Rare items" } as const;
-const isBase = () => props.item.rarity === "Normal" || props.item.rarity === "Magic";
-const minItemLevel = ref(isBase());
+/** Only items of at least this item level (what can still roll on them): at first as the profile says. */
+const minItemLevel = ref(false);
 const ilvlLimit = ref(props.item.itemLevel ?? 1);
 function setIlvlLimit(text: string) {
   const n = Math.round(Number(text));
@@ -72,17 +81,24 @@ function apply(p: Preset) {
   preset.value = p;
   picks.value = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value });
 }
-// A new item: back to the options' defaults.
+/** The panel's filters and ticks at first, as the options and the profile say. */
+function resetFilters() {
+  const o = opts.value;
+  const start = startFilters(props.item, o);
+  sameBase.value = o.sameBase;
+  sameRarity.value = o.sameRarity ?? sameRarityAtFirst(found.value.rarity);
+  minItemLevel.value = start.minItemLevel !== undefined;
+  ilvlLimit.value = props.item.itemLevel ?? 1;
+  maxRequiredLevel.value = start.maxRequiredLevel !== undefined;
+  levelLimit.value = props.item.requiredLevel ?? 1;
+  apply("similar");
+}
+// A new item: its profile, and back to the options' defaults.
 watch(
   found,
   () => {
-    sameBase.value = opts.value.sameBase;
-    sameRarity.value = sameRarityAtFirst(found.value.rarity);
-    minItemLevel.value = isBase();
-    ilvlLimit.value = props.item.itemLevel ?? 1;
-    maxRequiredLevel.value = false;
-    levelLimit.value = props.item.requiredLevel ?? 1;
-    apply("similar");
+    profile.value = profileFor(props.item, props.options?.profile);
+    resetFilters();
   },
   { immediate: true },
 );
@@ -365,13 +381,23 @@ async function runSearch(fetchIf: (total: number) => boolean) {
   }
 }
 // Each new item: its prices searched once, right away (two requests).
-watch(found, () => {
+/** From scratch: no result, the first search (loosened if it finds too few). */
+function searchAnew() {
   results.value = null;
   loosened.value = null;
   searchRun++;
   loosening.value = false;
   searchPrices(true);
-}, { immediate: true });
+}
+watch(found, searchAnew, { immediate: true });
+
+/** Another profile: its filters and ticks, searched at once (one search, loosened like the first). */
+function setProfile(p: Profile) {
+  if (p === profile.value || loading.value || loosening.value) return;
+  profile.value = p;
+  resetFilters();
+  searchAnew();
+}
 
 // Estimate: the listings in one currency (poe.ninja's values for the same league), misleading ones left out.
 const estimate = computed(() => {
@@ -529,6 +555,18 @@ function openListing(l: Listing) {
       <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}<template v-if="listedLabel"> · {{ listedLabel }}</template></p>
     </header>
 
+    <div class="profiles">
+      <button
+        v-for="p in PROFILES"
+        :key="p.id"
+        :class="{ active: profile === p.id }"
+        :title="t(p.help)"
+        :disabled="loading || loosening"
+        @click="setProfile(p.id)"
+      >
+        {{ t(p.label) }}
+      </button>
+    </div>
     <div class="presets">
       <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
         {{ t("Similar") }}
@@ -760,6 +798,15 @@ function openListing(l: Listing) {
 .head h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
 .meta { margin: 0.1rem 0 0.2rem; color: #8a8170; font-size: 0.8em; }
 .presets { display: flex; gap: 0.3rem; }
+.profiles { display: flex; gap: 0; margin-bottom: 0.1rem; }
+.profiles button {
+  flex: 1; background: #17140f; color: #a59e8a; border: 1px solid #3a342a; padding: 0.2rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.85em;
+}
+.profiles button + button { border-left: none; }
+.profiles button:first-child { border-radius: 4px 0 0 4px; }
+.profiles button:last-child { border-radius: 0 4px 4px 0; }
+.profiles button.active { background: #1f3a2f; color: #2fd6a6; border-color: #2fd6a6; }
+.profiles button:disabled { cursor: default; }
 .presets button, .actions button {
   background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; font: inherit; font-size: 0.85em;
 }

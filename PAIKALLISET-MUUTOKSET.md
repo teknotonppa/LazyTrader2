@@ -57,6 +57,11 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      → sama base → sama harvinaisuus → huonoimman tierin modi), enintään 2 lisähakua; totaleihin,
      defenceihin, DPS:ään ja uniqueihin ei kosketa. Paneelissa "Few results: searched again without …"
      ja Undo. Käsin painettu "Search prices" ei löysennä. Asetus Options → Price check (oletus päällä).
+   - **Profiilit:** paneelin yläosassa Sell / Crafting base / Levelling. Sell = asetukset sellaisenaan;
+     Crafting base = sama base ja harvinaisuus (myös rare), ilvl ≥ oma aina, vapaat paikat ruksattuina
+     myös rarella, modit modeittain (ei totaleina); Levelling = requires level ≤ itemin taso, kaikki
+     baset ja harvinaisuudet, ei ilvl- eikä vapaiden paikkojen rajausta. Oletus "Auto": Normal/Magic →
+     Crafting base, muut → Sell (Options → Price check → Profile at first). Koskee myös Alt+T:tä.
    - **"Ei kannata myydä":** arvio alle rajan (Options → Price check, oletus 2 ex, 0 = pois) →
      keltainen huomautus.
    - **Löysennysnapit:** 0 tulosta → nappi jokaisesta päällä olevasta rajauksesta; painallus poistaa

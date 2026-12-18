@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, looseningRank, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
+import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
 /** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
 const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, tierFloor: false };
@@ -490,5 +490,49 @@ describe("loosening order", () => {
   it("never drops a total, a defence, a DPS or a unique's line", () => {
     for (const r of [row({ group: "total" }), row({ group: "defence" }), row({ group: "weapon", key: "w-pdps" }), row({ group: "unique" })])
       expect(looseningRank(r)).toBeUndefined();
+  });
+});
+
+describe("profiles", () => {
+  const gloves = parseItem(rareGloves)!;
+  const sword = parseItem(magicSword)!;
+  const openGloves = parseItem(rareGloves.replace(/\{ Prefix Modifier "Cherub's"[^\n]*\n[^\n]*\n[^\n]*\n/, ""))!;
+  const search = (item: ReturnType<typeof parseItem>, profile: "auto" | "sell" | "craft" | "level") =>
+    (tradeSearch(item!, data, { ...OPTIONS, profile }).query as Query).query;
+
+  it("picks Crafting base for a Normal or Magic item, Sell otherwise, unless one is set", () => {
+    expect(profileFor(sword, "auto")).toBe("craft");
+    expect(profileFor(parseItem(normalFlask)!, undefined)).toBe("craft");
+    expect(profileFor(gloves, "auto")).toBe("sell");
+    expect(profileFor(gloves, "level")).toBe("level");
+  });
+
+  it("Sell: the options as they are", () => {
+    expect(withProfile(OPTIONS, "sell")).toEqual(OPTIONS);
+  });
+
+  it("Crafting base: the same base and rarity, item level, open slots and the modifiers themselves", () => {
+    const q = search(openGloves, "craft");
+    expect(q.type).toBe("Utility Wraps");
+    expect(q.filters.type_filters.filters.rarity.option).toBe("rare");
+    expect(q.filters.type_filters.filters.ilvl).toEqual({ min: 71 });
+    expect(q.stats[0].filters.some((f: { id: string }) => f.id === "pseudo.pseudo_number_of_empty_prefix_mods")).toBe(true);
+    // The modifiers, not their totals.
+    expect(q.stats[0].filters.some((f: { id: string }) => f.id === "pseudo.pseudo_total_life")).toBe(false);
+  });
+
+  it("Levelling: any base or rarity, needing the item's level or less, no item level", () => {
+    const q = search(sword, "level");
+    expect(q.type).toBeUndefined();
+    expect(q.filters.type_filters.filters.rarity.option).toBe("nonunique");
+    expect(q.filters.type_filters.filters.ilvl).toBeUndefined();
+    expect(q.filters.req_filters.filters.lvl).toEqual({ max: 37 });
+    expect(q.stats[0].filters.some((f: { id: string }) => /_empty_/.test(f.id))).toBe(false);
+  });
+
+  it("gives the panel's filters at first", () => {
+    expect(startFilters(gloves, withProfile(OPTIONS, "sell"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: undefined });
+    expect(startFilters(gloves, withProfile(OPTIONS, "craft"))).toEqual({ minItemLevel: 71, maxRequiredLevel: undefined });
+    expect(startFilters(sword, withProfile(OPTIONS, "level"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: 37 });
   });
 });

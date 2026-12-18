@@ -58,6 +58,60 @@ export interface TradeOptions {
   minWorth?: number;
   /** The first search finds under `FEW` items: search again without the least telling filters (up to 2 more searches). */
   autoLoosen?: boolean;
+  /** Open prefixes and suffixes ticked at first: on a Magic item only, on any item, or never. */
+  openSlots?: "magic" | "all" | "none";
+  /** "Item level N or more" at first: for Normal and Magic items (bases), any item, or never. */
+  ilvlFilter?: "bases" | "always" | "never";
+  /** "Requires level N or less" (the item's) at first: for levelling gear. */
+  levelFilter?: boolean;
+  /** The profile picked at first: "auto" (Crafting base for a Normal or Magic item, Sell otherwise) or one of them. */
+  profile?: ProfileSetting;
+}
+
+/**
+ * Price check profiles: what the search is for. Sell: the options as set. Crafting base: the
+ * same base and rarity, item level, open slots and the modifiers themselves (not their totals).
+ * Levelling (buying gear): items the character can wear, any base or rarity.
+ */
+export type Profile = "sell" | "craft" | "level";
+export type ProfileSetting = "auto" | Profile;
+export const PROFILES: { id: Profile; label: string; help: string; options: Partial<TradeOptions> }[] = [
+  { id: "sell", label: "Sell", help: "Its price, to sell it: as the options say", options: {} },
+  {
+    id: "craft",
+    label: "Crafting base",
+    help: "The same base and rarity, item level or more, open slots, the modifiers themselves",
+    options: { sameBase: true, sameRarity: true, ilvlFilter: "always", openSlots: "all", totals: "mods" },
+  },
+  {
+    id: "level",
+    label: "Levelling",
+    help: "Gear to buy while levelling: any base or rarity, needing its level or less",
+    options: { sameBase: false, sameRarity: false, ilvlFilter: "never", openSlots: "none", levelFilter: true },
+  },
+];
+
+/** The profile of an item: the one set, or by the item ("auto": a Normal or Magic item is a crafting base). */
+export function profileFor(item: ParsedItem, setting: ProfileSetting | undefined): Profile {
+  if (setting && setting !== "auto") return setting;
+  return item.rarity === "Normal" || item.rarity === "Magic" ? "craft" : "sell";
+}
+
+/** The options with a profile's on top. */
+export const withProfile = (options: TradeOptions, profile: Profile): TradeOptions => ({
+  ...options,
+  ...PROFILES.find((p) => p.id === profile)!.options,
+});
+
+/** The panel's own filters at first, from the options (a profile's included). */
+export function startFilters(item: ParsedItem, options: TradeOptions): { minItemLevel?: number; maxRequiredLevel?: number } {
+  const base = item.rarity === "Normal" || item.rarity === "Magic";
+  const ilvl = options.ilvlFilter ?? "bases";
+  const unique = item.rarity === "Unique";
+  return {
+    minItemLevel: !unique && item.itemLevel && (ilvl === "always" || (ilvl === "bases" && base)) ? item.itemLevel : undefined,
+    maxRequiredLevel: options.levelFilter && item.requiredLevel ? item.requiredLevel : undefined,
+  };
 }
 
 export type ResistanceSearch = "any" | "same";
@@ -577,7 +631,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       } else if (r.group === "open") {
         // A Magic item is a crafting base: its free slots are much of its worth. A Rare one is
         // priced by its modifiers: asking for a free slot would leave out most items like it.
-        checked = preset === "exact" || found.rarity === "magic";
+        const open = options.openSlots ?? "magic";
+        checked = preset === "exact" || open === "all" || (open === "magic" && found.rarity === "magic");
       } else if (r.group === "implicit") {
         // With any base of its kind: a rolled implicit (a ring's resistance…) tells items apart; a
         // fixed one comes with some bases only ("Bejewelled"), and would search those alone.
@@ -667,9 +722,11 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
 
 /** The search with the "similar" preset (Alt + F before the panel, tests). */
 export function tradeSearch(item: ParsedItem, data: ModData, options: Partial<TradeOptions> = {}): { query: object; found: TradeRows } {
-  const opts = { ...DEFAULT_TRADE_OPTIONS, ...options };
-  // As the panel at first: a Normal or Magic item (a base) among items of its item level or more.
-  if (opts.minItemLevel === undefined && (item.rarity === "Normal" || item.rarity === "Magic")) opts.minItemLevel = item.itemLevel;
+  // As the panel at first: the item's profile, and its filters (item level, required level).
+  const opts = withProfile({ ...DEFAULT_TRADE_OPTIONS, ...options }, profileFor(item, options.profile));
+  const start = startFilters(item, opts);
+  opts.minItemLevel ??= start.minItemLevel;
+  opts.maxRequiredLevel ??= start.maxRequiredLevel;
   const found = tradeRows(item, data, opts);
   return { query: tradeQuery(found, presetPicks(found, "similar", opts), opts, item), found };
 }
