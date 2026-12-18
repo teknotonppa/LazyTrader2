@@ -48,6 +48,15 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      uudestaan ja In Person -listaus alle puolet mediaanista. Näkyy vain, kun poe.ninja-hinnat päällä.
    - **Aseen rivit:** "Attacks per Second" (`aps`) ja "Critical Hit Chance" (`crit`, prosentteina),
      ei ruksattuina oletuksena.
+   - **"Ei kannata myydä":** arvio alle rajan (Options → Price check, oletus 2 ex, 0 = pois) →
+     keltainen huomautus.
+   - **Löysennysnapit:** 0 tulosta → nappi jokaisesta päällä olevasta rajauksesta; painallus poistaa
+     sen ja hakee uudestaan (yksi haku per painallus).
+
+3. **Paremmat asebaset levuttaessa** (`src/item/bases.ts`): ei-unique-aseen näkymässä DPS-rivin alla
+   "Base level N · better: X lvl M +P% …" = enintään 3 myöhemmin tippuvaa samanlaista basea, joista
+   jokainen hakkaa kovempaa (basen fyysinen DPS ilman modeja). Runeforged/Runemastered/[DNT] pois.
+   Piilotettavissa: Options → Overlay → "Better weapon bases (levelling)".
    - Tunnettu, jo ennestään kaatuva testi: "searches a rune's local stats…" (fixturen CRLF-rivinvaihdot).
 
 ## Muutokset asetuksiin (ei koodia)

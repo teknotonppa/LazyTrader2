@@ -311,6 +311,39 @@ function Money({ value }: { value: number }) {
     icon ? h("img", { src: icon, alt: def.short }) : ` ${def.short}`,
   ]);
 }
+/** The estimate is under the user's "not worth listing" limit (Exalted Orbs). */
+const notWorth = computed(() => {
+  const limit = opts.value.minWorth ?? 0;
+  const ex = prices.snapshot?.units.exalted;
+  return !!estimate.value && limit > 0 && !!ex && estimate.value.value / ex < limit;
+});
+
+/**
+ * No result: what the search could do without, each one click (one search). The panel's own
+ * filters first, then the ticked rows, in the panel's order.
+ */
+const loosen = computed(() => {
+  const r = results.value;
+  if (!r || r.total > 0 || stale.value || loading.value) return [];
+  const out: { key: string; label: string; drop: () => void }[] = [];
+  if (sameRarity.value && found.value.rarity) out.push({ key: "rarity", label: t(RARITY_LABELS[found.value.rarity]), drop: () => (sameRarity.value = false) });
+  if (minItemLevel.value && props.item.itemLevel)
+    out.push({ key: "ilvl", label: t("Item level {n} or more", { n: ilvlLimit.value }), drop: () => (minItemLevel.value = false) });
+  if (sameBase.value && found.value.category) out.push({ key: "base", label: t("Only {base}", { base: found.value.base }), drop: () => (sameBase.value = false) });
+  if (maxRequiredLevel.value)
+    out.push({ key: "level", label: t("Requires level {n} or less", { n: levelLimit.value }), drop: () => (maxRequiredLevel.value = false) });
+  for (const row of found.value.rows) {
+    if (!picks.value[row.key]?.checked) continue;
+    const label = isComputed(row) ? `${t(row.label)}: ${shownValue(row)}` : row.label;
+    out.push({ key: row.key, label, drop: () => toggle(row) });
+  }
+  return out;
+});
+function searchWithout(x: { drop: () => void }) {
+  x.drop();
+  searchPrices();
+}
+
 const FLAG_TITLES: Record<Flag, string> = {
   seller: "The same seller again: counted once in the estimate",
   cheap: "Far cheaper than the others and not Instant Buyout: often not a real offer, left out of the estimate",
@@ -497,6 +530,13 @@ function openListing(l: Listing) {
           </span>
           <span v-if="estimate.used < 3" class="few">· {{ t("few listings: a rough estimate") }}</span>
         </p>
+        <p v-if="notWorth" class="not-worth" :title="t('Under the limit set in Options → Price check')">
+          {{ t("Not worth listing: under {limit} Exalted Orbs. Sell it to a vendor.", { limit: opts.minWorth ?? 0 }) }}
+        </p>
+        <div v-if="loosen.length" class="loosen">
+          <p>{{ t("No results. Search again without:") }}</p>
+          <button v-for="x in loosen" :key="x.key" :title="x.label" @click="searchWithout(x)">✕ {{ x.label }}</button>
+        </div>
         <table v-if="results.listings.length">
           <template v-for="(l, i) in results.listings" :key="l.id">
           <tr :class="{ open: opened[l.id], flagged: estimate?.flags[i] }">
@@ -638,6 +678,14 @@ function openListing(l: Listing) {
 .prices .estimate .range :deep(.money img) { width: 1.15em; height: 1.15em; }
 .prices .estimate .few { color: #d8b36a; font-size: 0.9em; }
 .prices tr.flagged td { opacity: 0.5; }
+.prices .not-worth { margin: 0 0 0.3rem; color: #d8b36a; font-size: 0.85em; }
+.prices .loosen { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.1rem 0 0.3rem; }
+.prices .loosen p { flex-basis: 100%; margin: 0; color: #c9c2ad; font-size: 0.85em; }
+.prices .loosen button {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 3px; padding: 0.1rem 0.45rem; cursor: pointer; font: inherit; font-size: 0.8em;
+}
+.prices .loosen button:hover { border-color: #2fd6a6; color: #2fd6a6; }
 .prices .flag { margin-right: 0.3rem; color: #d8b36a; font-weight: 600; cursor: help; }
 .prices .error { margin: 0; color: #ff8a7a; font-size: 0.85em; }
 .prices table { width: 100%; border-collapse: collapse; font-size: 0.85em; }

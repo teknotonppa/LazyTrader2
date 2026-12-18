@@ -54,6 +54,8 @@ export interface TradeOptions {
    * for one element, the element's modifier left unticked with "both") or the "same" ones.
    */
   resistances?: ResistanceSearch;
+  /** Under this estimate, in Exalted Orbs, the price check says the item isn't worth listing (0: never). */
+  minWorth?: number;
 }
 
 export type ResistanceSearch = "any" | "same";
@@ -104,6 +106,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   tierFloor: false,
   listedWithin: "",
   resistances: "any",
+  minWorth: 2,
 };
 
 /** The listing types, in the trade site's order, with its names. */

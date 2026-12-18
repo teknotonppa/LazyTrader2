@@ -6,6 +6,7 @@ import type { ItemSection } from "../settings";
 import { chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
 import { affixSlots, canBeRare, isSimpleCopy, type ParsedItem } from "../item/parser";
 import { weaponDps } from "../item/weapon";
+import { betterBases } from "../item/bases";
 import { TOOLTIP_DIM, TOOLTIP_HIGHLIGHT } from "../tooltip";
 import {
   baseTiers,
@@ -550,6 +551,8 @@ const tierRange = (family: ModFamily) => tierSpan(family.tiers);
 
 const dps = computed(() => weaponDps(props.item));
 const formatDps = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
+/** Levelling: the weapon's base and the later bases of its kind that hit harder (not for a unique). */
+const ladder = computed(() => (props.item.rarity === "Unique" ? undefined : betterBases(baseName.value, data)));
 const dpsTitle = computed(() =>
   t("Damage per second of the weapon alone, from the damage and attack speed shown in game (quality and the weapon's own mods included)."),
 );
@@ -589,6 +592,20 @@ const dpsTitle = computed(() =>
       <span v-if="dps.physicalAtQ20 && dps.physicalAtQ20 - dps.physical >= 0.5" class="q20">
         · {{ t("Physical at 20% quality: {dps}", { dps: formatDps(dps.physicalAtQ20) }) }}</span
       >
+    </p>
+    <p
+      v-if="ladder && !hidden.includes('bases')"
+      class="bases"
+      :title="t('Bases of the same kind that drop from a later area level and have more base physical DPS (before modifiers). An item\'s level is the level of the area it dropped in.')"
+    >
+      {{ t("Base level {n}", { n: ladder.current.level }) }} ·
+      <template v-if="ladder.better.length">
+        {{ t("better:") }}
+        <span v-for="(b, i) in ladder.better" :key="b.name"
+          ><template v-if="i"> · </template>{{ baseLabel(b.name) }} <b>{{ t("lvl {n}", { n: b.level }) }}</b> <span class="gain">+{{ b.gain }}%</span></span
+        >
+      </template>
+      <template v-else>{{ t("no later base of its kind hits harder") }}</template>
     </p>
     <p v-if="item.unidentified && item.rarity !== 'Normal'" class="warn">
       {{ t("Unidentified: its modifiers stay hidden until you identify it, so the free slots below aren't real.") }}
@@ -844,6 +861,9 @@ h2.hint { width: fit-content; text-decoration: underline dotted #6b604c; text-un
 .dps .ele { color: #e3b457; }
 .dps .chaos { color: #c06ad0; }
 .dps .q20 { color: #7d725d; }
+.bases { margin: -0.2em 0 0.4em; color: #8a8170; font-size: 0.9em; cursor: help; }
+.bases b { color: #c9c2ad; font-weight: 600; }
+.bases .gain { color: #2fd6a6; }
 .groups { display: grid; column-gap: 1em; }
 .group h3, .item > h3 { font-size: 0.95em; margin: 0.6em 0 0.25em; border-bottom: 1px solid #3a342a; padding-bottom: 0.15em; }
 ul { list-style: none; padding: 0; margin: 0; }

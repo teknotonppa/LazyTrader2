@@ -348,11 +348,13 @@ pub struct TradeSettings {
     pub listed_within: String,
     /// Fire, cold and lightning resistances searched as "any" element (total Elemental Resistance) or the "same" ones.
     pub resistances: String,
+    /// Under this estimate, in Exalted Orbs, the price check says the item isn't worth listing (0: never).
+    pub min_worth: f64,
 }
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), tier_floor: false, listed_within: String::new(), resistances: "any".into() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), tier_floor: false, listed_within: String::new(), resistances: "any".into(), min_worth: 2.0 }
     }
 }
 

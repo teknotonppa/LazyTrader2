@@ -122,6 +122,20 @@ onUnmounted(() => unlisten?.());
     </div>
     <p class="help">{{ t("Each price check is one search on the trade site, plus one request per 10 prices. The site limits how many it accepts: LazyPoe2 keeps within its limits and says when to wait. For more, open the search on the trade site.") }}</p>
 
+    <div class="row next">
+      <span class="name">{{ t("Not worth listing under") }}</span>
+      <input
+        class="worth"
+        type="number"
+        min="0"
+        step="0.5"
+        :value="trade().minWorth ?? 2"
+        @change="update({ minWorth: Math.max(0, Number(($event.target as HTMLInputElement).value) || 0) })"
+      />
+      <span>{{ t("Exalted Orbs") }}</span>
+    </div>
+    <p class="help">{{ t("When the estimate is under it, the price check says so: sell it to a vendor instead. 0: never. Needs the poe.ninja prices (Options → Prices).") }}</p>
+
     <p class="name next">{{ t("Rows ticked at first") }}</p>
     <label class="check">
       <input type="radio" name="trade-start" :checked="(trade().startTicks ?? 'settings') === 'settings'" @change="update({ startTicks: 'settings' })" />
@@ -215,6 +229,7 @@ onUnmounted(() => unlisten?.());
 </template>
 
 <style scoped>
+.worth { width: 4.5em; }
 .trade-settings { margin-top: 1.2rem; }
 h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
 .name { color: #e8e2d0; margin: 0.3rem 0; }
