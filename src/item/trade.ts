@@ -97,13 +97,16 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   tickTierMin: 1,
   tickTier: 2,
   listings: 10,
-  totals: "both",
+  // By total: as buyers search (life, resistances…), more results than the modifiers too.
+  totals: "total",
   uniqueTicks: "rolled",
   alwaysTick: [],
   startTicks: "settings",
   account: "",
   bestTiers: 2,
-  tierFloor: false,
+  // From the tier's floor: any roll of the same tier is worth the same to a buyer; from the
+  // item's exact value only better items were compared, and the estimate came out too high.
+  tierFloor: true,
   listedWithin: "",
   resistances: "any",
   minWorth: 2,
@@ -569,11 +572,14 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       } else if (isMod(r)) {
         checked = ownRow(r) && wanted(r);
       } else if (r.group === "open") {
-        // As much room as the item: the slots are part of what it is worth.
-        checked = true;
+        // A Magic item is a crafting base: its free slots are much of its worth. A Rare one is
+        // priced by its modifiers: asking for a free slot would leave out most items like it.
+        checked = preset === "exact" || found.rarity === "magic";
       } else if (r.group === "implicit") {
-        // With any base of its kind, the implicit tells items apart (Immune to Bleeding…).
-        checked = ownRow(r) && !options.sameBase;
+        // With any base of its kind: a rolled implicit (a ring's resistance…) tells items apart; a
+        // fixed one comes with some bases only ("Bejewelled"), and would search those alone.
+        const rolled = !!r.range && r.range[0] !== r.range[1];
+        checked = ownRow(r) && !options.sameBase && (preset === "exact" || rolled);
       }
     }
     if (preset !== "base") {

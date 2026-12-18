@@ -53,6 +53,13 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
    - **Löysennysnapit:** 0 tulosta → nappi jokaisesta päällä olevasta rajauksesta; painallus poistaa
      sen ja hakee uudestaan (yksi haku per painallus).
 
+   - **Oletukset (kriittisen läpikäynnin jälkeen):** arvot tier-pohjasta (`tierFloor: true`), totalit
+     "Total" (oli "Both"), implicit ruksataan "kaikki saman tyypin baset" -haussa vain, jos sen arvo
+     on rollattu (ei esim. "Bejewelled"), vapaat paikat ruksataan vain Magic-itemeillä (rarella rivi
+     näkyy, ei ruksattuna). Exact ruksaa edelleen kaiken. Syy: tarkka arvo + Both vertasi vain yhtä
+     hyviin tai parempiin itemeihin, ja arvio tuli liian korkea. Huom: jo tallennettu asetus
+     (esim. `"totals": "both"` settings.jsonissa) ei muutu itsestään.
+
 3. **Paremmat asebaset levuttaessa** (`src/item/bases.ts`): ei-unique-aseen näkymässä DPS-rivin alla
    "Base level N · better: X lvl M +P% …" = enintään 3 myöhemmin tippuvaa samanlaista basea, joista
    jokainen hakkaa kovempaa (basen fyysinen DPS ilman modeja). Runeforged/Runemastered/[DNT] pois.

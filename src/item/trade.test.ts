@@ -5,7 +5,7 @@ import type { ModData } from "./possible-mods";
 import { DEFAULT_TRADE_OPTIONS, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
 /** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
-const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const };
+const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, tierFloor: false };
 import magicCoin from "./fixtures/magic-coin.txt?raw";
 import uniqueBelt from "./fixtures/unique-belt.txt?raw";
 import uniqueBody from "./fixtures/unique-body.txt?raw";
@@ -357,14 +357,39 @@ describe("rarity and open slots", () => {
     expect(tradeRows(parseItem(magicSword)!, data).rows.some((r) => r.group === "open")).toBe(false);
   });
 
-  it("searches as many empty slots as the item has, ticked unless Base only", () => {
+  it("searches as many empty slots as the item has: ticked for a Magic item, offered for a Rare one", () => {
     const gloves = parseItem(openGloves)!;
-    const rows = tradeRows(gloves, data).rows.filter((r) => r.group === "open");
+    const found = tradeRows(gloves, data);
+    const rows = found.rows.filter((r) => r.group === "open");
     expect(rows.map((r) => [r.label, r.value])).toEqual([["Open prefixes", 1]]);
-    expect(emptyFilters(query(gloves))).toEqual([{ id: "pseudo.pseudo_number_of_empty_prefix_mods", value: { min: 1 }, disabled: false }]);
-    expect(emptyFilters(query(gloves, OPTIONS, "base"))).toEqual([]);
+    // A Rare item is priced by its modifiers: the row is there, unticked in Similar, ticked in Exact.
+    expect(emptyFilters(query(gloves))).toEqual([]);
+    const exact = (tradeQuery(found, presetPicks(found, "exact", OPTIONS), OPTIONS, gloves) as Query).query;
+    expect(emptyFilters(exact)).toEqual([{ id: "pseudo.pseudo_number_of_empty_prefix_mods", value: { min: 1 }, disabled: false }]);
+    // A Magic item is a crafting base: ticked, but not with Base only.
     const sword = parseItem(openSword)!;
     expect(emptyFilters(query(sword))).toEqual([{ id: "pseudo.pseudo_number_of_empty_suffix_mods", value: { min: 1 }, disabled: false }]);
+    expect(emptyFilters(query(sword, OPTIONS, "base"))).toEqual([]);
+  });
+
+  it("ticks a rolled implicit with any base of its kind, not a fixed one", () => {
+    // The sword's implicit is rolled: 25(20-25)% increased Area of Effect.
+    const sword = parseItem(magicSword)!;
+    const found = tradeRows(sword, data);
+    const implicit = found.rows.find((r) => r.group === "implicit")!;
+    expect(presetPicks(found, "similar", OPTIONS)[implicit.key].checked).toBe(true);
+    // The same line without its range (a fixed implicit, like "Bejewelled"): unticked, but ticked in Exact.
+    const fixed = parseItem(magicSword.replace("25(20-25)% increased Area of Effect (implicit)", "25% increased Area of Effect (implicit)"))!;
+    const fixedFound = tradeRows(fixed, data);
+    const fixedRow = fixedFound.rows.find((r) => r.group === "implicit")!;
+    expect(presetPicks(fixedFound, "similar", OPTIONS)[fixedRow.key].checked).toBe(false);
+    expect(presetPicks(fixedFound, "exact", OPTIONS)[fixedRow.key].checked).toBe(true);
+    // Only one base: the implicit isn't ticked.
+    expect(presetPicks(found, "similar", { ...OPTIONS, sameBase: true })[implicit.key].checked).toBe(false);
+  });
+
+  it("searches by total, from the tier's floor, by default", () => {
+    expect([DEFAULT_TRADE_OPTIONS.totals, DEFAULT_TRADE_OPTIONS.tierFloor]).toEqual(["total", true]);
   });
 
   it("gives no open-slot row without the advanced copy (prefixes and suffixes unknown)", () => {
