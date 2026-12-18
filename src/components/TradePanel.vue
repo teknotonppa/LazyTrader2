@@ -11,7 +11,9 @@ import { t } from "../i18n";
 import type { ParsedItem } from "../item/parser";
 import {
   DEFAULT_TRADE_OPTIONS,
+  LISTED_WITHIN,
   presetPicks,
+  sameRarityAtFirst,
   SALE_TYPES,
   tradeQuery,
   tradeRows,
@@ -29,8 +31,20 @@ const props = defineProps<{ item: ParsedItem; options?: Partial<TradeOptions>; l
 const emit = defineEmits<{ back: []; layout: [] }>();
 
 const opts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
-const found = computed(() => tradeRows(props.item, modData));
+const found = computed(() => tradeRows(props.item, modData, opts.value));
 const sameBase = ref(opts.value.sameBase);
+/** Only items of the item's rarity: on at first for a Normal or Magic item (a crafting base). */
+const sameRarity = ref(sameRarityAtFirst(found.value.rarity));
+/** Only items of at least this item level: on at first for a Normal or Magic item (a base, worth what can still roll on it). */
+const RARITY_LABELS = { normal: "Only Normal items", magic: "Only Magic items", rare: "Only Rare items" } as const;
+const isBase = () => props.item.rarity === "Normal" || props.item.rarity === "Magic";
+const minItemLevel = ref(isBase());
+const ilvlLimit = ref(props.item.itemLevel ?? 1);
+function setIlvlLimit(text: string) {
+  const n = Math.round(Number(text));
+  if (Number.isFinite(n) && n >= 1) ilvlLimit.value = Math.min(n, 100);
+  minItemLevel.value = true;
+}
 /** Only items needing at most this item's character level (levelling gear). */
 const maxRequiredLevel = ref(false);
 /** The level searched: the item's at first, changed by the user. */
@@ -45,13 +59,16 @@ const picks = ref<Picks>({});
 
 function apply(p: Preset) {
   preset.value = p;
-  picks.value = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value });
+  picks.value = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value });
 }
 // A new item: back to the options' defaults.
 watch(
   found,
   () => {
     sameBase.value = opts.value.sameBase;
+    sameRarity.value = sameRarityAtFirst(found.value.rarity);
+    minItemLevel.value = isBase();
+    ilvlLimit.value = props.item.itemLevel ?? 1;
     maxRequiredLevel.value = false;
     levelLimit.value = props.item.requiredLevel ?? 1;
     apply("similar");
@@ -67,10 +84,12 @@ watch(
 const GROUPS: { id: RowGroup; title: string }[] = [
   { id: "weapon", title: "Weapon" },
   { id: "defence", title: "Defences" },
+  { id: "socket", title: "Sockets" },
   { id: "total", title: "Totals" },
   { id: "implicit", title: "Implicit" },
   { id: "prefix", title: "Prefixes" },
   { id: "suffix", title: "Suffixes" },
+  { id: "open", title: "Open affixes" },
   { id: "unique", title: "Modifiers" },
   { id: "skill", title: "Granted skills" },
   { id: "rune", title: "Runes" },
@@ -90,14 +109,18 @@ const labelOf = (r: TradeRow) => found.value.rows.find((x) => x.key === r.key)?.
 /** "counted in Evasion Rating", for a modifier searched through a total or a defence. */
 const countedIn = (r: TradeRow) =>
   r.partOf?.length ? t("Counted in {totals}", { totals: r.partOf.map((k) => t(labelOf({ key: k } as TradeRow))).join(", ") }) : "";
+/** A row's tooltip. */
+const rowTitle = (r: TradeRow) =>
+  r.group === "open" ? t("Only items with at least this many empty slots: a free slot can still be crafted, a full item can't.") : countedIn(r);
 
 /** A total or a defence shows its value; a modifier line already has it. */
-const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total";
+const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "open" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
 
 /** Slider bounds: the tier's roll range, or half the value up to the value. */
 function bounds(r: TradeRow): [number, number] | null {
-  if (r.flag || r.value <= 0) return null;
+  // Open slots and sockets: a few at most, typed in the boxes.
+  if (r.flag || r.value <= 0 || r.group === "open" || r.group === "socket") return null;
   const min = picks.value[r.key]?.min ?? r.value;
   if (r.range) return [Math.min(r.range[0], r.value, min), Math.max(r.range[1], r.value)];
   return [Math.min(Math.floor(r.value / 2), min), Math.ceil(r.value)];
@@ -131,9 +154,22 @@ function tickAll(on: boolean) {
 
 const checkedCount = computed(() => found.value.rows.filter((r) => picks.value[r.key]?.checked).length);
 const saleLabel = computed(() => t(SALE_TYPES.find((s) => s.id === opts.value.saleType)?.label ?? ""));
+/** "Up to a week ago", when the options limit the listings' age. */
+const listedLabel = computed(() => (opts.value.listedWithin ? t(LISTED_WITHIN.find((l) => l.id === opts.value.listedWithin)?.label ?? "") : ""));
 
 const currentQuery = () =>
-  tradeQuery(found.value, picks.value, { ...opts.value, sameBase: sameBase.value, maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined }, props.item);
+  tradeQuery(
+    found.value,
+    picks.value,
+    {
+      ...opts.value,
+      sameBase: sameBase.value,
+      sameRarity: sameRarity.value,
+      minItemLevel: minItemLevel.value && props.item.itemLevel ? ilvlLimit.value : undefined,
+      maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined,
+    },
+    props.item,
+  );
 
 defineExpose({ search });
 /** Opens the search on the trade site, in the browser. */
@@ -284,7 +320,7 @@ function openListing(l: Listing) {
   <section class="trade">
     <header class="head">
       <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
-      <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}</p>
+      <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}<template v-if="listedLabel"> · {{ listedLabel }}</template></p>
     </header>
 
     <div class="presets">
@@ -299,6 +335,32 @@ function openListing(l: Listing) {
     <label v-if="!found.unique && found.category" class="check base">
       <input v-model="sameBase" type="checkbox" />
       {{ t("Only {base}", { base: found.base }) }}
+    </label>
+    <label
+      v-if="found.rarity"
+      class="check base"
+      :title="t('A Normal or Magic item is a crafting base: items of another rarity with the same modifiers are priced differently.')"
+    >
+      <input v-model="sameRarity" type="checkbox" />
+      {{ t(RARITY_LABELS[found.rarity]) }}
+    </label>
+    <label
+      v-if="item.itemLevel && !found.unique"
+      class="check base"
+      :title="t('Only items of this item level or more: the item level decides which tiers can still roll, so a base is priced by it.')"
+    >
+      <input v-model="minItemLevel" type="checkbox" />
+      {{ t("Item level") }}
+      <input
+        class="level"
+        type="number"
+        min="1"
+        max="100"
+        :value="ilvlLimit"
+        @change="setIlvlLimit(($event.target as HTMLInputElement).value)"
+        @click.stop
+      />
+      {{ t("or more") }}
     </label>
     <label v-if="item.requiredLevel" class="check base" :title="t('Only items your character can use at the same level: for levelling gear.')">
       <input v-model="maxRequiredLevel" type="checkbox" />
@@ -322,7 +384,7 @@ function openListing(l: Listing) {
         :key="r.key"
         class="row"
         :class="{ on: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked }"
-        :title="countedIn(r)"
+        :title="rowTitle(r)"
       >
         <label class="line">
           <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />

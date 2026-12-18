@@ -1,0 +1,85 @@
+# LazyPoe2 – paikallinen versio
+
+Tämä kansio on klooni projektista https://github.com/andyanthoine/LazyPoe2, käännetty itse
+lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on muutettu ja miksi.
+
+## Lähtötilanne (16.12.2026)
+
+- Versio **0.3.15**, commit `c3d8366`.
+- Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
+  - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
+    kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.
+  - Leikepöytä luetaan kerran per pikanäppäin, ja vain jos teksti alkaa `Item Class:`.
+  - Ruudunluku (Alt+B) kaappaa vain peli-ikkunan ja käyttää Windowsin omaa OCR:ää, kuvaa ei lähetetä.
+  - Verkkoyhteydet vain: pathofexile.com (trade-API), poe.ninja (hinnat),
+    raw.githubusercontent.com (mod-data kerran päivässä, pelkkää JSONia) ja GitHub-julkaisut (päivitys).
+  - POESESSID (valinnainen) salataan Windowsin DPAPI:lla ja lähetetään vain pathofexile.comiin.
+  - README väittää ohjelman lukevan Client.txt-tiedostoa, mutta koodissa sitä ei lueta.
+  - "Chat commands" (/hideout) rikkoo GGG:n "yksi painallus = yksi toiminto" -sääntöä;
+    oletuksena pois päältä, älä laita päälle.
+
+## Muutokset koodiin
+
+1. **Support LazyPoe2 -palkki piilotettu** – `src-tauri/src/supporter.rs`: komento
+   `supporter_status` palauttaa aina `true`. Palkki katoaa pääikkunasta, overlaysta ja
+   Tietoja-sivulta. Muutos on **commitoimaton** työpuussa (`git diff` näyttää sen).
+   Lisenssi (GPL-3.0) sallii muokkauksen omaan käyttöön.
+
+2. **Hintahaun parannukset (18.12.2026)**, commitoitu omaan haaraan **`paikallinen`**
+   (ei mainiin, jotta tekijän päivitykset voi hakea mainiin ja yhdistää haaraan). Tiedostot:
+   `src/item/trade.ts`, `src/item/parser.ts`, `src/components/TradePanel.vue`,
+   `src/components/TradeSettings.vue`, `src/settings.ts`, `src-tauri/src/settings.rs`,
+   `src/i18n.ts` (ranskannokset), `src/item/trade.test.ts` (testit).
+   - **Harvinaisuus:** paneelissa "Only Normal / Magic / Rare items". Normal- ja Magic-itemillä
+     oletuksena päällä (crafting-base hinnoitellaan eri tavalla kuin samat modit rarena), rarella pois.
+   - **Vapaat prefixit/suffixit:** ryhmä "Open affixes", trade-sivun pseudo
+     `# Empty Prefix/Suffix Modifiers`, min = oman itemin vapaat paikat. Vain Ctrl+Alt+C-kopiosta.
+   - **Item level:** "Item level N or more", oletuksena päällä Normal- ja Magic-itemeillä (myös Alt+T).
+   - **Tier-pohja:** asetus (Options → Price check → Modifier values searched) "Any roll of the
+     same tier": min = tierin alaraja, totalit modiensa alarajoista.
+   - **Socketit:** rivi "Sockets" (trade-filtteri `rune_sockets`), ei ruksattuna oletuksena.
+   - **Listausten ikä:** asetus "Listed" (oletus: any time).
+   - **Resistanssit:** asetus "Fire, cold and lightning resistances": oletuksena "any element",
+     eli yksikin elementti haetaan `total Elemental Resistance` -totalina, eikä elementin modiriviä
+     ruksata "Both"-tilassa (Similar). Chaos haetaan aina erikseen. "Same elements" = vanha tapa.
+   - Tunnettu, jo ennestään kaatuva testi: "searches a rune's local stats…" (fixturen CRLF-rivinvaihdot).
+
+## Muutokset asetuksiin (ei koodia)
+
+- **Automaattinen päivitysten tarkistus pois**: `checkUpdates: false` tiedostossa
+  `%APPDATA%\com.lazypoe2.app\settings.json`. Muuten ohjelma tarjoaisi tekijän valmiiksi
+  käännettyä versiota, joka korvaisi tämän itse käännetyn (ja jota ei ole tarkistettu).
+  Mod-datan päivittäinen haku GitHubista on edelleen päällä (vain dataa).
+
+## Kääntäminen
+
+Tarvitaan Node, Rust (cargo) ja Visual Studion C++-työkalut; kaikki löytyvät tältä koneelta.
+
+```powershell
+cd D:\PROJEKTIT\LazyPoe2
+npm ci
+npx tauri build --config tauri.local.json
+```
+
+- `tauri.local.json` kytkee päivitystiedostojen allekirjoituksen pois: se vaatisi tekijän
+  yksityisen avaimen, ja ilman sitä käännös kaatuu loppuvaiheessa.
+- Sulje LazyPoe2 ensin (ilmaisinalueen kuvake → Quit): käynnissä olevaa exeä ei voi korvata.
+- Tulos:
+  - `src-tauri\target\release\lazy-poe2.exe` – ajetaan suoraan, ei asennusta
+  - `src-tauri\target\release\bundle\nsis\LazyPoe2_<versio>_x64-setup.exe` – asennusohjelma
+- Lahjoituskoodit eivät toimi omassa käännöksessä (avain ei ole repossa); sillä ei ole väliä,
+  koska palkki on piilotettu koodissa.
+
+## Uuden version haku tekijältä
+
+Omat muutokset ovat haarassa `paikallinen`; `main` pidetään tekijän versiona.
+
+1. `git stash` (talteen supporter.rs-muutos, joka on yhä commitoimaton)
+2. `git checkout main` ja `git pull`
+3. **Tarkista muutokset ennen kääntämistä**: `git log -p c3d8366..main` – erityisesti
+   `src-tauri/src/`, `package.json`, `Cargo.toml`, `tauri.conf.json` ja `.github/workflows/`.
+   Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
+4. `git checkout paikallinen` ja `git merge main` (omat muutokset tekijän uuden version päälle;
+   ristiriidat todennäköisimmin tiedostoissa `src/item/trade.ts` ja `src/components/TradePanel.vue`)
+5. `git stash pop` (supporter.rs-muutos takaisin; jos tulee ristiriita, tee sama muutos käsin)
+6. Käännä yllä olevalla ohjeella.

@@ -13,6 +13,8 @@ import uniqueHelmet from "./fixtures/unique-helmet.txt?raw";
 import rareGloves from "./fixtures/rare-gloves.txt?raw";
 import rareBoots from "./fixtures/rare-boots.txt?raw";
 import rareCrossbow from "./fixtures/rare-crossbow.txt?raw";
+import magicSword from "./fixtures/magic-sword.txt?raw";
+import normalFlask from "./fixtures/normal-flask.txt?raw";
 
 const data = modData as unknown as ModData;
 type Query = { query: Record<string, any> };
@@ -306,5 +308,120 @@ describe("tradeQuery", () => {
   it("opens the search on the trade site for the league", () => {
     const url = tradeUrl(tradeSearch(gloves, data).query, "Conquerors of Wraeclast");
     expect(url.startsWith("https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast?q=")).toBe(true);
+  });
+});
+
+describe("rarity and open slots", () => {
+  const query = (item: ReturnType<typeof parseItem>, opts: TradeOptions = OPTIONS, preset: "similar" | "base" = "similar") => {
+    const found = tradeRows(item!, data);
+    return (tradeQuery(found, presetPicks(found, preset, opts), opts, item!) as Query).query;
+  };
+  const rarity = (q: Record<string, any>) => q.filters.type_filters.filters.rarity.option;
+  const emptyFilters = (q: Record<string, any>) => q.stats[0].filters.filter((f: { id: string }) => f.id.includes("_empty_"));
+  /** The gloves without their "Cherub's" prefix: one prefix slot free. */
+  const openGloves = rareGloves.replace(/\{ Prefix Modifier "Cherub's"[^\n]*\n[^\n]*\n[^\n]*\n/, "");
+  /** The sword without its suffix: the Magic item's suffix slot free. */
+  const openSword = magicSword.replace(/\{ Suffix Modifier[^\n]*\n[^\n]*\n?/, "");
+
+  it("searches a Magic item among Magic items, a Rare one among any non-unique, as the user picks", () => {
+    expect(rarity(query(parseItem(magicSword)))).toBe("magic");
+    expect(rarity(query(parseItem(magicSword), { ...OPTIONS, sameRarity: false }))).toBe("nonunique");
+    expect(rarity(query(parseItem(rareGloves)))).toBe("nonunique");
+    expect(rarity(query(parseItem(rareGloves), { ...OPTIONS, sameRarity: true }))).toBe("rare");
+    expect(rarity(query(parseItem(uniqueHelmet), { ...OPTIONS, sameRarity: true }))).toBe("unique");
+    // A Normal item (a white base): only Normal items at first.
+    expect(rarity(query(parseItem(normalFlask)))).toBe("normal");
+    expect(rarity(query(parseItem(normalFlask), { ...OPTIONS, sameRarity: false }))).toBe("nonunique");
+  });
+
+  it("gives no open-slot row to a full item", () => {
+    expect(tradeRows(parseItem(rareGloves)!, data).rows.some((r) => r.group === "open")).toBe(false);
+    expect(tradeRows(parseItem(magicSword)!, data).rows.some((r) => r.group === "open")).toBe(false);
+  });
+
+  it("searches as many empty slots as the item has, ticked unless Base only", () => {
+    const gloves = parseItem(openGloves)!;
+    const rows = tradeRows(gloves, data).rows.filter((r) => r.group === "open");
+    expect(rows.map((r) => [r.label, r.value])).toEqual([["Open prefixes", 1]]);
+    expect(emptyFilters(query(gloves))).toEqual([{ id: "pseudo.pseudo_number_of_empty_prefix_mods", value: { min: 1 }, disabled: false }]);
+    expect(emptyFilters(query(gloves, OPTIONS, "base"))).toEqual([]);
+    const sword = parseItem(openSword)!;
+    expect(emptyFilters(query(sword))).toEqual([{ id: "pseudo.pseudo_number_of_empty_suffix_mods", value: { min: 1 }, disabled: false }]);
+  });
+
+  it("gives no open-slot row without the advanced copy (prefixes and suffixes unknown)", () => {
+    const simple = openGloves.replace(/^\{.*\}\r?\n/gm, "");
+    const item = parseItem(simple)!;
+    expect(item.isAdvancedCopy).toBeFalsy();
+    expect(tradeRows(item, data).rows.some((r) => r.group === "open")).toBe(false);
+  });
+});
+
+describe("item level, tier floor, sockets, listing age", () => {
+  const gloves = parseItem(rareGloves)!;
+  const found = tradeRows(gloves, data);
+  const q = (opts: TradeOptions, item = gloves) => (tradeQuery(tradeRows(item, data), presetPicks(tradeRows(item, data), "similar", opts), opts, item) as Query).query;
+
+  it("searches a base among items of its item level or more", () => {
+    expect(q({ ...OPTIONS, minItemLevel: 71 }).filters.type_filters.filters.ilvl).toEqual({ min: 71 });
+    expect(q(OPTIONS).filters.type_filters.filters.ilvl).toBeUndefined();
+    // Alt + T: a Magic item gets its item level at once, a Rare one doesn't.
+    const sword = parseItem(magicSword)!;
+    expect((tradeSearch(sword, data, OPTIONS).query as Query).query.filters.type_filters.filters.ilvl).toEqual({ min: 38 });
+    expect((tradeSearch(gloves, data, OPTIONS).query as Query).query.filters.type_filters.filters.ilvl).toBeUndefined();
+  });
+
+  it("searches from the bottom of the tier when asked, totals from their modifiers' floors", () => {
+    const life = found.rows.find((r) => r.label.startsWith("+36(33-41) to maximum Life"))!;
+    expect(life.floor).toBe(33);
+    expect(found.rows.find((r) => r.key === "t-pseudo.pseudo_total_life")!.floor).toBe(33);
+    const picks = presetPicks(found, "similar", { ...OPTIONS, totals: "both", tierFloor: true });
+    expect(picks[life.key].min).toBe(33);
+    expect(picks["t-pseudo.pseudo_total_life"].min).toBe(33);
+    // Defences have no tier floor: searched as the percent says.
+    expect(picks["d-ev"].min).toBe(361);
+    // Exact stays exact.
+    expect(presetPicks(found, "exact", { ...OPTIONS, tierFloor: true })[life.key].min).toBe(36);
+  });
+
+  it("gives the sockets as a row to tick", () => {
+    const row = found.rows.find((r) => r.group === "socket")!;
+    expect([row.value, row.target]).toEqual([1, { kind: "equipment", id: "rune_sockets" }]);
+    expect(presetPicks(found, "similar", OPTIONS)[row.key].checked).toBe(false);
+    const picks = { ...presetPicks(found, "similar", OPTIONS), [row.key]: { checked: true, min: 1 } };
+    expect((tradeQuery(found, picks, OPTIONS, gloves) as Query).query.filters.equipment_filters.filters.rune_sockets).toEqual({ min: 1 });
+    expect(parseItem(uniqueBody)!.sockets).toBe(2);
+  });
+
+  it("leaves out old listings when asked", () => {
+    expect(q({ ...OPTIONS, listedWithin: "1week" }).filters.trade_filters).toEqual({ filters: { indexed: { option: "1week" } } });
+    expect(q(OPTIONS).filters.trade_filters).toBeUndefined();
+  });
+});
+
+describe("resistances", () => {
+  /** The gloves with their fire resistance alone (no lightning rune). */
+  const fireOnly = parseItem(rareGloves.replace("+18% to Lightning Resistance (rune)", "+30 to Evasion Rating (rune)"))!;
+  const fireMod = (rows: TradeRow[]) => rows.find((r) => r.label.startsWith("+24(21-25)% to Fire Resistance"))!;
+
+  it("searches one element as total Elemental Resistance, or as itself when asked", () => {
+    const any = tradeRows(fireOnly, data).rows;
+    expect(any.find((r) => r.group === "total" && /resistance/.test(r.target.id))).toMatchObject({ target: { id: "pseudo.pseudo_total_elemental_resistance" }, value: 24 });
+    const same = tradeRows(fireOnly, data, { resistances: "same" }).rows;
+    expect(same.some((r) => r.target.id === "pseudo.pseudo_total_fire_resistance")).toBe(true);
+    expect(same.some((r) => r.target.id === "pseudo.pseudo_total_elemental_resistance")).toBe(false);
+  });
+
+  it("leaves the element's modifier unticked with \"both\", so any element matches", () => {
+    const opts = { ...OPTIONS, totals: "both" as const, tickTier: 5 };
+    const any = tradeRows(fireOnly, data);
+    const picks = presetPicks(any, "similar", opts);
+    expect([picks["t-pseudo.pseudo_total_elemental_resistance"].checked, picks[fireMod(any.rows).key].checked]).toEqual([true, false]);
+    const same = tradeRows(fireOnly, data, { resistances: "same" });
+    const samePicks = presetPicks(same, "similar", { ...opts, resistances: "same" });
+    expect([samePicks["t-pseudo.pseudo_total_fire_resistance"].checked, samePicks[fireMod(same.rows).key].checked]).toEqual([true, true]);
+    // Other modifiers keep "both": the life modifier is ticked with its total.
+    const life = any.rows.find((r) => r.label.startsWith("+36(33-41) to maximum Life"))!;
+    expect([picks["t-pseudo.pseudo_total_life"].checked, picks[life.key].checked]).toEqual([true, true]);
   });
 });

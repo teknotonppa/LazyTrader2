@@ -73,6 +73,8 @@ export interface ParsedItem {
   properties?: string[];
   /** Stackable items (currency, essences…): how many are in the stack. */
   stackSize?: number;
+  /** Rune sockets ("Sockets: S S"), filled or not. */
+  sockets?: number;
 }
 
 export const SECTION_SEPARATOR = "--------";
@@ -216,6 +218,9 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (required) item.requiredLevel = Number(required[1]);
     const stack = /^(?:Stack Size|Taille de la pile|Taille de pile)\s*:\s*([\d\s.,\u00a0]+)\//.exec(line);
     if (stack) item.stackSize = Number(stack[1].replace(/[\s.,\u00a0]/g, ""));
+    // French label not seen in a copy yet: "Châsses" or "Emplacements", read loosely.
+    const sockets = /^(?:Sockets|Ch[âa]sses|Emplacements)\s*:\s*(.+)$/.exec(line.trim());
+    if (sockets) item.sockets = sockets[1].trim().split(/\s+/).filter(Boolean).length;
     const quality = labels.quality.exec(line);
     if (quality) item.quality = Number(quality[1]);
     if (line === labels.corrupted) item.corrupted = true;

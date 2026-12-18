@@ -529,6 +529,39 @@ const FR: Record<string, string> = {
   "or less": "ou moins",
   "Only items your character can use at the same level: for levelling gear.": "Seulement les objets que votre personnage peut porter au même niveau : pour l'équipement de leveling.",
   "Only {base}": "Seulement {base}",
+  "Only Magic items": "Seulement les objets magiques",
+  "Only Rare items": "Seulement les objets rares",
+  "Only Normal items": "Seulement les objets normaux",
+  "A Normal or Magic item is a crafting base: items of another rarity with the same modifiers are priced differently.":
+    "Un objet normal ou magique est une base de craft : les objets d'une autre rareté aux mêmes modificateurs n'ont pas le même prix.",
+  "Open affixes": "Affixes libres",
+  "Fire, cold and lightning resistances": "Résistances au feu, au froid et à la foudre",
+  "Any element: searched as total Elemental Resistance (30% Lightning finds 30% Fire too)":
+    "N'importe quel élément : cherchées en Résistance élémentaire totale (30 % foudre trouve aussi 30 % feu)",
+  "The same elements as the item": "Les mêmes éléments que l'objet",
+  "The elements sell alike. Chaos Resistance is always searched on its own.":
+    "Les éléments se vendent pareil. La résistance au chaos est toujours cherchée à part.",
+  Sockets: "Châsses",
+  "Item level": "Niveau d'objet",
+  "or more": "ou plus",
+  "Only items of this item level or more: the item level decides which tiers can still roll, so a base is priced by it.":
+    "Seulement les objets de ce niveau d'objet ou plus : le niveau d'objet décide des tiers qui peuvent encore apparaître, une base se vend donc selon lui.",
+  "Any roll of the same tier: from the bottom of the modifier's tier": "N'importe quel jet du même tier : depuis le bas du tier du modificateur",
+  "For example, +97(80-99) to maximum Life is searched from 80. Totals from their modifiers' tiers; defences, DPS and uniques as with the item's exact value.":
+    "Par exemple, +97(80-99) à la Vie maximale est cherché à partir de 80. Les totaux d'après les tiers de leurs modificateurs ; défenses, DPS et uniques comme avec la valeur exacte de l'objet.",
+  Listed: "Mis en vente",
+  "Any time": "N'importe quand",
+  "Up to a day ago": "Depuis un jour au plus",
+  "Up to 3 days ago": "Depuis 3 jours au plus",
+  "Up to a week ago": "Depuis une semaine au plus",
+  "Up to 2 weeks ago": "Depuis 2 semaines au plus",
+  "Up to a month ago": "Depuis un mois au plus",
+  "Old listings are often overpriced and don't sell: leaving them out gives a truer price.":
+    "Les vieilles annonces sont souvent trop chères et ne se vendent pas : les écarter donne un prix plus juste.",
+  "Open prefixes": "Préfixes libres",
+  "Open suffixes": "Suffixes libres",
+  "Only items with at least this many empty slots: a free slot can still be crafted, a full item can't.":
+    "Seulement les objets avec au moins autant d'emplacements vides : un emplacement libre peut encore être crafté, un objet plein non.",
   Weapon: "Arme",
   Defences: "Défenses",
   Totals: "Totaux",

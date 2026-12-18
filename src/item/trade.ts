@@ -3,7 +3,7 @@
 // Only a link: the browser runs the search, so LazyPoe2 sends no request to the trade site itself.
 
 import { statKey } from "./french";
-import type { Defences, ParsedItem } from "./parser";
+import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, type ModData, type TradeStatIds } from "./possible-mods";
 import { weaponDps } from "./weapon";
 import type { SaleType } from "../settings";
@@ -14,6 +14,12 @@ export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
 export interface TradeOptions {
   /** Only the item's base, or any item of its kind ("Body Armour"…). */
   sameBase: boolean;
+  /**
+   * Only items of the item's rarity (Normal, Magic or Rare) instead of any non-unique one. Unset:
+   * on for a Normal or Magic item (a crafting base, priced apart from Rare items with the same
+   * modifiers), off for a Rare one. Set in the panel.
+   */
+  sameRarity?: boolean;
   /** Only items needing at most this character level (levelling gear); set in the panel. */
   maxRequiredLevel?: number;
   /** Each value is searched from this share of the item's, in percent: 100 = the exact value. */
@@ -37,7 +43,31 @@ export interface TradeOptions {
   startTicks: StartTicks;
   /** The user's account ("Name#1234"): their own listings are left out of the prices. */
   account: string;
+  /** "Similar": each modifier searched from the bottom of its tier (any roll of the same tier), not `minPercent`. */
+  tierFloor?: boolean;
+  /** Only listings from the last day, week… ("" = any age): old listings are often overpriced. */
+  listedWithin?: ListedWithin;
+  /** Only items of at least this item level (what can still roll on them); set in the panel. */
+  minItemLevel?: number;
+  /**
+   * Fire, cold and lightning resistances: "any" element (one "total Elemental Resistance", even
+   * for one element, the element's modifier left unticked with "both") or the "same" ones.
+   */
+  resistances?: ResistanceSearch;
 }
+
+export type ResistanceSearch = "any" | "same";
+
+export type ListedWithin = "" | "1day" | "3days" | "1week" | "2weeks" | "1month";
+/** The listing ages offered, with the trade site's names. */
+export const LISTED_WITHIN: { id: ListedWithin; label: string }[] = [
+  { id: "", label: "Any time" },
+  { id: "1day", label: "Up to a day ago" },
+  { id: "3days", label: "Up to 3 days ago" },
+  { id: "1week", label: "Up to a week ago" },
+  { id: "2weeks", label: "Up to 2 weeks ago" },
+  { id: "1month", label: "Up to a month ago" },
+];
 
 export type TotalsMode = "total" | "mods" | "both";
 export type UniqueTicks = "rolled" | "all" | "none";
@@ -71,6 +101,9 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   startTicks: "settings",
   account: "",
   bestTiers: 2,
+  tierFloor: false,
+  listedWithin: "",
+  resistances: "any",
 };
 
 /** The listing types, in the trade site's order, with its names. */
@@ -123,7 +156,7 @@ const CATEGORIES: Record<string, string> = {
   TowerAugmentation: "map.tablet",
 };
 
-export type RowGroup = "weapon" | "defence" | "total" | "implicit" | "prefix" | "suffix" | "unique" | "skill" | "rune";
+export type RowGroup = "weapon" | "defence" | "total" | "implicit" | "prefix" | "suffix" | "open" | "socket" | "unique" | "skill" | "rune";
 
 /** One thing the search can ask for. */
 export interface TradeRow {
@@ -137,6 +170,8 @@ export interface TradeRow {
   value: number;
   /** The tier's roll range, for a modifier from the advanced copy. */
   range?: [number, number];
+  /** The lowest value of the same tiers: a modifier's tier floor, a total's from its modifiers' floors. */
+  floor?: number;
   tier?: number;
   /** Totals: the rows they add up. Modifiers: the totals they are counted in. */
   parts?: string[];
@@ -165,6 +200,8 @@ export interface TradeRows {
   /** Trade category of the base, when known (searching "any item of its kind"). */
   category?: string;
   unique: boolean;
+  /** A Normal, Magic or Rare item's rarity, as the trade site's rarity filter names it. */
+  rarity?: "normal" | "magic" | "rare";
 }
 
 // --- Values ------------------------------------------------------------------------------------
@@ -281,8 +318,11 @@ function pseudoTargets(english: string, local: boolean): { id: string; label: st
   return out;
 }
 
+/** A line's lowest roll in its tier (its value when the range is unknown or it is a "reduced" line). */
+const floorOf = (x: { value: number; range?: [number, number] }) => (x.range && x.value > 0 ? x.range[0] : undefined);
+
 /** The item as rows to tick, nothing ticked yet (see `preTick`). */
-export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
+export function tradeRows(item: ParsedItem, data: ModData, options: { resistances?: ResistanceSearch } = {}): TradeRows {
   const base = findBaseName(item, data) ?? tradeBaseName(item.baseType, data) ?? item.baseType;
   const tags = data.bases[base]?.tags ?? [];
   const isArmour = tags.includes("armour");
@@ -346,6 +386,7 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
       target: { kind: "stat", id: x.id! },
       value: x.value,
       range: x.range,
+      floor: floorOf(x),
       tier: x.tier,
       flag: x.flag || undefined,
     }));
@@ -403,36 +444,64 @@ export function tradeRows(item: ParsedItem, data: ModData): TradeRows {
   }
 
   // Totals the trade site adds up (life, resistances, attributes…), implicits included.
-  const totals = new Map<string, { label: string; parts: StatLine[]; value: number; direct?: boolean }>();
+  const totals = new Map<string, { label: string; parts: StatLine[]; value: number; floor: number; direct?: boolean }>();
   for (const x of lines) {
     if (!x.id) continue;
     const isLocalDefence = isArmour && DEFENCES.some((d) => d.word.test(x.english)) && !/^#% to/.test(x.english);
     for (const p of pseudoTargets(x.english, isLocalDefence)) {
-      const t = totals.get(p.id) ?? { label: p.label, parts: [], value: 0 };
+      const t = totals.get(p.id) ?? { label: p.label, parts: [], value: 0, floor: 0 };
       t.parts.push(x);
       t.value += x.value * (p.times ?? 1);
+      t.floor += (floorOf(x) ?? x.value) * (p.times ?? 1);
       if (!p.times) t.direct = true;
       totals.set(p.id, t);
     }
   }
   // Life or Mana from attributes alone: no total row, the item has no Life or Mana of its own.
   for (const [id, t] of totals) if (!t.direct) totals.delete(id);
-  // Two elements or more: one "total Elemental Resistance" row instead of one per element.
+  // Two elements or more, or any element: one "total Elemental Resistance" row instead of one per
+  // element. The elements sell alike, chaos (rarer) stays apart.
   const elementIds = ELEMENTS.map((e) => `pseudo.pseudo_total_${e}_resistance`).filter((id) => totals.has(id));
-  if (elementIds.length >= 2) {
+  if (elementIds.length >= ((options.resistances ?? "any") === "any" ? 1 : 2)) {
     const parts = [...new Set(elementIds.flatMap((id) => totals.get(id)!.parts))];
     const value = elementIds.reduce((a, id) => a + totals.get(id)!.value, 0);
+    const floor = elementIds.reduce((a, id) => a + totals.get(id)!.floor, 0);
     elementIds.forEach((id) => totals.delete(id));
-    totals.set("pseudo.pseudo_total_elemental_resistance", { label: "total Elemental Resistance", parts, value });
+    totals.set("pseudo.pseudo_total_elemental_resistance", { label: "total Elemental Resistance", parts, value, floor });
   }
   for (const [id, t] of totals) {
-    const row: TradeRow = { key: `t-${id}`, group: "total", label: t.label, target: { kind: "stat", id }, value: round(t.value) };
+    const row: TradeRow = { key: `t-${id}`, group: "total", label: t.label, target: { kind: "stat", id }, value: round(t.value), floor: round(t.floor) };
     linkTo(row, t.parts);
     rows.push(row);
   }
 
+  // Rune sockets, filled or not: a base with more is worth more (one Artificer's Orb each).
+  if (item.sockets) {
+    rows.push({ key: "s-sockets", group: "socket", label: "Sockets", target: { kind: "equipment", id: "rune_sockets" }, value: item.sockets });
+  }
+
   rows.push(...modRows);
-  return { rows, unknown, base, category: CATEGORIES[data.bases[base]?.itemClass ?? ""], unique };
+
+  // Open prefixes and suffixes: a free slot lets the buyer still add a modifier, which often
+  // prices the item above a full one. The trade site counts the empty ones itself ("# Empty
+  // Prefix Modifiers"), extra slots ("+1 Prefix Modifier allowed") included. Only from the
+  // advanced copy, whose headers say which modifier is a prefix or a suffix.
+  const rarity = item.rarity === "Normal" ? "normal" : item.rarity === "Magic" ? "magic" : item.rarity === "Rare" ? "rare" : undefined;
+  if ((rarity === "magic" || rarity === "rare") && !isSimpleCopy(item) && !item.unidentified) {
+    const slots = affixSlots(item);
+    for (const [side, slot] of [["prefix", slots.prefixes], ["suffix", slots.suffixes]] as const) {
+      const open = slot.max - slot.used;
+      if (open <= 0) continue;
+      rows.push({
+        key: `o-${side}`,
+        group: "open",
+        label: side === "prefix" ? "Open prefixes" : "Open suffixes",
+        target: { kind: "stat", id: `pseudo.pseudo_number_of_empty_${side}_mods` },
+        value: open,
+      });
+    }
+  }
+  return { rows, unknown, base, category: CATEGORIES[data.bases[base]?.itemClass ?? ""], unique, rarity };
 }
 
 // --- Picks ------------------------------------------------------------------------------------
@@ -453,11 +522,18 @@ export function tickedTiers(rows: TradeRow[], options: TradeOptions): Set<number
 export function presetPicks(found: TradeRows, preset: Preset, options: TradeOptions): Picks {
   const picks: Picks = {};
   const percent = preset === "exact" ? 100 : Math.min(100, Math.max(1, options.minPercent));
+  // "Similar" from the tier's floor: any roll of the same tiers. Not for a unique, whose rolled
+  // lines are what tell copies apart.
+  const byFloor = preset === "similar" && !!options.tierFloor && !found.unique;
   const tiers = tickedTiers(found.rows, options);
   const wanted = (r: TradeRow) => (preset === "exact" ? true : r.tier !== undefined && tiers.has(r.tier));
   const totals = options.totals ?? "total";
   /** A modifier is ticked itself when it counts in nothing, or when the user wants the modifiers too. */
-  const ownRow = (r: TradeRow) => !r.partOf?.length || totals !== "total";
+  // Any element: a fire, cold or lightning modifier isn't ticked itself with "both" in Similar,
+  // or the search would ask for its element again.
+  const anyElement = preset === "similar" && (options.resistances ?? "any") === "any";
+  const elementalOnly = (r: TradeRow) => anyElement && !!r.partOf?.includes("t-pseudo.pseudo_total_elemental_resistance");
+  const ownRow = (r: TradeRow) => !r.partOf?.length || (totals !== "total" && !(totals === "both" && elementalOnly(r)));
   const byKey = new Map(found.rows.map((r) => [r.key, r]));
   /** A total, a defence or a DPS: ticked when one of its modifiers is, unless the user searches the modifiers alone. */
   const totalTicked = (r: TradeRow, partTicked: (part: TradeRow) => boolean) =>
@@ -482,6 +558,9 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
         checked = totalTicked(r, (part) => isMod(part) && wanted(part));
       } else if (isMod(r)) {
         checked = ownRow(r) && wanted(r);
+      } else if (r.group === "open") {
+        // As much room as the item: the slots are part of what it is worth.
+        checked = true;
       } else if (r.group === "implicit") {
         // With any base of its kind, the implicit tells items apart (Immune to Bleeding…).
         checked = ownRow(r) && !options.sameBase;
@@ -497,13 +576,16 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       picks[r.key] = { checked };
       continue;
     }
-    const min = minimum(r.value, percent);
+    const min = byFloor && r.floor !== undefined && r.value > 0 ? minimum(r.floor, 100) : minimum(r.value, percent);
     picks[r.key] = min < 0 ? { checked, max: min } : { checked, min };
   }
   return picks;
 }
 
 // --- Search ------------------------------------------------------------------------------------
+
+/** Searched among items of its own rarity at first: a Normal or Magic item (a base), not a Rare one. */
+export const sameRarityAtFirst = (rarity: TradeRows["rarity"]) => rarity === "normal" || rarity === "magic";
 
 /** The trade site search for the ticked rows. */
 export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions, item: ParsedItem): object {
@@ -519,8 +601,12 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     else filters.push({ id: r.target.id, value, disabled: false });
   }
   const byCategory = !found.unique && !options.sameBase && !!found.category;
-  const typeFilters: Record<string, unknown> = { rarity: { option: found.unique ? "unique" : "nonunique" } };
+  const sameRarity = !!found.rarity && (options.sameRarity ?? sameRarityAtFirst(found.rarity));
+  const rarity = found.unique ? "unique" : sameRarity ? found.rarity : "nonunique";
+  const typeFilters: Record<string, unknown> = { rarity: { option: rarity } };
   if (byCategory) typeFilters.category = { option: found.category };
+  if (options.minItemLevel) typeFilters.ilvl = { min: options.minItemLevel };
+  const listed = LISTED_WITHIN.some((l) => l.id === options.listedWithin) ? options.listedWithin : "";
   const status = SALE_TYPES.some((s) => s.id === options.saleType) ? options.saleType : DEFAULT_TRADE_OPTIONS.saleType;
   const query: Record<string, unknown> = {
     status: { option: status },
@@ -531,6 +617,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
       misc_filters: { filters: { corrupted: { option: item.corrupted ? "true" : "false" } } },
       ...(options.maxRequiredLevel ? { req_filters: { filters: { lvl: { max: options.maxRequiredLevel } } } } : {}),
       ...(Object.keys(equipment).length ? { equipment_filters: { filters: equipment } } : {}),
+      ...(listed ? { trade_filters: { filters: { indexed: { option: listed } } } } : {}),
     },
   };
   if (!byCategory) query.type = found.base;
@@ -541,7 +628,9 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
 /** The search with the "similar" preset (Alt + F before the panel, tests). */
 export function tradeSearch(item: ParsedItem, data: ModData, options: Partial<TradeOptions> = {}): { query: object; found: TradeRows } {
   const opts = { ...DEFAULT_TRADE_OPTIONS, ...options };
-  const found = tradeRows(item, data);
+  // As the panel at first: a Normal or Magic item (a base) among items of its item level or more.
+  if (opts.minItemLevel === undefined && (item.rarity === "Normal" || item.rarity === "Magic")) opts.minItemLevel = item.itemLevel;
+  const found = tradeRows(item, data, opts);
   return { query: tradeQuery(found, presetPicks(found, "similar", opts), opts, item), found };
 }
 

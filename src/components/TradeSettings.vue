@@ -3,7 +3,7 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { DEFAULT_TRADE_OPTIONS, SALE_TYPES, type AlwaysTick } from "../item/trade";
+import { DEFAULT_TRADE_OPTIONS, LISTED_WITHIN, SALE_TYPES, type AlwaysTick, type ListedWithin } from "../item/trade";
 import type { SaleType } from "../settings";
 import { t } from "../i18n";
 import TradeLoginSettings from "./TradeLoginSettings.vue";
@@ -75,19 +75,27 @@ onUnmounted(() => unlisten?.());
 
     <p class="name next">{{ t("Modifier values searched") }}</p>
     <label class="check">
-      <input type="radio" name="trade-values" :checked="trade().minPercent >= 100" @change="update({ minPercent: 100 })" />
+      <input type="radio" name="trade-values" :checked="!trade().tierFloor && trade().minPercent >= 100" @change="update({ minPercent: 100, tierFloor: false })" />
       {{ t("At least the item's exact value") }}
     </label>
     <label class="check">
-      <input type="radio" name="trade-values" :checked="trade().minPercent < 100" @change="update({ minPercent: closePercent })" />
+      <input type="radio" name="trade-values" :checked="!trade().tierFloor && trade().minPercent < 100" @change="update({ minPercent: closePercent, tierFloor: false })" />
       {{ t("Close to it: from a share of the item's value") }}
     </label>
-    <label v-if="trade().minPercent < 100" class="slider">
+    <label class="check">
+      <input type="radio" name="trade-values" :checked="!!trade().tierFloor" @change="update({ tierFloor: true })" />
+      {{ t("Any roll of the same tier: from the bottom of the modifier's tier") }}
+    </label>
+    <label v-if="!trade().tierFloor && trade().minPercent < 100" class="slider">
       <span class="name">{{ t("From") }}</span>
       <input type="range" min="50" max="99" step="1" :value="trade().minPercent" @change="setClose" @input="closePercent = Number(($event.target as HTMLInputElement).value)" />
       <span class="value">{{ t("{percent}% of it", { percent: closePercent }) }}</span>
     </label>
-    <p class="help">{{ t("For example, +100 to maximum Life is searched from {value}. Small values (under 10) are always searched as they are.", { value: trade().minPercent >= 100 ? 100 : closePercent }) }}</p>
+    <p class="help">{{
+      trade().tierFloor
+        ? t("For example, +97(80-99) to maximum Life is searched from 80. Totals from their modifiers' tiers; defences, DPS and uniques as with the item's exact value.")
+        : t("For example, +100 to maximum Life is searched from {value}. Small values (under 10) are always searched as they are.", { value: trade().minPercent >= 100 ? 100 : closePercent })
+    }}</p>
 
     <div class="row next">
       <span class="name">{{ t("Listings") }}</span>
@@ -96,6 +104,14 @@ onUnmounted(() => unlisten?.());
       </select>
     </div>
     <p class="help">{{ t("As on the trade site. Instant Buyout: items you can buy right away, without whispering the seller.") }}</p>
+
+    <div class="row next">
+      <span class="name">{{ t("Listed") }}</span>
+      <select :value="trade().listedWithin ?? ''" @change="update({ listedWithin: ($event.target as HTMLSelectElement).value as ListedWithin })">
+        <option v-for="l in LISTED_WITHIN" :key="l.id" :value="l.id">{{ t(l.label) }}</option>
+      </select>
+    </div>
+    <p class="help">{{ t("Old listings are often overpriced and don't sell: leaving them out gives a truer price.") }}</p>
 
     <div class="row next">
       <span class="name">{{ t("Prices shown in the overlay") }}</span>
@@ -134,6 +150,17 @@ onUnmounted(() => unlisten?.());
       <input type="radio" name="trade-totals" :checked="trade().totals === 'both'" @change="update({ totals: 'both' })" />
       {{ t("Both: the total and the modifiers (fewest results)") }}
     </label>
+
+    <p class="name next">{{ t("Fire, cold and lightning resistances") }}</p>
+    <label class="check">
+      <input type="radio" name="trade-res" :checked="(trade().resistances ?? 'any') === 'any'" @change="update({ resistances: 'any' })" />
+      {{ t("Any element: searched as total Elemental Resistance (30% Lightning finds 30% Fire too)") }}
+    </label>
+    <label class="check">
+      <input type="radio" name="trade-res" :checked="trade().resistances === 'same'" @change="update({ resistances: 'same' })" />
+      {{ t("The same elements as the item") }}
+    </label>
+    <p class="help">{{ t("The elements sell alike. Chaos Resistance is always searched on its own.") }}</p>
 
     <p class="name next">{{ t("Totals always ticked, whatever the tiers of their modifiers") }}</p>
     <label v-for="a in ALWAYS" :key="a.kind" class="check">

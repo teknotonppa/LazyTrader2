@@ -342,11 +342,17 @@ pub struct TradeSettings {
     pub start_ticks: String,
     /// The user's account ("Name#1234"): their own listings are left out of the prices.
     pub account: String,
+    /// Modifiers searched from the bottom of their tier (any roll of the same tier) instead of `min_percent`.
+    pub tier_floor: bool,
+    /// Only listings from the last: "1day", "3days", "1week", "2weeks", "1month"; "" = any age.
+    pub listed_within: String,
+    /// Fire, cold and lightning resistances searched as "any" element (total Elemental Resistance) or the "same" ones.
+    pub resistances: String,
 }
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new() }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "both".into(), unique_ticks: "rolled".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), tier_floor: false, listed_within: String::new(), resistances: "any".into() }
     }
 }
 
