@@ -541,6 +541,8 @@ const FR: Record<string, string> = {
   "Bases of the same kind that drop from a later area level and have more base physical DPS (before modifiers). An item's level is the level of the area it dropped in.":
     "Bases du même type qui tombent à partir d'un niveau de zone plus élevé et ont plus de DPS physique de base (avant modificateurs). Le niveau d'un objet est celui de la zone où il est tombé.",
   "Base level {n}": "Base de niveau {n}",
+  "{aps} attacks per second · {crit}% critical hit chance · {dps} base physical DPS":
+    "{aps} attaques par seconde · {crit} % de chances de coup critique · {dps} DPS physique de base",
   "better:": "meilleures :",
   "lvl {n}": "niv. {n}",
   "no later base of its kind hits harder": "aucune base plus tardive de ce type ne frappe plus fort",

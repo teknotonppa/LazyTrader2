@@ -56,6 +56,7 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
 3. **Paremmat asebaset levuttaessa** (`src/item/bases.ts`): ei-unique-aseen näkymässä DPS-rivin alla
    "Base level N · better: X lvl M +P% …" = enintään 3 myöhemmin tippuvaa samanlaista basea, joista
    jokainen hakkaa kovempaa (basen fyysinen DPS ilman modeja). Runeforged/Runemastered/[DNT] pois.
+   Jokaisen basen tooltipissa APS, crit ja basen fyysinen DPS.
    Piilotettavissa: Options → Overlay → "Better weapon bases (levelling)".
    - Tunnettu, jo ennestään kaatuva testi: "searches a rune's local stats…" (fixturen CRLF-rivinvaihdot).
 
