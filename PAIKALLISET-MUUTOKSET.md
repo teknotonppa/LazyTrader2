@@ -60,7 +60,8 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
    Panssareille sama rivi defence-arvoista: verrataan vain saman luokan ja saman defence-yhdistelmän
    baseihin, hybrideissä prosentti on defence-arvojen kasvun keskiarvo; tooltipissa defence-arvot.
    Piilotettavissa: Options → Overlay → "Better bases (levelling)".
-   - Tunnettu, jo ennestään kaatuva testi: "searches a rune's local stats…" (fixturen CRLF-rivinvaihdot).
+   - Korjattu jo ennestään kaatunut testi "searches a rune's local stats…": fixturet ovat tällä koneella
+     CRLF-muodossa (git core.autocrlf), testi etsi pelkkää `\n`:ää.
 
 ## Muutokset asetuksiin (ei koodia)
 
