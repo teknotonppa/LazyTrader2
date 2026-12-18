@@ -57,7 +57,9 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
    "Base level N · better: X lvl M +P% …" = enintään 3 myöhemmin tippuvaa samanlaista basea, joista
    jokainen hakkaa kovempaa (basen fyysinen DPS ilman modeja). Runeforged/Runemastered/[DNT] pois.
    Jokaisen basen tooltipissa APS, crit ja basen fyysinen DPS.
-   Piilotettavissa: Options → Overlay → "Better weapon bases (levelling)".
+   Panssareille sama rivi defence-arvoista: verrataan vain saman luokan ja saman defence-yhdistelmän
+   baseihin, hybrideissä prosentti on defence-arvojen kasvun keskiarvo; tooltipissa defence-arvot.
+   Piilotettavissa: Options → Overlay → "Better bases (levelling)".
    - Tunnettu, jo ennestään kaatuva testi: "searches a rune's local stats…" (fixturen CRLF-rivinvaihdot).
 
 ## Muutokset asetuksiin (ei koodia)

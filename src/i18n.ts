@@ -537,7 +537,9 @@ const FR: Record<string, string> = {
   "Open affixes": "Affixes libres",
   "Attacks per Second": "Attaques par seconde",
   "Critical Hit Chance": "Chances de coup critique",
-  "Better weapon bases (levelling)": "Meilleures bases d'arme (leveling)",
+  "Better bases (levelling)": "Meilleures bases (leveling)",
+  "Bases of the same kind and defences that drop from a later area level and have more base defences (before modifiers and quality; on average for two defences). An item's level is the level of the area it dropped in.":
+    "Bases du même type et des mêmes défenses qui tombent à partir d'un niveau de zone plus élevé et ont plus de défenses de base (avant modificateurs et qualité ; en moyenne pour deux défenses). Le niveau d'un objet est celui de la zone où il est tombé.",
   "Bases of the same kind that drop from a later area level and have more base physical DPS (before modifiers). An item's level is the level of the area it dropped in.":
     "Bases du même type qui tombent à partir d'un niveau de zone plus élevé et ont plus de DPS physique de base (avant modificateurs). Le niveau d'un objet est celui de la zone où il est tombé.",
   "Base level {n}": "Base de niveau {n}",
@@ -545,7 +547,7 @@ const FR: Record<string, string> = {
     "{aps} attaques par seconde · {crit} % de chances de coup critique · {dps} DPS physique de base",
   "better:": "meilleures :",
   "lvl {n}": "niv. {n}",
-  "no later base of its kind hits harder": "aucune base plus tardive de ce type ne frappe plus fort",
+  "no later base of its kind is better": "aucune base plus tardive de ce type n'est meilleure",
   "Not worth listing under": "Pas la peine de vendre sous",
   "Exalted Orbs": "Orbes exaltés",
   "When the estimate is under it, the price check says so: sell it to a vendor instead. 0: never. Needs the poe.ninja prices (Options → Prices).":

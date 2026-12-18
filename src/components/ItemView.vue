@@ -6,7 +6,7 @@ import type { ItemSection } from "../settings";
 import { chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
 import { affixSlots, canBeRare, isSimpleCopy, type ParsedItem } from "../item/parser";
 import { weaponDps } from "../item/weapon";
-import { betterBases, type WeaponBase } from "../item/bases";
+import { betterBases, type ArmourBase, type WeaponBase } from "../item/bases";
 import { TOOLTIP_DIM, TOOLTIP_HIGHLIGHT } from "../tooltip";
 import {
   baseTiers,
@@ -551,15 +551,18 @@ const tierRange = (family: ModFamily) => tierSpan(family.tiers);
 
 const dps = computed(() => weaponDps(props.item));
 const formatDps = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
-/** Levelling: the weapon's base and the later bases of its kind that hit harder (not for a unique). */
+/** Levelling: the item's base and the later bases of its kind that are better (not for a unique). */
 const ladder = computed(() => (props.item.rarity === "Unique" ? undefined : betterBases(baseName.value, data)));
-/** A base's own speed, critical chance and physical DPS, for its tooltip. */
-const baseStats = (b: WeaponBase) =>
-  t("{aps} attacks per second · {crit}% critical hit chance · {dps} base physical DPS", {
-    aps: b.attacksPerSecond.toFixed(2),
-    crit: b.critChance === undefined ? "?" : String(Math.round(b.critChance * 100) / 100),
-    dps: formatDps(b.dps),
-  });
+/** A base's own stats, for its tooltip: a weapon's speed, critical chance and DPS, an armour's defences. */
+const DEFENCE_NAMES = { armour: "Armour", evasion: "Evasion Rating", energyShield: "Energy Shield" } as const;
+const baseStats = (b: WeaponBase | ArmourBase) =>
+  "defences" in b
+    ? (Object.keys(b.defences) as (keyof typeof DEFENCE_NAMES)[]).map((k) => `${t(DEFENCE_NAMES[k])} ${b.defences[k]}`).join(" · ")
+    : t("{aps} attacks per second · {crit}% critical hit chance · {dps} base physical DPS", {
+        aps: b.attacksPerSecond.toFixed(2),
+        crit: b.critChance === undefined ? "?" : String(Math.round(b.critChance * 100) / 100),
+        dps: formatDps(b.dps),
+      });
 const dpsTitle = computed(() =>
   t("Damage per second of the weapon alone, from the damage and attack speed shown in game (quality and the weapon's own mods included)."),
 );
@@ -603,7 +606,11 @@ const dpsTitle = computed(() =>
     <p
       v-if="ladder && !hidden.includes('bases')"
       class="bases"
-      :title="t('Bases of the same kind that drop from a later area level and have more base physical DPS (before modifiers). An item\'s level is the level of the area it dropped in.')"
+      :title="
+        ladder.kind === 'weapon'
+          ? t('Bases of the same kind that drop from a later area level and have more base physical DPS (before modifiers). An item\'s level is the level of the area it dropped in.')
+          : t('Bases of the same kind and defences that drop from a later area level and have more base defences (before modifiers and quality; on average for two defences). An item\'s level is the level of the area it dropped in.')
+      "
     >
       <span :title="baseStats(ladder.current)">{{ t("Base level {n}", { n: ladder.current.level }) }}</span> ·
       <template v-if="ladder.better.length">
@@ -612,7 +619,7 @@ const dpsTitle = computed(() =>
           ><template v-if="i"> · </template><span class="base" :title="`${baseLabel(b.name)}: ${baseStats(b)}`">{{ baseLabel(b.name) }} <b>{{ t("lvl {n}", { n: b.level }) }}</b> <span class="gain">+{{ b.gain }}%</span></span></template
         >
       </template>
-      <template v-else>{{ t("no later base of its kind hits harder") }}</template>
+      <template v-else>{{ t("no later base of its kind is better") }}</template>
     </p>
     <p v-if="item.unidentified && item.rarity !== 'Normal'" class="warn">
       {{ t("Unidentified: its modifiers stay hidden until you identify it, so the free slots below aren't real.") }}

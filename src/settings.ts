@@ -20,7 +20,7 @@ export type Modifier = "Ctrl" | "Alt" | "Shift";
 export type ItemSection = "dps" | "bases" | "possible" | "enchants" | "essences" | "source";
 export const ITEM_SECTIONS: { id: ItemSection; name: string }[] = [
   { id: "dps", name: "Weapon DPS" },
-  { id: "bases", name: "Better weapon bases (levelling)" },
+  { id: "bases", name: "Better bases (levelling)" },
   { id: "possible", name: "Possible mods (Can roll…)" },
   { id: "enchants", name: "Vaal Orb enchantments" },
   { id: "essences", name: "Essences" },
