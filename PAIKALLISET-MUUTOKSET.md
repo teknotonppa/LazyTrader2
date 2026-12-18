@@ -48,6 +48,10 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      uudestaan ja In Person -listaus alle puolet mediaanista. Näkyy vain, kun poe.ninja-hinnat päällä.
    - **Aseen rivit:** "Attacks per Second" (`aps`) ja "Critical Hit Chance" (`crit`, prosentteina),
      ei ruksattuina oletuksena.
+   - **Luotettavuus ja "Compared with":** arvion perässä "reliable / fairly reliable / rough estimate"
+     (tooltipissa syy): hyvä = väh. 20 tulosta, 5 listausta laskettu, hinnat 1,5× sisällä; heikko =
+     alle 5 tulosta, alle 3 listausta tai 3× ero. Alla rivi siitä, mihin verrattiin (base tai tyyppi,
+     harvinaisuus, tasot, ruksatut rivit trade-sivun tapaan "# to maximum Life ≥ 80"), haun hetkeltä.
    - **"Ei kannata myydä":** arvio alle rajan (Options → Price check, oletus 2 ex, 0 = pois) →
      keltainen huomautus.
    - **Löysennysnapit:** 0 tulosta → nappi jokaisesta päällä olevasta rajauksesta; painallus poistaa

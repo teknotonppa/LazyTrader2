@@ -26,7 +26,7 @@ import {
 } from "../item/trade";
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
-import { COUNTED, estimatePrice, pickUnit, type Flag } from "../item/estimate";
+import { confidence, COUNTED, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
 import { formatPrice, prices, PRICE_UNITS } from "../prices";
 
 const props = defineProps<{
@@ -204,7 +204,16 @@ interface Listing {
   /** The listed item, from the same fetch answer. */
   item?: ListingItem;
 }
-const results = ref<{ id: string; total: number; ids: string[]; fetched: number; listings: Listing[]; query: string } | null>(null);
+const results = ref<{
+  id: string;
+  total: number;
+  ids: string[];
+  fetched: number;
+  listings: Listing[];
+  query: string;
+  /** What the search asked for, as it was sent ("any Body Armour · # to maximum Life ≥ 80"…). */
+  compared: string[];
+} | null>(null);
 /** The user saved their trade-site login: Instant Buyout prices get a Travel to Hideout button. */
 const loggedIn = ref(false);
 invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
@@ -265,11 +274,13 @@ async function fetchMore() {
 async function searchPrices() {
   if (loading.value) return;
   const query = currentQuery();
+  // As the search is sent: the ticks may change while it runs.
+  const compared = comparedWith();
   loading.value = true;
   priceError.value = "";
   try {
     const r = await invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query });
-    results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query) };
+    results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query), compared };
     loading.value = false;
     // The listings chosen in the options: 10 a request.
     const wanted = opts.value.listings === 20 ? 20 : 10;
@@ -311,6 +322,43 @@ function Money({ value }: { value: number }) {
     icon ? h("img", { src: icon, alt: def.short }) : ` ${def.short}`,
   ]);
 }
+/** How far the estimate can be trusted, with why. */
+const trust = computed(() => (estimate.value && results.value ? confidence(estimate.value, results.value.total) : undefined));
+const TRUST_LABELS: Record<Confidence, string> = { good: "reliable", fair: "fairly reliable", poor: "rough estimate" };
+const trustTitle = computed(() =>
+  trust.value && estimate.value && results.value
+    ? t("{total} results, {used} listings counted, the dearest {spread}× the cheapest. Reliable: 20 results or more, 5 listings counted, within 1.5×. Rough: under 5 results, under 3 listings or 3× apart.", {
+        total: results.value.total.toLocaleString(),
+        used: estimate.value.used,
+        spread: Number.isFinite(trust.value.spread) ? trust.value.spread.toFixed(1) : "?",
+      })
+    : "",
+);
+
+/**
+ * What the search asks for, in short: the items searched (base or kind, rarity, levels) and each
+ * ticked row with its bounds, a modifier as the trade site writes it ("# to maximum Life ≥ 80").
+ */
+function comparedWith(): string[] {
+  const f = found.value;
+  const out: string[] = [];
+  if (f.unique) out.push(props.item.name ?? f.base);
+  else if (sameBase.value || !f.category) out.push(f.base);
+  else out.push(t("any {kind}", { kind: props.item.itemClassLabel ?? props.item.itemClass }));
+  if (sameRarity.value && f.rarity) out.push(t(props.item.rarity));
+  if (minItemLevel.value && props.item.itemLevel) out.push(t("Item level {n} or more", { n: ilvlLimit.value }));
+  if (maxRequiredLevel.value) out.push(t("Requires level {n} or less", { n: levelLimit.value }));
+  if (props.item.corrupted) out.push(t("Corrupted"));
+  for (const r of f.rows) {
+    const p = picks.value[r.key];
+    if (!p?.checked) continue;
+    const name = isComputed(r) ? t(r.label) : r.label.replace(/[+-]?\d+(?:[.,]\d+)?(?:\([^)]*\))?/g, "#");
+    const bounds = r.flag ? "" : `${p.min !== undefined ? ` ≥ ${p.min}` : ""}${p.max !== undefined ? ` ≤ ${p.max}` : ""}`;
+    out.push(name + bounds);
+  }
+  return out;
+}
+
 /** The estimate is under the user's "not worth listing" limit (Exalted Orbs). */
 const notWorth = computed(() => {
   const limit = opts.value.minWorth ?? 0;
@@ -528,7 +576,10 @@ function openListing(l: Listing) {
           <span class="range">
             (<template v-if="estimate.low !== estimate.high"><Money :value="estimate.low" /> – <Money :value="estimate.high" />, </template>{{ t("{n} listings", { n: estimate.used }) }})
           </span>
-          <span v-if="estimate.used < 3" class="few">· {{ t("few listings: a rough estimate") }}</span>
+          <span v-if="trust" class="trust" :class="trust.level" :title="trustTitle">· {{ t(TRUST_LABELS[trust.level]) }}</span>
+        </p>
+        <p v-if="results.compared.length" class="compared" :title="results.compared.join('\n')">
+          <span class="label">{{ t("Compared with:") }}</span> {{ results.compared.join(" · ") }}
         </p>
         <p v-if="notWorth" class="not-worth" :title="t('Under the limit set in Options → Price check')">
           {{ t("Not worth listing: under {limit} Exalted Orbs. Sell it to a vendor.", { limit: opts.minWorth ?? 0 }) }}
@@ -676,7 +727,12 @@ function openListing(l: Listing) {
 .prices .estimate .range { color: #8a8170; font-size: 0.9em; }
 .prices .estimate :deep(.money img) { width: 1.35em; height: 1.35em; vertical-align: middle; margin-left: 0.1rem; }
 .prices .estimate .range :deep(.money img) { width: 1.15em; height: 1.15em; }
-.prices .estimate .few { color: #d8b36a; font-size: 0.9em; }
+.prices .trust { font-size: 0.9em; }
+.prices .trust.good { color: #2fd6a6; }
+.prices .trust.fair { color: #d8b36a; }
+.prices .trust.poor { color: #ff8a7a; }
+.prices .compared { margin: 0 0 0.3rem; color: #8a8170; font-size: 0.78em; line-height: 1.3; cursor: help; }
+.prices .compared .label { color: #a59e8a; }
 .prices tr.flagged td { opacity: 0.5; }
 .prices .not-worth { margin: 0 0 0.3rem; color: #d8b36a; font-size: 0.85em; }
 .prices .loosen { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.1rem 0 0.3rem; }

@@ -100,3 +100,18 @@ export function pickUnit(value: number, units: { id: string; value: number }[]):
   const sorted = [...units].sort((a, b) => b.value - a.value);
   return sorted.find((u) => value >= u.value) ?? sorted[sorted.length - 1];
 }
+
+export type Confidence = "good" | "fair" | "poor";
+
+/**
+ * How far the estimate can be trusted: from how many items the search found, how many listings
+ * it counts and how far apart their prices are (the dearest counted over the cheapest).
+ * Poor: under 3 listings counted, under 5 results, or prices 3× apart or more.
+ * Good: 5 listings counted, 20 results or more, prices within 1.5×. Fair otherwise.
+ */
+export function confidence(e: Estimate, total: number): { level: Confidence; spread: number } {
+  const spread = e.low > 0 ? e.high / e.low : Infinity;
+  if (e.used < 3 || total < 5 || spread >= 3) return { level: "poor", spread };
+  if (e.used >= COUNTED && total >= 20 && spread <= 1.5) return { level: "good", spread };
+  return { level: "fair", spread };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currencyValue, estimatePrice, pickUnit, type PricedListing, type Rates } from "./estimate";
+import { confidence, currencyValue, estimatePrice, pickUnit, type Estimate, type PricedListing, type Rates } from "./estimate";
 
 /** 1 ex = 1, 1 chaos = 10 ex, 1 div = 300 ex. */
 const RATES: Rates = { values: { "Orb of Annulment": 4 }, units: { exalted: 1, chaos: 10, divine: 300 } };
@@ -44,5 +44,25 @@ describe("estimatePrice", () => {
     expect(pickUnit(600, units)?.id).toBe("divine");
     expect(pickUnit(40, units)?.id).toBe("exalted");
     expect(pickUnit(0.5, units)?.id).toBe("exalted");
+  });
+});
+
+describe("confidence", () => {
+  const e = (used: number, low: number, high: number): Estimate => ({ value: (low + high) / 2, low, high, used, flags: {} });
+
+  it("is good with many results, 5 listings counted and close prices", () => {
+    expect(confidence(e(5, 10, 14), 23)).toEqual({ level: "good", spread: 1.4 });
+  });
+
+  it("is poor with few listings, few results or prices far apart", () => {
+    expect(confidence(e(2, 10, 11), 50).level).toBe("poor");
+    expect(confidence(e(4, 10, 11), 4).level).toBe("poor");
+    expect(confidence(e(5, 10, 30), 50).level).toBe("poor");
+  });
+
+  it("is fair in between", () => {
+    expect(confidence(e(5, 10, 20), 50).level).toBe("fair");
+    expect(confidence(e(4, 10, 12), 50).level).toBe("fair");
+    expect(confidence(e(5, 10, 12), 12).level).toBe("fair");
   });
 });

@@ -559,7 +559,13 @@ const FR: Record<string, string> = {
   "Requires level {n} or less": "Niveau requis {n} ou moins",
   Estimate: "Estimation",
   "{n} listings": "{n} annonces",
-  "few listings: a rough estimate": "peu d'annonces : estimation grossière",
+  reliable: "fiable",
+  "fairly reliable": "assez fiable",
+  "rough estimate": "estimation grossière",
+  "{total} results, {used} listings counted, the dearest {spread}× the cheapest. Reliable: 20 results or more, 5 listings counted, within 1.5×. Rough: under 5 results, under 3 listings or 3× apart.":
+    "{total} résultats, {used} annonces comptées, la plus chère à {spread}× la moins chère. Fiable : 20 résultats ou plus, 5 annonces comptées, à 1,5× près. Grossière : moins de 5 résultats, moins de 3 annonces ou 3× d'écart.",
+  "Compared with:": "Comparé avec :",
+  "any {kind}": "tout objet de type {kind}",
   "The middle of the {n} cheapest listings counted, in poe.ninja currency values. Listings marked ? are left out.":
     "Le milieu des {n} annonces les moins chères comptées, aux valeurs de poe.ninja. Les annonces marquées ? sont écartées.",
   "The same seller again: counted once in the estimate": "Le même vendeur encore : compté une fois dans l'estimation",
