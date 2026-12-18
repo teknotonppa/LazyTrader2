@@ -565,6 +565,12 @@ const FR: Record<string, string> = {
   "{total} results, {used} listings counted, the dearest {spread}× the cheapest. Reliable: 20 results or more, 5 listings counted, within 1.5×. Rough: under 5 results, under 3 listings or 3× apart.":
     "{total} résultats, {used} annonces comptées, la plus chère à {spread}× la moins chère. Fiable : 20 résultats ou plus, 5 annonces comptées, à 1,5× près. Grossière : moins de 5 résultats, moins de 3 annonces ou 3× d'écart.",
   "Compared with:": "Comparé avec :",
+  "Few results: searched again without {filters}.": "Peu de résultats : cherché à nouveau sans {filters}.",
+  Undo: "Annuler",
+  "Search again with your ticks as they were": "Chercher à nouveau avec vos cases comme avant",
+  "Under 3 results, search again without the least telling filters": "Sous 3 résultats, chercher à nouveau sans les filtres les moins parlants",
+  "Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the worst modifier; never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.":
+    "Seulement la première recherche d'un objet : un implicite, les emplacements libres, les châsses, le niveau d'objet, la même base, la même rareté, puis le pire modificateur ; jamais les totaux, défenses ou DPS. Jusqu'à 2 recherches de plus. Le panneau dit ce qu'il a écarté, avec un bouton pour annuler.",
   "any {kind}": "tout objet de type {kind}",
   "The middle of the {n} cheapest listings counted, in poe.ninja currency values. Listings marked ? are left out.":
     "Le milieu des {n} annonces les moins chères comptées, aux valeurs de poe.ninja. Les annonces marquées ? sont écartées.",

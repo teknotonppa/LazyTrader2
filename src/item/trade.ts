@@ -56,6 +56,8 @@ export interface TradeOptions {
   resistances?: ResistanceSearch;
   /** Under this estimate, in Exalted Orbs, the price check says the item isn't worth listing (0: never). */
   minWorth?: number;
+  /** The first search finds under `FEW` items: search again without the least telling filters (up to 2 more searches). */
+  autoLoosen?: boolean;
 }
 
 export type ResistanceSearch = "any" | "same";
@@ -110,6 +112,7 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   listedWithin: "",
   resistances: "any",
   minWorth: 2,
+  autoLoosen: true,
 };
 
 /** The listing types, in the trade site's order, with its names. */
@@ -596,6 +599,27 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     picks[r.key] = min < 0 ? { checked, max: min } : { checked, min };
   }
   return picks;
+}
+
+// --- Loosening ---------------------------------------------------------------------------------
+
+/** Under this many results, the first search is loosened (`autoLoosen`). */
+export const FEW = 3;
+/** Searches added at most by the loosening. */
+export const MAX_LOOSENING = 2;
+
+/**
+ * Loosening order of the rows (lower first: the least telling of the item's price), or undefined
+ * for a row the search never does without by itself: totals, defences, DPS (the item's worth),
+ * a unique's lines. The panel's filters (item level 4, same base 5, same rarity 6) fit between.
+ */
+export function looseningRank(r: TradeRow): number | undefined {
+  if (r.group === "implicit") return 1;
+  if (r.group === "open") return 2;
+  if (r.group === "socket" || r.key === "w-aps" || r.key === "w-crit") return 3;
+  // A modifier: its worst tier first (T9 before T2).
+  if (isMod(r)) return 7 + (r.tier ? (20 - Math.min(r.tier, 19)) / 100 : 0.2);
+  return undefined;
 }
 
 // --- Search ------------------------------------------------------------------------------------

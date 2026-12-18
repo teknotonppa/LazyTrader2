@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
+import { DEFAULT_TRADE_OPTIONS, looseningRank, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
 /** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
 const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, tierFloor: false };
@@ -466,5 +466,29 @@ describe("resistances", () => {
     // Other modifiers keep "both": the life modifier is ticked with its total.
     const life = any.rows.find((r) => r.label.startsWith("+36(33-41) to maximum Life"))!;
     expect([picks["t-pseudo.pseudo_total_life"].checked, picks[life.key].checked]).toEqual([true, true]);
+  });
+});
+
+describe("loosening order", () => {
+  const row = (r: Partial<TradeRow>) => ({ key: "k", group: "prefix", label: "", target: { kind: "stat", id: "x" }, value: 1, ...r }) as TradeRow;
+
+  it("drops an implicit first, then open slots, sockets and weapon speed, then the worst modifier", () => {
+    const ranks = [
+      row({ group: "implicit" }),
+      row({ group: "open" }),
+      row({ group: "socket" }),
+      row({ group: "weapon", key: "w-aps" }),
+      row({ group: "suffix", tier: 9 }),
+      row({ group: "prefix", tier: 2 }),
+    ].map(looseningRank);
+    expect(ranks.every((r) => r !== undefined)).toBe(true);
+    for (let i = 1; i < ranks.length; i++) expect(ranks[i]!).toBeGreaterThanOrEqual(ranks[i - 1]!);
+    // T9 before T2.
+    expect(ranks[4]!).toBeLessThan(ranks[5]!);
+  });
+
+  it("never drops a total, a defence, a DPS or a unique's line", () => {
+    for (const r of [row({ group: "total" }), row({ group: "defence" }), row({ group: "weapon", key: "w-pdps" }), row({ group: "unique" })])
+      expect(looseningRank(r)).toBeUndefined();
   });
 });

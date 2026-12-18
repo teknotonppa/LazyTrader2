@@ -11,7 +11,10 @@ import { t } from "../i18n";
 import type { ParsedItem } from "../item/parser";
 import {
   DEFAULT_TRADE_OPTIONS,
+  FEW,
   LISTED_WITHIN,
+  looseningRank,
+  MAX_LOOSENING,
   presetPicks,
   sameRarityAtFirst,
   SALE_TYPES,
@@ -271,8 +274,72 @@ async function fetchMore() {
   }
 }
 
-async function searchPrices() {
-  if (loading.value) return;
+/** The search loosened by itself (first search of an item): what it did without, and how to undo it. */
+const loosened = ref<{ dropped: string[]; restore: () => void } | null>(null);
+/** Running the first search and its loosening: no other search meanwhile. */
+const loosening = ref(false);
+/** Bumped by each new item: a loosening still running for the one before stops. */
+let searchRun = 0;
+
+/** The panel's filters and ticks as they are now, and a function putting them back. */
+function saveFilters(): () => void {
+  const saved = {
+    picks: JSON.parse(JSON.stringify(picks.value)) as Picks,
+    sameBase: sameBase.value,
+    sameRarity: sameRarity.value,
+    minItemLevel: minItemLevel.value,
+    maxRequiredLevel: maxRequiredLevel.value,
+  };
+  return () => {
+    picks.value = saved.picks;
+    sameBase.value = saved.sameBase;
+    sameRarity.value = saved.sameRarity;
+    minItemLevel.value = saved.minItemLevel;
+    maxRequiredLevel.value = saved.maxRequiredLevel;
+  };
+}
+
+/**
+ * Searches the ticked rows. `auto` (an item's first search): when it finds under FEW items, it
+ * searches again without the least telling filter, up to MAX_LOOSENING times; the listings are
+ * fetched for the last search only.
+ */
+async function searchPrices(auto = false) {
+  if (loading.value || loosening.value) return;
+  loosened.value = null;
+  const run = ++searchRun;
+  const canLoosen = auto && (opts.value.autoLoosen ?? true) && !found.value.unique;
+  if (!canLoosen) return runSearch(() => true);
+  loosening.value = true;
+  try {
+    const restore = saveFilters();
+    const more = (total: number, step: number) => step < MAX_LOOSENING && total < FEW && !!nextLoosening();
+    await runSearch((total) => !more(total, 0));
+    const dropped: string[] = [];
+    while (run === searchRun && results.value && !priceError.value && more(results.value.total, dropped.length)) {
+      const next = nextLoosening()!;
+      next.drop();
+      dropped.push(next.label);
+      const step = dropped.length;
+      await runSearch((total) => !more(total, step));
+    }
+    if (run === searchRun && dropped.length) loosened.value = { dropped, restore };
+  } finally {
+    loosening.value = false;
+  }
+}
+
+/** Back to the filters before the loosening, searched again (as the user ticked them: not loosened). */
+function undoLoosening() {
+  const l = loosened.value;
+  if (!l || loading.value || loosening.value) return;
+  l.restore();
+  loosened.value = null;
+  searchPrices();
+}
+
+/** One search, then its listings when `fetchIf` says so for the number of results. */
+async function runSearch(fetchIf: (total: number) => boolean) {
   const query = currentQuery();
   // As the search is sent: the ticks may change while it runs.
   const compared = comparedWith();
@@ -282,6 +349,7 @@ async function searchPrices() {
     const r = await invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query });
     results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query), compared };
     loading.value = false;
+    if (!fetchIf(r.total)) return;
     // The listings chosen in the options: 10 a request.
     const wanted = opts.value.listings === 20 ? 20 : 10;
     // Your own listings are left out: one more request when they took room (3 at most).
@@ -299,7 +367,10 @@ async function searchPrices() {
 // Each new item: its prices searched once, right away (two requests).
 watch(found, () => {
   results.value = null;
-  searchPrices();
+  loosened.value = null;
+  searchRun++;
+  loosening.value = false;
+  searchPrices(true);
 }, { immediate: true });
 
 // Estimate: the listings in one currency (poe.ninja's values for the same league), misleading ones left out.
@@ -370,22 +441,43 @@ const notWorth = computed(() => {
  * No result: what the search could do without, each one click (one search). The panel's own
  * filters first, then the ticked rows, in the panel's order.
  */
-const loosen = computed(() => {
-  const r = results.value;
-  if (!r || r.total > 0 || stale.value || loading.value) return [];
-  const out: { key: string; label: string; drop: () => void }[] = [];
-  if (sameRarity.value && found.value.rarity) out.push({ key: "rarity", label: t(RARITY_LABELS[found.value.rarity]), drop: () => (sameRarity.value = false) });
+interface Filter {
+  key: string;
+  label: string;
+  drop: () => void;
+  /** Loosening order (lower first); undefined: never dropped by itself. */
+  rank?: number;
+}
+/** Every filter in use: the panel's own first, then the ticked rows, in the panel's order. */
+function activeFilters(): Filter[] {
+  const out: Filter[] = [];
+  if (sameRarity.value && found.value.rarity)
+    out.push({ key: "rarity", label: t(RARITY_LABELS[found.value.rarity]), drop: () => (sameRarity.value = false), rank: 6 });
   if (minItemLevel.value && props.item.itemLevel)
-    out.push({ key: "ilvl", label: t("Item level {n} or more", { n: ilvlLimit.value }), drop: () => (minItemLevel.value = false) });
-  if (sameBase.value && found.value.category) out.push({ key: "base", label: t("Only {base}", { base: found.value.base }), drop: () => (sameBase.value = false) });
+    out.push({ key: "ilvl", label: t("Item level {n} or more", { n: ilvlLimit.value }), drop: () => (minItemLevel.value = false), rank: 4 });
+  if (sameBase.value && found.value.category)
+    out.push({ key: "base", label: t("Only {base}", { base: found.value.base }), drop: () => (sameBase.value = false), rank: 5 });
+  // Levelling gear: the user's own limit, never dropped by itself.
   if (maxRequiredLevel.value)
     out.push({ key: "level", label: t("Requires level {n} or less", { n: levelLimit.value }), drop: () => (maxRequiredLevel.value = false) });
   for (const row of found.value.rows) {
     if (!picks.value[row.key]?.checked) continue;
     const label = isComputed(row) ? `${t(row.label)}: ${shownValue(row)}` : row.label;
-    out.push({ key: row.key, label, drop: () => toggle(row) });
+    out.push({ key: row.key, label, drop: () => toggle(row), rank: looseningRank(row) });
   }
   return out;
+}
+/** The filter the loosening drops next: the least telling one. */
+function nextLoosening(): Filter | undefined {
+  return activeFilters()
+    .filter((f) => f.rank !== undefined)
+    .sort((a, b) => a.rank! - b.rank!)[0];
+}
+/** No result: every filter in use, to search again without one (one click, one search). */
+const loosen = computed(() => {
+  const r = results.value;
+  if (!r || r.total > 0 || stale.value || loading.value || loosening.value) return [];
+  return activeFilters();
 });
 function searchWithout(x: { drop: () => void }) {
   x.drop();
@@ -553,8 +645,8 @@ function openListing(l: Listing) {
     <p v-if="found.unknown.length" class="unknown">{{ t("Not on the trade site:") }} {{ found.unknown.join(" · ") }}</p>
 
     <footer class="actions">
-      <button class="primary" :disabled="loading" @click="searchPrices">
-        {{ loading ? t("Searching…") : t("Search prices") }} ({{ checkedCount }})
+      <button class="primary" :disabled="loading || loosening" @click="searchPrices()">
+        {{ loading || loosening ? t("Searching…") : t("Search prices") }} ({{ checkedCount }})
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>
       <button @click="emit('back')">{{ t("Back to the mods") }}</button>
@@ -580,6 +672,10 @@ function openListing(l: Listing) {
         </p>
         <p v-if="results.compared.length" class="compared" :title="results.compared.join('\n')">
           <span class="label">{{ t("Compared with:") }}</span> {{ results.compared.join(" · ") }}
+        </p>
+        <p v-if="loosened" class="loosened">
+          {{ t("Few results: searched again without {filters}.", { filters: loosened.dropped.join(", ") }) }}
+          <button :title="t('Search again with your ticks as they were')" @click="undoLoosening">{{ t("Undo") }}</button>
         </p>
         <p v-if="notWorth" class="not-worth" :title="t('Under the limit set in Options → Price check')">
           {{ t("Not worth listing: under {limit} Exalted Orbs. Sell it to a vendor.", { limit: opts.minWorth ?? 0 }) }}
@@ -734,6 +830,11 @@ function openListing(l: Listing) {
 .prices .compared { margin: 0 0 0.3rem; color: #8a8170; font-size: 0.78em; line-height: 1.3; cursor: help; }
 .prices .compared .label { color: #a59e8a; }
 .prices tr.flagged td { opacity: 0.5; }
+.prices .loosened { margin: 0 0 0.3rem; color: #d8b36a; font-size: 0.85em; }
+.prices .loosened button {
+  margin-left: 0.3rem; background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 3px; padding: 0 0.4rem; cursor: pointer; font: inherit; font-size: 0.9em;
+}
+.prices .loosened button:hover { border-color: #2fd6a6; color: #2fd6a6; }
 .prices .not-worth { margin: 0 0 0.3rem; color: #d8b36a; font-size: 0.85em; }
 .prices .loosen { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.1rem 0 0.3rem; }
 .prices .loosen p { flex-basis: 100%; margin: 0; color: #c9c2ad; font-size: 0.85em; }

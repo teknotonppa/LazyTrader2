@@ -122,6 +122,12 @@ onUnmounted(() => unlisten?.());
     </div>
     <p class="help">{{ t("Each price check is one search on the trade site, plus one request per 10 prices. The site limits how many it accepts: LazyPoe2 keeps within its limits and says when to wait. For more, open the search on the trade site.") }}</p>
 
+    <label class="check next">
+      <input type="checkbox" :checked="trade().autoLoosen ?? true" @change="update({ autoLoosen: ($event.target as HTMLInputElement).checked })" />
+      {{ t("Under 3 results, search again without the least telling filters") }}
+    </label>
+    <p class="help">{{ t("Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the worst modifier; never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.") }}</p>
+
     <div class="row next">
       <span class="name">{{ t("Not worth listing under") }}</span>
       <input

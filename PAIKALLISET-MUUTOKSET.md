@@ -52,6 +52,11 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      (tooltipissa syy): hyvä = väh. 20 tulosta, 5 listausta laskettu, hinnat 1,5× sisällä; heikko =
      alle 5 tulosta, alle 3 listausta tai 3× ero. Alla rivi siitä, mihin verrattiin (base tai tyyppi,
      harvinaisuus, tasot, ruksatut rivit trade-sivun tapaan "# to maximum Life ≥ 80"), haun hetkeltä.
+   - **Automaattinen löysennys:** itemin ensimmäinen haku, alle 3 tulosta → haetaan uudestaan ilman
+     vähiten hintaan vaikuttavaa rajausta (implicit → vapaat paikat → socketit/APS/crit → item level
+     → sama base → sama harvinaisuus → huonoimman tierin modi), enintään 2 lisähakua; totaleihin,
+     defenceihin, DPS:ään ja uniqueihin ei kosketa. Paneelissa "Few results: searched again without …"
+     ja Undo. Käsin painettu "Search prices" ei löysennä. Asetus Options → Price check (oletus päällä).
    - **"Ei kannata myydä":** arvio alle rajan (Options → Price check, oletus 2 ex, 0 = pois) →
      keltainen huomautus.
    - **Löysennysnapit:** 0 tulosta → nappi jokaisesta päällä olevasta rajauksesta; painallus poistaa
