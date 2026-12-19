@@ -58,6 +58,13 @@ const ROWS: ShortcutRow[] = [
     hold: false,
     optional: true,
   },
+  {
+    id: "compare",
+    name: "Compare with my gear",
+    help: "Copies the hovered item and compares it with the one you saved as yours (\"This is my gear\" on an item). Not set by default: the Compare button on the item does the same.",
+    hold: false,
+    optional: true,
+  },
   { id: "keepOpen", name: "Keep overlay open (hold)", help: "Hold it, or the mod check key, while moving the mouse away.", hold: true },
   { id: "closeOverlay", name: "Close overlay", help: "Only active while the overlay is shown.", hold: false },
   {
@@ -107,14 +114,7 @@ async function setBinding(id: ShortcutId, slot: Slot, binding: Binding) {
     message.value = t('"{key}" is already used by "{name}".', { key: binding.label, name: t(clash.name) });
     return;
   }
-  const fresh = await getSettings();
-  const alt = { ...(Object.fromEntries(ROWS.map((r) => [r.id, NO_BINDING])) as Settings["shortcuts"]), ...fresh.altShortcuts };
-  const next: Settings =
-    slot === "main"
-      ? { ...fresh, shortcuts: { ...fresh.shortcuts, [id]: binding } }
-      : { ...fresh, altShortcuts: { ...alt, [id]: binding } };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings(slot === "main" ? { shortcuts: { [id]: binding } } : { altShortcuts: { [id]: binding } });
   message.value = binding.code
     ? t("Saved: {name} = {key}", { name: t(row.name), key: binding.label })
     : t("{name}: no shortcut.", { name: t(row.name) });
@@ -152,31 +152,27 @@ function startRecording(id: ShortcutId, slot: Slot) {
 
 async function resetOverlayLayout() {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, overlay: { ...settings.value.overlay, scale: 1, position: null } };
-  await saveSettings(next);
-  settings.value = next;
+  settings.value = await saveSettings({ overlay: { scale: 1, position: null } });
   message.value = t("Overlay size and position reset.");
 }
 
 async function resetDefaults() {
   if (!settings.value) return;
-  const next: Settings = {
-    ...settings.value,
+  settings.value = await saveSettings({
     shortcuts: {
       modCheck: { code: "KeyV", vk: 0x56, modifiers: ["Alt"], label: "Alt + V" },
       modCheckSticky: NO_BINDING,
       screenRead: { code: "KeyB", vk: 0x42, modifiers: ["Alt"], label: "Alt + B" },
       tradeSearch: { code: "KeyF", vk: 0x46, modifiers: ["Alt"], label: "Alt + F" },
       tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Alt"], label: "Alt + T" },
+      compare: NO_BINDING,
       keepOpen: { code: "AltLeft", vk: 0x12, modifiers: [], label: "Alt" },
       closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
       showWindow: NO_BINDING,
       hideout: { code: "F5", vk: 0x74, modifiers: [], label: "F5" },
     },
     altShortcuts: Object.fromEntries(ROWS.map((r) => [r.id, NO_BINDING])) as Settings["shortcuts"],
-  };
-  await saveSettings(next);
-  settings.value = next;
+  });
   message.value = t("Shortcuts reset to defaults.");
 }
 
@@ -212,7 +208,7 @@ function slotWarning(id: ShortcutId, b: Binding): string {
   if (mods === "Alt+Ctrl" && b.code === "KeyC") {
     return t("{key} is the game's own item copy, which LazyPoe2 sends itself. Pick another key.", { key: b.label });
   }
-  if (!["modCheck", "modCheckSticky", "tradeSearch", "tradeSite"].includes(id)) return "";
+  if (!["modCheck", "modCheckSticky", "tradeSearch", "tradeSite", "compare"].includes(id)) return "";
   if (b.modifiers.length) return "";
   const known = b.code === "F5" ? t(" Exiled Exchange uses F5 to go to your hideout.") : "";
   return t(

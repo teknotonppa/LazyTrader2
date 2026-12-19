@@ -1,5 +1,96 @@
 # Changelog
 
+## 0.3.27
+
+- Compare with my gear: effects gained, lost and changed; detail of each resistance and of the elemental DPS.
+- Options: "Customize sections" chooses the sections shown; hidden ones keep working.
+- Allocated passives shown (Distorted Amulet, anointments); the Distorted Amulet's searched in the price check.
+- Definitions on elemental damage types; version in the title bar, opening the release notes.
+- Shortcuts no longer stop responding until a restart.
+- Settings saved field by field: two changes at once no longer overwrite each other.
+- Separate permissions for each window, and a content security policy.
+- Thank you to our contributor FreeBarbie for reviewing the code! Four points from this review are addressed in this version: shortcuts that could stop responding until a restart, settings that could overwrite each other, separate permissions for each window, and a content security policy.
+- A big thank you to KingDJoshy for contributing some Claude credits <3
+
+## 0.3.26
+
+- Price check: a new item's search replaces the running one (no `reading 'listings'` error, no previous item's prices).
+
+## 0.3.25
+
+- Profile imports only add profiles, never a trade-site login (thanks @mschoenbein).
+- Trade-site login: written through a temporary file; a failed removal is reported.
+- Log file rotated during long sessions; release script stops on the first failed step; Windows checks on pull requests.
+
+## 0.3.24
+
+- Well of Souls: the tier of each option shown beside it on screen (screen read), without checking the item first.
+- Unrevealed Desecrated modifier: the Well of Souls pool for its slot, with Abyssal bones picked.
+- Omens: price of each ticked omen and the total cost; the Abyssal lords' omens hidden where they can't work.
+- Screen read: the most expensive line's price label stands out (colour in Experimental options).
+- Price check: Rarity menu, no rarity filter by default (option: the item's own rarity); stats with several trade ids searched under all of them.
+- Tablets in the item types left out, left out by default.
+- A shortcut key held after a check no longer reaches the game (D moved the character).
+- Options: sticky search bar, off-screen sections not rendered.
+- Mod data: RePoE 1.0.0.5.2 (patch 1.0.0c).
+
+## 0.3.23
+
+- Reforging: the upgrading materials renamed by patch 1.0.0c (Sanguar Resin, Thread and Oil, formerly Crimson Copper, Leather and Silver), with their icons and exchange ids.
+
+## 0.3.22
+
+- Item types left out: the game's singular type name matches too (Coin for Coins), so coins left out of the price check are no longer scored or dimmed.
+
+## 0.3.21
+
+- My gear: two weapon sets (main hand and off hand each); one "This is my gear…" button choosing the slot (weapons, rings); weapons saved under their type moved at load.
+- My saved gear (options): only the weapon set in use counts (swap button) or both sets; compare only with the set in use.
+- Mod data: Prospero's Coins (bases and modifiers).
+- Item types left out: Coins (Prospero's Coin), left out of both by default.
+- Overlay: the "possible mods are hidden" line opens the options searched for that setting.
+- Main window: an item copied in game no longer closes the options; unpinned when closed.
+
+## 0.3.20
+
+- My saved gear (options): each item's gear score in its verdict's colour, the total and the average; uniques counted as not scored.
+- Item types left out (Options → Item check): per type, of the gear score and of the price check's scores and colours; uniques, charms, life and mana flasks left out of both by default.
+- Gear score options: an endgame warning (while levelling nearly everything shows as bad gear).
+- My gear: two slots for one-handed weapons (dual wielding); the saved item itself shows "Saved as my gear" without Compare or Replace.
+- Tooltips: when one fits neither under nor above the hovered line, columns and smaller text on the roomier side instead of covering the line.
+
+## 0.3.19
+
+- Gear score: every tier worth points (100 for T1, 10 less per tier; per modifier or per tier in Options → Item check, 0 to ignore), summed with a verdict (Bad / Good / Awesome gear: name, colour, score range, listing look each); on by default.
+- Price check: each listing scored and coloured by its verdict (highlighted, normal or dimmed); per-line points in the opened listing; the item's own score and verdict; every tier listed on hover.
+- Overlay title bar or border in the verdict's colour or the most frequent tier mark's (Options → Item check).
+- Compare with my gear: "This is my gear" saves the copied item by slot (three rings), by hand only (GGG's rules); a Compare view side by side; the list in the options, each removable; an optional Compare shortcut (not set).
+- Uniques list their own modifiers; Default points and Clear all, with a confirmation; verdicts on the old scale reset at load.
+
+## 0.3.18
+
+- About: the author's in-game name (CIDGENO#0748) with a copy button.
+
+## 0.3.17
+
+- Screen read: the list read again by itself while its labels are shown (every 2 s by default, Options → Experimental, and as soon as its page changes, by the share of changed cells), only the list's area; a green "OCR ON" dot on the note; stops with the labels.
+- Screen read: a number in a priced name must be the line's (gem and flux levels); stack lines without a price get "no price"; labels only for the main column of lines; a line one read misses keeps its label; the note above all labels.
+- Price check: the poe.ninja line links to the item's page (league and category slugs from poe.ninja; Forgemarks have none).
+- Negative values keep their sign (the dash after a digit excepted): price check (searched as a minimum, with its slider), totals, and the screen read's values and tier ranges; reduced lines unchanged.
+- Options search: result count with previous/next (Enter, Shift + Enter) and a button per section found.
+
+## 0.3.16
+
+- Help page: a ? button in the title bar and on the overlay; each feature's steps with the user's own keys.
+- Options: a search box (accents and case ignored) keeps the matching sections, opened, with the matching lines outlined.
+- Currency bar: one currency at a time by default, or several at once (Options → Currency bar); the default currencies follow the mode.
+- Option: strike through the modifiers a currency would remove (on by default) or only colour them.
+- Overlay: a click in a box to type in gives the overlay the keyboard; leaving it gives it back to the game.
+- Back from the options or help opened from the overlay shows the overlay again; the main window shows currencies and stackables with their price.
+- Go to hideout: the keys go in one SendInput call, so the chat isn't drawn.
+- Currency grades: a gap between the name and its level.
+- Development builds: no console window, can't register to start with Windows.
+
 ## 0.3.15
 
 - Main window: the help lists every feature with its shortcut (a "no key" button opens the options); how the overlay closes is folded; the data version moves to the bottom.

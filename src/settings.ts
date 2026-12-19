@@ -39,6 +39,11 @@ export function applyTextColors(colors: Settings["textColors"] | undefined) {
   document.documentElement.style.setProperty("--price-bars", c.priceBars);
 }
 
+/** Modifiers a currency would remove: struck through (default) or only coloured. */
+export function applyStrikeRemoved(strike: boolean | undefined) {
+  document.documentElement.style.setProperty("--removed-line", strike === false ? "none" : "line-through");
+}
+
 /** One build's marks: modifier texts with "#" for numbers ("monsters deal #% of damage as extra fire"). */
 export interface MapProfile {
   name: string;
@@ -56,6 +61,22 @@ export interface MapCheck {
   profiles: MapProfile[];
 }
 
+/** Where the overlay shows a colour: its title bar, its border, or nowhere. */
+export type FrameSpot = "none" | "title" | "border";
+
+/** A gear score verdict: scores from `min` to `max` (null: no limit). */
+export interface ScoreLevel {
+  min: number | null;
+  max?: number | null;
+  label: string;
+  /** "#rrggbb"; empty: red, orange or green by its place. */
+  color?: string;
+  /** Its price check listings (empty: the best verdict highlighted, the worst dimmed). */
+  listing?: ListingLook | "";
+}
+
+export type ListingLook = "highlight" | "normal" | "dim";
+
 export interface Settings {
   shortcuts: {
     modCheck: Binding;
@@ -68,6 +89,8 @@ export interface Settings {
     hideout: Binding;
     /** Reads the modifiers on screen (OCR): the Well of Souls' options… */
     screenRead: Binding;
+    /** Copies the hovered item and compares it with the saved gear; code "" = not set. */
+    compare: Binding;
     keepOpen: Binding;
     closeOverlay: Binding;
     /** Opens the LazyPoe2 window from anywhere; code "" = not set. */
@@ -98,6 +121,8 @@ export interface Settings {
     currencyBar: boolean;
     /** A check while the overlay is pinned opens another overlay (true, default) or replaces the pinned one's item. */
     pinnedStays: boolean;
+    /** The modifiers a currency would remove are struck through (as well as coloured). */
+    strikeRemoved: boolean;
   };
   /** Interface language. */
   language: "auto" | "en" | "fr";
@@ -106,13 +131,48 @@ export interface Settings {
   /** Map check: waystone and tablet modifiers marked dangerous or wanted, by profile (build). */
   mapCheck: MapCheck;
   /** Item check: modifiers coloured by the build profile's tier rules. */
-  itemCheck: { enabled: boolean };
+  itemCheck: {
+    enabled: boolean;
+    /** The item's gear score and verdict above its modifiers (when a rule has points). */
+    showScore: boolean;
+    /** "This is my gear" and "Compare" buttons on equipment. */
+    compare: boolean;
+    /** Verdicts, worst first: a score from `min` to `max` (null: no limit) gets this label. */
+    levels: ScoreLevel[];
+    /** Price check listings coloured by their verdict (the worst one dimmed). */
+    tradeVerdicts: boolean;
+    /** The overlay's title bar or border in the colour of the item's most frequent tier mark. */
+    gradeFrame: FrameSpot;
+    /** Same, in the colour of the gear score's verdict. */
+    scoreFrame: FrameSpot;
+    /** Item types without a gear score (item classes as shown, "Unique" for every unique). */
+    scoreSkip?: string[];
+    /** Item types whose price check listings are neither scored nor coloured. */
+    tradeSkip?: string[];
+    /** Weapon sets in my gear: only the set in use counts ("swap", the default), or both. */
+    /** Tablets added once to the lists of types left out (kept as read; set by the app). */
+    tabletsLeftOut?: boolean;
+    weaponSets?: "swap" | "both";
+    /** The weapon set in use, in "swap" mode. */
+    activeSet?: 1 | 2;
+  };
+  /** The user's own gear, saved by hand from a copy in game (slot → item text), to compare with. */
+  myGear: Record<string, string>;
   /** Experimental: the screen read shortcut (OCR); off, its key is left to the game. */
   screenRead: boolean;
+  /** Experimental: the screen read again by itself when the page under the price labels changes. */
+  screenReadFollow: boolean;
+  /** Seconds between two reads of that list while its labels are shown. */
+  screenReadInterval: number;
+  /** The most expensive line's price label stands out, in this colour ("#rrggbb"). */
+  screenReadBest: boolean;
+  screenReadBestColor: string;
   /** Text colours of the item view ("#rrggbb"). */
   textColors: { currentMods: string; possibleMods: string; canRoll: string; destructive: string; priceBars: string };
   /** Currencies ticked in the overlay's currency bar when an item is shown (if usable on it). */
   defaultCurrencies: CurrencyId[];
+  /** Several currencies ticked at once in the bar; off (default): clicking one unticks the others. */
+  currencyMulti: boolean;
   /** Currency prices from poe.ninja: league ("" = current softcore league) and units shown. */
   prices: { enabled: boolean; league: string; units: ("exalted" | "chaos" | "divine")[] };
   /** "Search on the trade site": same base or any item of its kind, lowest value searched (% of the item's), which listings. */
@@ -123,6 +183,7 @@ export interface Settings {
   optionsOrder: string[];
   /** Option sections the user collapsed. */
   optionsCollapsed: string[];
+  optionsHidden?: string[];
   /** Looks for a new version on GitHub once a day. */
   checkUpdates: boolean;
   /** Last update check, in seconds since 1970. */
@@ -141,7 +202,36 @@ export type ShortcutId = keyof Settings["shortcuts"];
 export const NO_BINDING: Binding = { code: "", vk: 0, modifiers: [], label: "Not set" };
 
 export const getSettings = () => invoke<Settings>("get_settings");
-export const saveSettings = (settings: Settings) => invoke("save_settings", { settings });
+
+/** Only what changes: objects by field, lists whole, null to remove a key (or empty a setting). */
+export type Changes<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: Changes<T[K]> | null } : T;
+
+/** Saves these settings over the ones as they are now (never a whole copy, which may be old); returns them all. */
+export const saveSettings = (changes: Changes<Settings>) => invoke<Settings>("save_settings", { changes });
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The settings with these changes, as the app saves them (merge_json in settings.rs): to show them at once. */
+export function applyChanges<T>(target: T, changes: Changes<NoInfer<T>>): T {
+  const out: Record<string, unknown> = isObject(target) ? { ...target } : {};
+  for (const [key, value] of Object.entries(changes as object)) {
+    if (value === null) delete out[key];
+    else if (value !== undefined) out[key] = isObject(value) ? applyChanges(out[key], value as Changes<unknown>) : value;
+  }
+  return out as T;
+}
+
+/** The changes that turn `before` into `after`. */
+export function changesBetween<T extends object>(before: T, after: T): Changes<T> {
+  const [a, b] = [before as Record<string, unknown>, after as Record<string, unknown>];
+  const out: Record<string, unknown> = {};
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const [x, y] = [a[key], b[key]];
+    if (JSON.stringify(x) === JSON.stringify(y)) continue;
+    out[key] = y === undefined ? null : isObject(x) && isObject(y) ? changesBetween(x, y) : y;
+  }
+  return out as Changes<T>;
+}
 
 const MOUSE_BUTTONS: Record<number, { code: string; vk: number; label: string }> = {
   0: { code: "MouseLeft", vk: 0x01, label: "Left click" },

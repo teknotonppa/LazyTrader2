@@ -1,15 +1,26 @@
 <script setup lang="ts">
 // Title bar of the main window, which has no system frame (decorations: false).
 // Dragging the bar moves the window; double-clicking it maximises.
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
+import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import icon from "../assets/app-icon.png";
 import { t } from "../i18n";
 
-defineProps<{ optionsOpen?: boolean }>();
-defineEmits<{ toggleOptions: [] }>();
+defineProps<{ optionsOpen?: boolean; helpOpen?: boolean }>();
+defineEmits<{ toggleOptions: []; toggleHelp: [] }>();
 
 const edition = __EDITION__;
+const version = ref("");
+onMounted(async () => {
+  if (edition) return;
+  try {
+    version.value = await getVersion();
+  } catch {
+    // The browser demo has no application version.
+  }
+});
+const showWhatsNew = () => window.dispatchEvent(new Event("show-whats-new"));
 const win = () => getCurrentWindow();
 /** Pinned: the window stays above the game (and every other window) until unpinned. */
 const pinned = ref(false);
@@ -19,15 +30,43 @@ async function togglePin() {
 }
 const minimize = () => win().minimize();
 const toggleMaximize = () => win().toggleMaximize();
-// Closing hides the window to the tray (handled in tray.rs).
-const close = () => win().close();
+// Closing hides the window to the tray (handled in tray.rs): it comes back unpinned.
+async function unpin() {
+  if (!pinned.value) return;
+  pinned.value = false;
+  await win().setAlwaysOnTop(false);
+}
+async function close() {
+  await unpin();
+  await win().close();
+}
 </script>
 
 <template>
   <header class="titlebar" data-tauri-drag-region>
     <img :src="icon" alt="" class="icon" data-tauri-drag-region />
-    <span class="title" data-tauri-drag-region>LazyPoe2<span v-if="edition" class="edition"> - {{ edition }}</span></span>
+    <span class="title" data-tauri-drag-region>LazyPoe2<template v-if="edition || version"> - <button
+      type="button"
+      class="release"
+      :class="{ edition }"
+      :title="t('What\'s new')"
+      :aria-label="t('What\'s new')"
+      @click="showWhatsNew"
+    >{{ edition || version }}</button></template></span>
     <div class="buttons">
+      <button
+        class="help"
+        :class="{ on: helpOpen }"
+        :title="t(helpOpen ? 'Back' : 'Help')"
+        :aria-label="t(helpOpen ? 'Back' : 'Help')"
+        @click="$emit('toggleHelp')"
+      >
+        <svg v-if="!helpOpen" viewBox="0 0 24 24" class="big">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 16.6v.4" />
+        </svg>
+        <svg v-else viewBox="0 0 12 12"><path d="M7.5 2.5 4 6l3.5 3.5" /></svg>
+      </button>
       <button
         class="gear"
         :class="{ on: optionsOpen }"
@@ -67,7 +106,13 @@ const close = () => win().close();
 </template>
 
 <style scoped>
-.edition { color: #2fd6a6; }
+button.release {
+  display: inline; width: auto; height: auto; padding: 0 0.15em; margin: 0 -0.15em;
+  font: inherit; letter-spacing: inherit; color: inherit; border-radius: 3px;
+}
+button.release.edition { color: #2fd6a6; }
+button.release:hover { background: #2a251e; }
+button.release:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
 .titlebar {
   display: flex; align-items: center; gap: 0.5rem; height: 2.4rem; flex: none;
   padding-left: 0.7rem; background: #0f0d0a; border-bottom: 1px solid #2a251e; user-select: none;
@@ -81,7 +126,8 @@ button {
 }
 button:hover { background: #2a251e; color: #e8e2d0; }
 button.close:hover { background: #b3302a; color: #fff; }
-button.gear.on { color: #d8b36a; }
+button.gear.on, .help.on { color: #d8b36a; }
+button.help svg { stroke-width: 1.6; stroke-linecap: round; }
 button.pin svg { stroke-width: 1.8; }
 button.pin.on { color: #2fd6a6; }
 button.pin.on svg { fill: currentColor; }

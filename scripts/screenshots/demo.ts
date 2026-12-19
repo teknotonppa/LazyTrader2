@@ -6,6 +6,7 @@ import { createApp, nextTick } from "vue";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import App from "../../src/App.vue";
+import { applyChanges } from "../../src/settings";
 
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "overlay";
@@ -26,17 +27,44 @@ const settings = {
     screenRead: { code: "KeyB", vk: 0x42, modifiers: ["Alt"], label: "Alt + B" },
     tradeSearch: { code: "KeyF", vk: 0x46, modifiers: ["Alt"], label: "Alt + F" },
     tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Alt"], label: "Alt + T" },
+    compare: { code: "", vk: 0, modifiers: [], label: "Not set" },
     hideout: { code: "F5", vk: 0x74, modifiers: [], label: "F5" },
     keepOpen: { code: "ShiftLeft", vk: 0x10, modifiers: [], label: "Shift" },
     closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
     showWindow: { code: "", vk: 0, modifiers: [], label: "Not set" },
   },
   hotCorner: { enabled: true, corner: "topRight", delayMs: 2000, inGame: true },
-  overlay: { scale: 1, position: null, opacity: 0.96, hiddenSections: (params.get("hide") ?? "").split(",").filter(Boolean), twoColumns: params.get("columns") !== "1", currencyBar: params.get("currencies") !== "0", pinnedStays: true },
+  overlay: { scale: 1, position: null, opacity: 0.96, hiddenSections: (params.get("hide") ?? "").split(",").filter(Boolean), twoColumns: params.get("columns") !== "1", currencyBar: params.get("currencies") !== "0", pinnedStays: true, strikeRemoved: params.get("strike") !== "0" },
   language: params.get("lang") ?? "en",
   showChances: true,
   // &marks=1: a few waystone mods marked, and a second profile.
-  itemCheck: { enabled: true },
+  itemCheck: {
+    enabled: true,
+    showScore: params.get("score") !== "0",
+    compare: true,
+    levels: ((params.get("levels") ?? "0,300,420").split(",").map(Number) as number[]).map((min, i, all) => ({
+      min: i ? min : null,
+      max: all[i + 1] ?? null,
+      label: ["Bad gear", "Good gear", "Awesome gear"][i] ?? "",
+      color: ["#ff8a8a", "#f0a65a", "#8fd6a8"][i] ?? "",
+      listing: (params.get("looks")?.split(",")[i] ?? "") as "",
+    })),
+    tradeVerdicts: true,
+    gradeFrame: (params.get("gradeFrame") ?? "none") as "none",
+    scoreFrame: (params.get("scoreFrame") ?? "none") as "none",
+    scoreSkip: params.get("scoreSkip")?.split(",") ?? ["Unique", "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets"],
+    weaponSets: (params.get("sets") ?? "swap") as "swap",
+    activeSet: Number(params.get("set") ?? 1) as 1,
+    tradeSkip: params.get("tradeSkip")?.split(",") ?? ["Unique", "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets"],
+  },
+  myGear: params.get("gear")
+    ? {
+        Gloves: fixtures["../../src/item/fixtures/rare-gloves.txt"] as string,
+        "Body Armours": fixtures["../../src/item/fixtures/unique-body.txt"] as string,
+        "Weapon 1": fixtures["../../src/item/fixtures/rare-crossbow.txt"] as string,
+        "Weapon 2": fixtures["../../src/item/fixtures/magic-sword.txt"] as string,
+      }
+    : {},
   // &rules=1: item rules on the gloves' fire resistance (low) and life hybrid (good).
   mapCheck: params.get("rules")
     ? {
@@ -51,8 +79,8 @@ const settings = {
             items: {
               mode: "exceptions",
               rules: [
-                { type: "#% to fire resistance", itemClass: "", good: [1, 2], low: [5, 8] },
-                { type: "#% increased evasion and energy shield / # to maximum life", itemClass: "", good: [1, 2], fair: [3, 4] },
+                { type: "#% to fire resistance", itemClass: "", good: [1, 2], low: [5, 8], score: 10 },
+                { type: "#% increased evasion and energy shield / # to maximum life", itemClass: "", good: [1, 2], fair: [3, 4], score: 15 },
               ],
             },
           },
@@ -62,19 +90,25 @@ const settings = {
     ? { enabled: true, active: 0, profiles: [{ name: "Ranger", brick: ["monsters deal #% of damage as extra fire"], danger: ["players are periodically cursed with elemental weakness"], wanted: ["#% increased monster damage"] }, { name: "Witch", danger: [], wanted: [] }] }
     : { enabled: true, active: 0, profiles: [{ name: "Default", danger: [], wanted: [] }] },
   screenRead: true,
+  screenReadFollow: true,
+  screenReadInterval: 2,
+  screenReadBest: true,
+  screenReadBestColor: "#2fd6a6",
   textColors: { currentMods: "#8888ff", possibleMods: "#c9c2ad", canRoll: "#7bc67b", destructive: "#e05a4f", priceBars: "#4f8f7b" },
   defaultCurrencies: (params.get("pick") ?? "").split(",").filter(Boolean),
+  currencyMulti: params.get("multi") === "1",
   prices: { enabled: true, league: "", units: (params.get("units") ?? "exalted").split(",") },
-  trade: { sameBase: false, minPercent: 100, saleType: "securable", tickTierMin: 1, tickTier: 2, bestTiers: 2, listings: 10, totals: "both", uniqueTicks: "rolled", alwaysTick: [], startTicks: "settings", account: "" },
+  trade: { sameBase: false, minPercent: 100, saleType: "securable", tickTierMin: 1, tickTier: 2, bestTiers: 2, listings: 10, totals: "both", uniqueTicks: "rolled", alwaysTick: [], startTicks: "settings", account: "", rarityFilter: "none" },
   chatCommands: params.get("chat") === "1",
   altShortcuts: Object.fromEntries(
-    ["modCheck", "modCheckSticky", "screenRead", "tradeSearch", "tradeSite", "hideout", "keepOpen", "closeOverlay", "showWindow"].map((k) => [
+    ["modCheck", "modCheckSticky", "screenRead", "tradeSearch", "tradeSite", "compare", "hideout", "keepOpen", "closeOverlay", "showWindow"].map((k) => [
       k,
       k === "modCheck" && params.get("alt") ? { code: "Mouse4", vk: 0x05, modifiers: [], label: "Mouse Back" } : { code: "", vk: 0, modifiers: [], label: "None" },
     ]),
   ),
   optionsOrder: [],
   optionsCollapsed: [],
+  optionsHidden: [],
   checkUpdates: true,
   lastUpdateCheck: Math.floor(Date.now() / 1000),
   supporter: null,
@@ -91,8 +125,7 @@ mockIPC(
         return settings;
       case "save_settings":
         // Kept, so the next read sees it (as the app does).
-        Object.assign(settings, (args as { settings: object }).settings);
-        return null;
+        return Object.assign(settings, applyChanges<object>(settings, (args as { changes: object }).changes));
       case "price_leagues":
         return [
           { name: "Conquerors of Wraeclast", displayName: "Conquerors of Wraeclast", hardcore: false, indexed: true },
@@ -161,6 +194,7 @@ mockIPC(
               { description: "Adds 18 to 31 [Physical] Damage", mods: [{ tier: "P3" }] },
               { description: "Leeches 5.49% of [Physical] Damage as Mana", mods: [{ tier: "S4" }] },
               { description: "Gain 35 Mana per enemy killed", mods: [{ tier: "S2" }] },
+              { description: "+30% to [Fire] Resistance", mods: [{ tier: `S${(i % 6) + 1}` }] },
             ],
           },
         }));

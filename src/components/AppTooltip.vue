@@ -81,12 +81,21 @@ async function place(el: HTMLElement, fontSize: string) {
   }
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  // No more height available: columns, then smaller text.
-  for (let columns = 2; columns <= 3 && tip.offsetHeight > vh - 2 * MARGIN; columns++) {
+  // Under the hovered element, or above it: never over its own text. When it fits on neither
+  // side, the side with more room, with columns, then smaller text, to fit there.
+  const rect = el.getBoundingClientRect();
+  const below = vh - MARGIN - (rect.bottom + 4);
+  const above = rect.top - 4 - MARGIN;
+  const fits = (room: number) => tip.offsetHeight <= room;
+  const side: "below" | "above" = fits(below) || (!fits(above) && below >= above) ? "below" : "above";
+  const room = side === "below" ? below : above;
+  // A side too small to be of use: the whole height (over the mouse then, as before).
+  const limit = room > 6 * MARGIN ? room : vh - 2 * MARGIN;
+  for (let columns = 2; columns <= 3 && tip.offsetHeight > limit; columns++) {
     style.value = { ...style.value, columnCount: String(columns), maxWidth: `${vw - 2 * MARGIN}px` };
     await nextTick();
   }
-  for (let size = parseFloat(fontSize); tip.offsetHeight > vh - 2 * MARGIN && size > 9; ) {
+  for (let size = parseFloat(fontSize); tip.offsetHeight > limit && size > 9; ) {
     size *= 0.9;
     style.value = { ...style.value, fontSize: `${size}px` };
     await nextTick();
@@ -95,11 +104,9 @@ async function place(el: HTMLElement, fontSize: string) {
   const h = tip.offsetHeight;
   let x = mouse.x + OFFSET;
   if (x + w > vw - MARGIN) x = Math.max(MARGIN, mouse.x - OFFSET - w);
-  // Under the hovered element, or above it: never over its own text.
-  const rect = el.getBoundingClientRect();
-  let y = rect.bottom + 4;
-  if (y + h > vh - MARGIN) y = rect.top - 4 - h;
-  if (y < MARGIN) {
+  let y = side === "below" ? rect.bottom + 4 : rect.top - 4 - h;
+  if (y < MARGIN || y + h > vh - MARGIN) {
+    // Too big even so: under or over the mouse, as close as it can.
     y = mouse.y + OFFSET;
     if (y + h > vh - MARGIN) y = Math.max(MARGIN, mouse.y - OFFSET - h);
   }
@@ -149,7 +156,7 @@ function hideOnClick() {
   }
 }
 
-function onOver(event: MouseEvent) {
+function onOver(event: MouseEvent | FocusEvent) {
   const find = () => (event.target as HTMLElement | null)?.closest?.<HTMLElement>("[title], [data-tip]");
   if (find() === target) return;
   hide();
@@ -161,7 +168,9 @@ function onOver(event: MouseEvent) {
   if (!tipOf(el).trim()) return;
   timer = window.setTimeout(() => {
     if (target !== el) return;
-    text.value = tipOf(el);
+    // A game term inside a modifier: its definition, then the modifier's own tooltip (tiers).
+    const around = el.classList.contains("game-term") ? parked.map((p) => p.getAttribute("data-tip-parked") ?? "") : [];
+    text.value = [tipOf(el), ...around].filter((s) => s.trim()).join("\n\n");
     // Follows the text size of the item view (the overlay's text size setting).
     const base = el.closest<HTMLElement>(".layout, .panel, main") ?? document.body;
     place(el, `${parseFloat(getComputedStyle(base).fontSize) * 0.85}px`);
@@ -172,8 +181,17 @@ function onMove(event: MouseEvent) {
   mouse = { x: event.clientX, y: event.clientY };
 }
 
+function onFocus(event: FocusEvent) {
+  const rect = (event.target as HTMLElement)?.getBoundingClientRect();
+  if (rect) mouse = { x: rect.left, y: rect.bottom };
+  onOver(event);
+}
+function onKey(event: KeyboardEvent) { if (event.key === "Escape") hide(); }
 onMounted(() => {
   document.addEventListener("mouseover", onOver);
+  document.addEventListener("focusin", onFocus);
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", onKey);
   document.addEventListener("mousemove", onMove, { passive: true });
   document.addEventListener("mousedown", hideOnClick);
   document.documentElement.addEventListener("mouseleave", hide);
@@ -181,6 +199,9 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   document.removeEventListener("mouseover", onOver);
+  document.removeEventListener("focusin", onFocus);
+  document.removeEventListener("focusout", hide);
+  document.removeEventListener("keydown", onKey);
   document.removeEventListener("mousemove", onMove);
   document.removeEventListener("mousedown", hideOnClick);
   document.documentElement.removeEventListener("mouseleave", hide);

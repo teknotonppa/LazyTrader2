@@ -1,22 +1,26 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { applyLanguage, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import OptionsPanel from "../components/OptionsPanel.vue";
 import ItemView from "../components/ItemView.vue";
+import { scoreSkipped } from "../item/item-rules";
 import TitleBar from "../components/TitleBar.vue";
 import DonateBar from "../components/DonateBar.vue";
 import CrashDialog from "../components/CrashDialog.vue";
 import WhatsNew from "../components/WhatsNew.vue";
 import HelpGuide from "../components/HelpGuide.vue";
+import HelpPage from "../components/HelpPage.vue";
 import { invoke } from "@tauri-apps/api/core";
 import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
-import { applyTextColors, getSettings, type Settings } from "../settings";
-import { refreshPrices } from "../prices";
+import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
+import { prices, refreshPrices } from "../prices";
+import { marketName } from "../item/market";
+import MarketView from "../components/MarketView.vue";
 import type { ParsedItem } from "../item/parser";
 import type { ItemCopyEvent } from "../events";
-import { modDataVersion, readItem, refreshModData } from "../mod-data";
+import { modData, modDataVersion, readItem, refreshModData } from "../mod-data";
 import { profileRules, saveProfileRules } from "../profiles";
 
 const item = ref<ParsedItem | null>(null);
@@ -24,13 +28,20 @@ const item = ref<ParsedItem | null>(null);
 watch(item, () => {
   if (settings.value?.prices) refreshPrices(settings.value.prices);
 });
+/** Currency, runes, essences…: their price (as in the overlay), not the crafting view. */
+const market = computed(() => (item.value ? marketName(item.value, modData, prices.snapshot?.values) : undefined));
 const error = ref<string | null>(null);
 const pasted = ref("");
 const settings = ref<Settings | null>(null);
 /** Options view (gear button in the title bar) instead of the item tester. */
 const optionsOpen = ref(false);
+/** Help view ("?" in the title bar): each feature and how to use it. */
+const helpOpen = ref(false);
+watch(optionsOpen, (open) => open && (helpOpen.value = false));
+watch(helpOpen, (open) => open && (optionsOpen.value = false));
 watch(() => settings.value?.language, applyLanguage, { immediate: true });
 watch(() => settings.value?.textColors, applyTextColors, { immediate: true, deep: true });
+watch(() => settings.value?.overlay.strikeRemoved, applyStrikeRemoved, { immediate: true });
 /** Donors don't see the donate bar. */
 const supporter = ref(true);
 /** "I have a code" in the donate bar: options open on the donor code form. */
@@ -41,15 +52,46 @@ function openCodeForm() {
   optionsOpen.value = true;
 }
 
-function showItem(text: string) {
+/** Options or help opened from the overlay's buttons: "Back" goes back to the overlay. */
+interface OpenedFrom {
+  fromOverlay: boolean;
+  wasVisible: boolean;
+}
+let openedFrom: OpenedFrom | null = null;
+watch([optionsOpen, helpOpen], ([options, help]) => {
+  if (options || help || !openedFrom) return;
+  const hideMain = !openedFrom.wasVisible;
+  openedFrom = null;
+  invoke("back_to_overlay", { hideMain }).catch(() => {});
+});
+
+const itemText = ref("");
+/** "This is my gear": the item saved in the settings, by hand only. */
+async function saveGear(slot: string, text: string | null) {
+  settings.value = await saveSettings({ myGear: { [slot]: text || null } });
+}
+
+/**
+ * Shows an item. A copy in game (fromGame) keeps the options or help open: the overlay shows the
+ * item, and the main window (often pinned on the options) stays where it was, the item ready behind.
+ */
+function showItem(text: string, fromGame = false) {
+  if (!fromGame) {
+    openedFrom = null;
+    optionsOpen.value = false;
+  }
+  itemText.value = text;
   item.value = readItem(text);
-  optionsOpen.value = false;
   error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
 }
 
 let unlisten: UnlistenFn | undefined;
 let unlistenSettings: UnlistenFn | undefined;
 let unlistenOptions: UnlistenFn | undefined;
+let unlistenHelp: UnlistenFn | undefined;
+let unlistenSearch: UnlistenFn | undefined;
+/** A search for the options, from a line of the overlay (a new object each time, so it runs again). */
+const optionsSearch = ref<{ text: string } | null>(null);
 onMounted(async () => {
   watchDebugState();
   try {
@@ -63,12 +105,18 @@ onMounted(async () => {
       refreshSupporter();
       refreshPrices(payload.prices);
     });
-    unlistenOptions = await listen("open-options", () => {
+    unlistenHelp = await listen<OpenedFrom | null>("open-help", ({ payload }) => {
+      helpOpen.value = true;
+      openedFrom = payload?.fromOverlay ? payload : null;
+    });
+    unlistenOptions = await listen<OpenedFrom | null>("open-options", ({ payload }) => {
+      openedFrom = payload?.fromOverlay ? payload : null;
       optionsOpen.value = true;
       enterCode.value = false;
     });
+    unlistenSearch = await listen<string>("options-search", ({ payload }) => (optionsSearch.value = { text: payload }));
     unlisten = await listen<ItemCopyEvent>("item-copy", ({ payload }) => {
-      if (payload.status === "copied") showItem(payload.text);
+      if (payload.status === "copied") showItem(payload.text, true);
       else error.value = payload.error;
     });
   } catch {
@@ -79,12 +127,19 @@ onUnmounted(() => {
   unlisten?.();
   unlistenSettings?.();
   unlistenOptions?.();
+  unlistenHelp?.();
+  unlistenSearch?.();
 });
 </script>
 
 <template>
   <div class="window">
-  <TitleBar :options-open="optionsOpen" @toggle-options="optionsOpen = !optionsOpen; enterCode = false" />
+  <TitleBar
+    :options-open="optionsOpen"
+    :help-open="helpOpen"
+    @toggle-options="optionsOpen = !optionsOpen; enterCode = false"
+    @toggle-help="helpOpen = !helpOpen"
+  />
   <main class="container">
     <div v-if="debugState.recording" class="recording-banner">
       <span class="dot"></span> {{ t("Recording a problem") }}
@@ -97,20 +152,37 @@ onUnmounted(() => {
     </div>
     <template v-if="optionsOpen">
       <h1 class="options-title">{{ t("Options") }}</h1>
-      <OptionsPanel :start-unlock="enterCode" />
+      <OptionsPanel :start-unlock="enterCode" :start-search="optionsSearch" />
     </template>
+    <HelpPage v-else-if="helpOpen" :settings="settings" @open-options="optionsOpen = true" />
     <template v-else>
-    <HelpGuide v-if="!item" :settings="settings" @open-options="optionsOpen = true" />
+    <HelpGuide v-if="!item" :settings="settings" @open-options="optionsOpen = true" @open-help="helpOpen = true" />
     <details v-else class="guide-folded">
       <summary>{{ t("What LazyPoe2 does") }}</summary>
-      <HelpGuide :settings="settings" @open-options="optionsOpen = true" />
+      <HelpGuide :settings="settings" @open-options="optionsOpen = true" @open-help="helpOpen = true" />
     </details>
 
     <p v-if="error" class="error">{{ error }}</p>
-    <ItemView v-if="item" :item="item" currency-bar :default-currencies="settings?.defaultCurrencies" :show-chances="settings?.showChances"
+    <MarketView
+      v-if="item && market"
+      :item="item"
+      :name="market"
+      :units="settings?.prices?.units"
+      :league="prices.snapshot?.league ?? 'Standard'"
+      :sellers="false"
+      :options="settings?.trade"
+    />
+    <ItemView v-else-if="item" :item="item" currency-bar :default-currencies="settings?.defaultCurrencies" :multi-currency="settings?.currencyMulti" :show-chances="settings?.showChances"
       :price-units="settings?.prices?.enabled ? settings.prices.units : []"
       :rules="profileRules(settings)"
-      @rules="async (r) => (settings = await saveProfileRules(r))" />
+      :score-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
+      :my-gear="settings?.myGear"
+      :item-text="itemText"
+      :compare="settings?.itemCheck?.compare !== false"
+      @rules="async (r) => (settings = await saveProfileRules(r))"
+      @save-gear="saveGear"
+      :weapon-sets="settings?.itemCheck?.weaponSets"
+      :active-set="settings?.itemCheck?.activeSet" />
 
     <details class="debug">
       <summary>{{ t("Test without the game: paste item text") }}</summary>

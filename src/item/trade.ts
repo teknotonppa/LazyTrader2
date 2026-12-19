@@ -5,7 +5,7 @@
 import { statKey } from "./french";
 import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, itemLevelMatters, tierCount, type ModData, type TradeStatIds } from "./possible-mods";
-import { weaponDps } from "./weapon";
+import { ELEMENTS, weaponDps, type Element, type Range } from "./weapon";
 import type { SaleType } from "../settings";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
@@ -225,14 +225,19 @@ export type RowGroup = "weapon" | "defence" | "total" | "implicit" | "prefix" | 
 
 /** One thing the search can ask for. */
 export interface TradeRow {
+  /** Original copied lines, including contributions merged into this row. */
+  sourceKeys?: string[];
   key: string;
   group: RowGroup;
   /** What is shown: the modifier line as copied, or a total ("Evasion Rating", "total maximum Life"). */
   label: string;
   /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…") or an equipment filter ("ev", "pdps"…). */
-  target: { kind: "stat"; id: string } | { kind: "equipment"; id: string };
+  /** alts: the same text's other stat ids, searched with id as one ("at least one of them"). */
+  target: { kind: "stat"; id: string; alts?: string[] } | { kind: "equipment"; id: string };
   /** The item's value (negative for a "reduced" line searched as "increased"). */
   value: number;
+  /** Negative as written on the item ("-13% to Cold Resistance"): searched as a minimum. */
+  negative?: boolean;
   /** The tier's roll range, for a modifier from the advanced copy. */
   range?: [number, number];
   /** The lowest value of the same tiers: a modifier's tier floor, a total's from its modifiers' floors. */
@@ -275,15 +280,21 @@ export interface TradeRows {
 
 const NUM = String.raw`[+-]?\d+(?:[.,]\d+)?`;
 const VALUE = new RegExp(String.raw`(${NUM})(?:\((${NUM})-(${NUM})\))?`, "g");
-const num = (s: string) => Math.abs(Number(s.replace(",", ".")));
+const num = (s: string) => Number(s.replace(",", "."));
 
-/** The value the trade site compares (the average for "Adds X to Y") and the tier's roll range. */
+/**
+ * The value the trade site compares (the average for "Adds X to Y") and the tier's roll range.
+ * A minus sign counts ("-13% to Cold Resistance"), but not the dash of "1-3" after a digit.
+ */
 function lineValue(line: string): { value?: number; range?: [number, number] } {
-  const found = [...line.matchAll(VALUE)].map((m) => ({
-    v: num(m[1]),
-    lo: m[2] !== undefined ? num(m[2]) : undefined,
-    hi: m[3] !== undefined ? num(m[3]) : undefined,
-  }));
+  const found = [...line.matchAll(VALUE)].map((m) => {
+    const afterDigit = /\d/.test(line[(m.index ?? 0) - 1] ?? "");
+    return {
+      v: afterDigit ? Math.abs(num(m[1])) : num(m[1]),
+      lo: m[2] !== undefined ? num(m[2]) : undefined,
+      hi: m[3] !== undefined ? num(m[3]) : undefined,
+    };
+  });
   if (!found.length) return {};
   const pick = found.length >= 2 && /\badds\b|ajoute/i.test(line) ? found.slice(0, 2) : found.slice(0, 1);
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -294,8 +305,10 @@ function lineValue(line: string): { value?: number; range?: [number, number] } {
 }
 
 /** Lowest value to search: the item's, or a share of it (whole numbers unless the value is small). */
-export function minimum(value: number, percent: number): number {
+export function minimum(value: number, percent: number, negative = false): number {
   if (Math.abs(value) < 10) return Math.round(value * 100) / 100;
+  // A negative roll ("-13% to Cold Resistance"): as bad or better, with the share's margin below.
+  if (negative) return percent >= 100 ? Math.trunc(value) : Math.floor(value * (2 - percent / 100));
   // Whole numbers from 10 up (83.22 DPS → 83), toward zero so the item itself still matches.
   if (percent >= 100) return Math.trunc(value);
   return Math.floor(value * (percent / 100));
@@ -306,20 +319,24 @@ const round = (n: number) => Math.round(n * 100) / 100;
 // --- Rows ------------------------------------------------------------------------------------
 
 interface StatLine {
+  sourceKeys?: string[];
   key: string;
   line: string;
   english: string;
   group: RowGroup;
   id?: string;
+  alts?: string[];
   value: number;
   flag: boolean;
   range?: [number, number];
   tier?: number;
   /** The modifier has one tier only (jewels): its tier floor is any roll, so the value itself tells. */
   single?: boolean;
+  /** A "reduced" line searched as a negative "increased". */
+  reduced?: boolean;
 }
 
-function statId(english: string, kind: "explicit" | "implicit" | "rune", local: boolean, data: ModData): { id?: string; sign: number } {
+function statId(english: string, kind: "explicit" | "implicit" | "rune", local: boolean, data: ModData): { id?: string; sign: number; alts?: string[] } {
   const trade = data.trade ?? {};
   let ids: TradeStatIds | undefined = trade[english];
   let sign = 1;
@@ -339,7 +356,9 @@ function statId(english: string, kind: "explicit" | "implicit" | "rune", local: 
     return { id: rune && !rune.includes(".") ? `rune.stat_${rune}` : undefined, sign };
   }
   const short = kind === "explicit" ? (local && ids?.el) || ids?.e : (local && ids?.il) || ids?.i;
-  return { id: short ? (short.includes(".") ? short : `${kind}.stat_${short}`) : undefined, sign };
+  // The same text with other ids: any of them may be the item's, so all are searched.
+  const alts = kind === "explicit" && short === ids?.e && ids?.ex?.length ? ids.ex.map((x) => `explicit.stat_${x}`) : undefined;
+  return { id: short ? (short.includes(".") ? short : `${kind}.stat_${short}`) : undefined, sign, ...(alts ? { alts } : {}) };
 }
 
 const DEFENCES: { key: keyof Defences; filter: string; label: string; word: RegExp }[] = [
@@ -348,7 +367,6 @@ const DEFENCES: { key: keyof Defences; filter: string; label: string; word: RegE
   { key: "energyShield", filter: "es", label: "Energy Shield", word: /\benergy shield\b/ },
 ];
 
-const ELEMENTS = ["fire", "cold", "lightning"] as const;
 const ATTRIBUTES = ["strength", "dexterity", "intelligence"] as const;
 
 /** A base the trade site knows in a magic item's name line ("Prospero's Coin - Kelari's Malediction"). */
@@ -393,6 +411,36 @@ function pseudoTargets(english: string, local: boolean): { id: string; label: st
  */
 const floorOf = (x: { value: number; range?: [number, number]; single?: boolean }) => (x.range && x.value > 0 && !x.single ? x.range[0] : undefined);
 
+export const RESISTANCES = [...ELEMENTS, "chaos"] as const;
+export type Resistance = (typeof RESISTANCES)[number];
+
+/** A line's stat in English, without its numbers nor what the game adds after it ("(rune)"…). */
+function englishStat(line: string, data: ModData): string {
+  const bare = line
+    .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
+    .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
+  return data.fr?.toEnglish[statKey(bare)] ?? statKey(bare);
+}
+
+/** The elemental hits an item's lines add ("Adds 9 to 15 Fire Damage"), summed by element. */
+export function addedElemental(item: ParsedItem, data: ModData): Partial<Record<Element, Range>> {
+  const out: Partial<Record<Element, Range>> = {};
+  for (const line of [...item.mods.flatMap((m) => m.lines), ...item.runes, ...item.enchants]) {
+    const element = /^adds # to # (fire|cold|lightning) damage$/.exec(englishStat(line, data))?.[1] as Element | undefined;
+    // The values, without their ranges: "Adds 9(5-9) to 9(9-15) Fire Damage".
+    const [low, high] = (line.replace(/\([^)]*\)/g, "").match(/\d+/g) ?? []).map(Number);
+    if (element && high !== undefined) out[element] = [(out[element]?.[0] ?? 0) + low, (out[element]?.[1] ?? 0) + high];
+  }
+  return out;
+}
+
+/** The resistances a line gives ("all Elemental Resistances": the three elements), none for any other line. */
+export function lineResistances(line: string, data: ModData): { resistance: Resistance; value: number }[] {
+  const ids = pseudoTargets(englishStat(line, data), false).map((p) => p.id);
+  const value = lineValue(line).value ?? 0;
+  return RESISTANCES.filter((r) => ids.includes(`pseudo.pseudo_total_${r}_resistance`)).map((resistance) => ({ resistance, value }));
+}
+
 /** The item as rows to tick, nothing ticked yet (see `preTick`). */
 export function tradeRows(item: ParsedItem, data: ModData, options: { resistances?: ResistanceSearch } = {}): TradeRows {
   const base = findBaseName(item, data) ?? tradeBaseName(item.baseType, data) ?? item.baseType;
@@ -420,12 +468,13 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       const bare = line
         .replace(/\s*[—–-]\s*(?:Unscalable Value|Valeur non modulable)$/i, "")
         .replace(/\s*\((?:implicit|implicite|rune|enchant|crafted|fractured|desecrated|augmented)\)$/i, "");
-      const english = data.fr?.toEnglish[statKey(bare)] ?? statKey(bare);
-      const { id, sign } = statId(english, group === "implicit" ? "implicit" : "explicit", localStat(english), data);
+      const english = data.fr?.toEnglish[statKey(bare)] ?? statKey(bare).replace(/\u2019/g, "'");
+      const { id, sign, alts } = statId(english, /^allocates /.test(english) ? "explicit" : group === "implicit" ? "implicit" : "explicit", localStat(english), data);
       const { value, range } = lineValue(line);
       if (!id) unknown.push(line);
       const same = id ? lines.find((x) => x.id === id && x.group === group) : undefined;
       if (same && value !== undefined) {
+        same.sourceKeys = [...(same.sourceKeys ?? [same.key]), `m${m}l${l}`];
         same.value = round(same.value + value * sign);
         same.line += ` + ${line}`;
         same.range = same.range && range ? [same.range[0] + range[0], same.range[1] + range[1]] : undefined;
@@ -434,35 +483,40 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
         return;
       }
       const single = range ? tierCount(item, data, bare) === 1 : false;
-      lines.push({ key: `m${m}l${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, single });
+      lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, reduced: sign < 0, single });
     });
   });
 
   // Granted skills (their level) and socketed runes: shown with the modifiers, searched if ticked.
-  const extra = (group: "skill" | "rune", list: string[] | undefined, kind: "explicit" | "rune") =>
+  // Keys: the line's place in its own list (compare-effects.ts finds the lines again with them).
+  const extra = (prefix: string, group: "skill" | "rune", list: string[] | undefined, kind: "explicit" | "rune") =>
     (list ?? []).forEach((line, l) => {
-      const english = data.fr?.toEnglish[statKey(line)] ?? statKey(line);
+      const english = data.fr?.toEnglish[statKey(line)] ?? statKey(line).replace(/’/g, "'");
       const { id, sign } = statId(english, kind, localStat(english), data);
       const { value } = lineValue(line);
       if (!id) return unknown.push(line);
-      lines.push({ key: `${group}${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined });
+      lines.push({ key: `${prefix}${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined });
     });
-  extra("skill", item.grantedSkills, "explicit");
-  extra("rune", item.runes, "rune");
+  // Allocations use the official explicit stat with a discrete option, never an invented ID.
+  extra("alloc", "skill", item.allocations, "explicit");
+  extra("skill", "skill", item.grantedSkills, "explicit");
+  extra("rune", "rune", item.runes, "rune");
 
   const rows: TradeRow[] = [];
   const modRows: TradeRow[] = lines
     .filter((x) => x.id)
     .map((x) => ({
       key: x.key,
+      sourceKeys: x.sourceKeys ?? [x.key],
       group: x.group,
       label: x.line,
-      target: { kind: "stat", id: x.id! },
+      target: { kind: "stat", id: x.id!, ...(x.alts ? { alts: x.alts } : {}) },
       value: x.value,
       range: x.range,
       floor: floorOf(x),
       tier: x.tier,
       flag: x.flag || undefined,
+      negative: (x.value < 0 && !x.reduced) || undefined,
     }));
   const linkTo = (total: TradeRow, parts: StatLine[]) => {
     total.parts = parts.map((p) => p.key);
@@ -644,6 +698,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
         // priced by its modifiers: asking for a free slot would leave out most items like it.
         const open = options.openSlots ?? "magic";
         checked = preset === "exact" || open === "all" || (open === "magic" && found.rarity === "magic");
+      } else if (r.group === "skill" && r.target.id.includes("|")) {
+        checked = true;
       } else if (r.group === "implicit") {
         // With any base of its kind: a rolled implicit (a ring's resistance…) tells items apart; a
         // fixed one comes with some bases only ("Bejewelled"), and would search those alone.
@@ -661,8 +717,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       picks[r.key] = { checked };
       continue;
     }
-    const min = byFloor && r.floor !== undefined && r.value > 0 ? minimum(r.floor, 100) : minimum(r.value, percent);
-    picks[r.key] = min < 0 ? { checked, max: min } : { checked, min };
+    const min = byFloor && r.floor !== undefined && r.value > 0 ? minimum(r.floor, 100) : minimum(r.value, percent, r.negative);
+    picks[r.key] = min < 0 && !r.negative ? { checked, max: min } : { checked, min };
   }
   return picks;
 }
@@ -696,6 +752,7 @@ export const sameRarityAtFirst = (rarity: TradeRows["rarity"]) => rarity === "no
 /** The trade site search for the ticked rows. */
 export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions, item: ParsedItem): object {
   const filters: object[] = [];
+  const either: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};
   for (const r of found.rows) {
     const p = picks[r.key];
@@ -704,7 +761,12 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (p.min !== undefined && Number.isFinite(p.min)) value.min = p.min;
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
     if (r.target.kind === "equipment") equipment[r.target.id] = value;
-    else filters.push({ id: r.target.id, value, disabled: false });
+    else if (r.target.alts)
+      either.push({ type: "count", value: { min: 1 }, filters: [r.target.id, ...r.target.alts].map((id) => ({ id, value, disabled: false })) });
+    else {
+      const [id, option] = r.target.id.split("|");
+      filters.push({ id, value: option === undefined ? value : { option: Number(option) }, disabled: false });
+    }
   }
   const byCategory = !found.unique && !options.sameBase && !!found.category;
   const sameRarity = !!found.rarity && (options.sameRarity ?? sameRarityAtFirst(found.rarity));
@@ -716,7 +778,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   const status = SALE_TYPES.some((s) => s.id === options.saleType) ? options.saleType : DEFAULT_TRADE_OPTIONS.saleType;
   const query: Record<string, unknown> = {
     status: { option: status },
-    stats: [{ type: "and", filters }],
+    stats: [{ type: "and", filters }, ...either],
     filters: {
       type_filters: { filters: typeFilters },
       // Corruption changes what an item can still become: search the same state.

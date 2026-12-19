@@ -168,6 +168,23 @@ pub fn is_focused(app: &AppHandle) -> bool {
     overlay_windows(app).iter().filter_map(overlay_hwnd).any(|hwnd| hwnd == fg)
 }
 
+/// Shows the last item's overlay again (back from the options opened from it): the game is put
+/// back in front, and the overlay stays until a click in the game, wherever the mouse goes.
+pub fn reopen(app: &AppHandle) {
+    let state = app.state::<OverlayState>();
+    {
+        let mut anchor = state.anchor.lock().unwrap();
+        let Some(a) = anchor.as_mut() else { return };
+        a.cursor = cursor_pos();
+        a.sticky = true;
+    }
+    if let Some(game) = win::find_game_window() {
+        // SAFETY: the game's window handle; this app is in front (the user just clicked it).
+        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(game) };
+    }
+    let _ = app.emit_to(current_label(app), "reopen-overlay", ());
+}
+
 pub fn set_anchor(app: &AppHandle, anchor: Anchor) {
     *app.state::<OverlayState>().anchor.lock().unwrap() = Some(anchor);
 }
@@ -305,9 +322,35 @@ pub fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Resul
     }
     let game = win::game_client_rect().ok_or("game window not found")?;
     let pos = window.outer_position().map_err(|e| e.to_string())?;
-    let mut current = settings::current(&app);
-    current.overlay.position = Some(settings::Offset { x: pos.x - game.left, y: pos.y - game.top });
-    settings::persist(&app, current)
+    settings::update(&app, |s| {
+        s.overlay.position = Some(settings::Offset { x: pos.x - game.left, y: pos.y - game.top });
+        Ok(())
+    })?;
+    Ok(())
+}
+
+/// A box to type in got the focus in the overlay (on: true): the overlay takes the keyboard,
+/// so what the user types goes to it, not to the game. Left (on: false): the game gets the
+/// keyboard back and the overlay goes back to never taking it.
+#[tauri::command]
+pub fn overlay_keyboard(window: WebviewWindow, on: bool) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+    let hwnd = HWND(overlay_hwnd(&window).ok_or("no overlay handle")? as _);
+    // SAFETY: a live window handle of this app, and the game's (or none).
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if on {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !(WS_EX_NOACTIVATE.0 as isize));
+            // The user just clicked the overlay: Windows lets it come to the front.
+            let _ = SetForegroundWindow(hwnd);
+        } else {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+            if let Some(game) = win::find_game_window() {
+                let _ = SetForegroundWindow(game);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Pinned overlay whose content changed (a currency ticked…): its height follows the content
@@ -386,7 +429,8 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
             if anchor.trade {
                 if anchor.sticky { &shortcuts.trade_search } else { &shortcuts.trade_site }
             } else if anchor.sticky {
-                &shortcuts.mod_check_sticky
+                // The compare key opens a sticky overlay too: either may be held.
+                if shortcuts.compare.is_set() && !shortcuts.mod_check_sticky.is_set() { &shortcuts.compare } else { &shortcuts.mod_check_sticky }
             } else {
                 &shortcuts.mod_check
             }

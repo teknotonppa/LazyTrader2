@@ -2,43 +2,35 @@
 // How the overlay looks: text size, background opacity and which parts of the item view it shows.
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { DEFAULT_TEXT_COLORS, getSettings, ITEM_SECTIONS, saveSettings, type ItemSection, type Settings } from "../settings";
+import { applyChanges, DEFAULT_TEXT_COLORS, getSettings, ITEM_SECTIONS, saveSettings, type Changes, type ItemSection, type Settings } from "../settings";
 import { t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
 
 let saveTimer: number | undefined;
+/** What changed since the last save: only that is sent. */
+let pending: Changes<Settings> = {};
 /** Shown at once; saved (and sent to the overlay) a moment after the last change, while dragging too. */
-function update(change: Partial<Settings["overlay"]>, delay = 0) {
+function save(changes: Changes<Settings>, delay = 0) {
   if (!settings.value) return;
-  const next: Settings = { ...settings.value, overlay: { ...settings.value.overlay, ...change } };
-  settings.value = next;
+  settings.value = applyChanges(settings.value, changes);
+  pending = applyChanges(pending, changes as Changes<Changes<Settings>>);
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveTimer = undefined;
-    saveSettings(next);
+    const sent = pending;
+    pending = {};
+    saveSettings(sent);
   }, delay);
 }
+const update = (change: Partial<Settings["overlay"]>, delay = 0) => save({ overlay: change }, delay);
 
 /** Text colours: shown at once while picking, saved a moment after. */
 function setColor(key: keyof Settings["textColors"], e: Event) {
-  if (!settings.value) return;
-  const next: Settings = {
-    ...settings.value,
-    textColors: { ...settings.value.textColors, [key]: (e.target as HTMLInputElement).value },
-  };
-  settings.value = next;
-  window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    saveTimer = undefined;
-    saveSettings(next);
-  }, 60);
+  save({ textColors: { [key]: (e.target as HTMLInputElement).value } }, 60);
 }
 function resetColors() {
-  if (!settings.value) return;
-  const next: Settings = { ...settings.value, textColors: { ...DEFAULT_TEXT_COLORS } };
-  settings.value = next;
-  saveSettings(next);
+  save({ textColors: { ...DEFAULT_TEXT_COLORS } });
 }
 const COLOR_ROWS: { key: keyof Settings["textColors"]; name: string }[] = [
   { key: "currentMods", name: "Item's modifiers" },
@@ -118,6 +110,10 @@ onUnmounted(() => unlisten?.());
       </label>
       <button class="reset" @click="resetColors">{{ t("Default colours") }}</button>
     </div>
+    <label class="check strike">
+      <input type="checkbox" :checked="settings.overlay.strikeRemoved !== false" @change="update({ strikeRemoved: ($event.target as HTMLInputElement).checked })" />
+      {{ t("Strike through the modifiers a currency would remove") }}
+    </label>
     <p class="help">{{ t("In the overlay and the main window.") }}</p>
 
     <p class="name sections-title">{{ t("Shown in the overlay") }}</p>
@@ -142,5 +138,6 @@ h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
 .color { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
 .color input { width: 2rem; height: 1.5rem; padding: 0; border: 1px solid #3a342a; background: none; cursor: pointer; }
 .reset { background: #3a342a; color: #e8e2d0; border: 1px solid #6b604c; padding: 0.2rem 0.7rem; cursor: pointer; }
+.check.strike { margin-top: 0.4rem; }
 .check { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: #c9c2ad; }
 </style>

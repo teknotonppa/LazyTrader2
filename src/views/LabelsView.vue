@@ -7,6 +7,7 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { matchNames, type ScreenLine } from "../item/screen-read";
+import { getSettings, type Settings } from "../settings";
 
 interface Label {
   x: number;
@@ -15,6 +16,10 @@ interface Label {
   text: string;
   /** A reward without a price: greyed. */
   muted?: boolean;
+  /** The note while the list is read again by itself: "OCR ON", green dot. */
+  live?: boolean;
+  /** The most expensive line: in the chosen colour. */
+  best?: boolean;
 }
 interface Area {
   x: number;
@@ -33,18 +38,40 @@ let timer: number | undefined;
 /** The area's look when the labels appeared (see region_signature). */
 let reference: number[] | null = null;
 let busy = false;
+/** A read of the list is running: the dot blinks faster. */
+const reading = ref(false);
+/** Options → Experimental: read the whole screen again when the area changed (a new page). */
+let follow = false;
+/** Seconds between two reads of the list (Options → Experimental). */
+let interval = 2;
+/** Colour of the most expensive line's label (Options → Experimental). */
+const bestColor = ref("#2fd6a6");
+/** The previous look, to read again once the page has settled (not mid-animation). */
+let previous: number[] | null = null;
+let lastReread = 0;
 let lastRead = 0;
 /** Mean brightness change of the area's cells (0-255) worth reading the names again. */
 const CHANGED = 8;
 let unlisten: UnlistenFn | undefined;
+let unlistenSettings: UnlistenFn | undefined;
 const dpr = () => window.devicePixelRatio || 1;
 
 /** How much the area changed since the labels appeared: mean change of its cells. */
 function change(now: number[]): number {
-  if (!reference || reference.length !== now.length || !now.length) return 0;
+  return reference ? diff(now, reference) : 0;
+}
+/** Share of the cells that clearly changed: new words on the same background barely move the mean. */
+function changedCells(a: number[], b: number[]): number {
+  if (a.length !== b.length || !a.length) return 0;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) >= 10) n++;
+  return n / a.length;
+}
+function diff(a: number[], b: number[]): number {
+  if (a.length !== b.length || !a.length) return 0;
   let sum = 0;
-  for (let i = 0; i < now.length; i++) sum += Math.abs(now[i] - reference[i]);
-  return sum / now.length;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return sum / a.length;
 }
 
 /**
@@ -60,6 +87,31 @@ async function tick() {
     if (!now.length) return;
     if (!reference) {
       reference = now;
+      return;
+    }
+    if (follow) {
+      // Read again: every few seconds (Options → Experimental), or sooner when the list looks
+      // different (another page: its text changed) once it has settled. The overlay then puts
+      // new labels, or none (the list closed); then all this stops.
+      const moving = previous ? diff(now, previous) >= 2 : true;
+      previous = now;
+      const since = Date.now() - lastReread;
+      const newPage = !moving && changedCells(now, reference) >= 0.04 && since > 700;
+      if ((newPage || since > interval * 1000) && watch) {
+        lastReread = Date.now();
+        reference = now;
+        // The list's area, wider to the left (longer names) and down (more lines); not to
+        // the right, where the labels are.
+        const area = {
+          x: Math.round(watch.x - watch.width * 0.5),
+          y: Math.round(watch.y - watch.height * 0.1),
+          width: Math.round(watch.width * 1.5),
+          height: Math.round(watch.height * 1.4),
+        };
+        reading.value = true;
+        window.setTimeout(() => (reading.value = false), 600);
+        await invoke("screen_reread", { area });
+      }
       return;
     }
     if (change(now) >= CHANGED || Date.now() - lastRead > 2000) {
@@ -107,8 +159,16 @@ function stop() {
 
 onMounted(async () => {
   document.documentElement.classList.add("labels");
+  const applySettings = (s: Settings | null) => {
+    follow = s?.screenReadFollow ?? false;
+    interval = Math.max(0.5, s?.screenReadInterval ?? 2);
+    bestColor.value = s?.screenReadBestColor || "#2fd6a6";
+  };
+  applySettings(await getSettings().catch(() => null));
+  unlistenSettings = await listen<Settings>("settings-changed", ({ payload }) => applySettings(payload));
   unlisten = await listen<{ labels: Label[]; watch: Area | null; names: string[] }>("labels", ({ payload }) => {
     stop();
+    previous = null;
     labels.value = payload.labels;
     watch = payload.watch;
     names = [...new Set(payload.names)];
@@ -122,6 +182,7 @@ onMounted(async () => {
 onUnmounted(() => {
   stop();
   unlisten?.();
+  unlistenSettings?.();
 });
 </script>
 
@@ -131,9 +192,9 @@ onUnmounted(() => {
       v-for="(l, i) in labels"
       :key="i"
       class="tag"
-      :class="{ muted: l.muted }"
-      :style="{ left: `${l.x / dpr() + 10}px`, top: `${(l.y + l.height / 2) / dpr()}px` }"
-      >{{ l.text }}</span
+      :class="{ muted: l.muted, best: l.best }"
+      :style="{ '--best': bestColor, left: `${l.x / dpr() + 10}px`, top: `${(l.y + l.height / 2) / dpr()}px` }"
+      ><template v-if="l.live"><span class="dot" :class="{ reading }" aria-hidden="true"></span><b class="on">OCR ON</b> · </template>{{ l.text }}</span
     >
   </div>
 </template>
@@ -158,5 +219,14 @@ html.labels, html.labels body { background: transparent !important; overflow: hi
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
 }
+.dot {
+  display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.3rem; border-radius: 50%;
+  background: #3ddc84; box-shadow: 0 0 4px #3ddc84; vertical-align: 0.05rem;
+  animation: pulse 2s ease-in-out infinite;
+}
+.dot.reading { animation-duration: 0.4s; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+.on { color: #3ddc84; font-weight: 700; }
+.tag.best { color: var(--best); border-color: var(--best); box-shadow: 0 0 8px var(--best); }
 .tag.muted { color: #9a9283; border-color: #4a4338; font-weight: 400; font-size: 0.85rem; }
 </style>

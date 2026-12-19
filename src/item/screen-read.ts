@@ -25,8 +25,11 @@ export interface ScreenMatch {
   roll?: number;
   /** 0 to 1: how close the text read is to the modifier's. */
   score: number;
-  /** Position on screen, for the order. */
+  /** Position on screen: the box of its lines (a label goes at their right). */
+  x: number;
   y: number;
+  width: number;
+  height: number;
 }
 
 /** Numbers, with a "(min-max)" range or a "min-max" pair after them taken as part of them. */
@@ -37,7 +40,7 @@ const VALUE_GROUP = /[+-]?\(?\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\)?/
 export function skeleton(text: string): string {
   return text
     .toLowerCase()
-    .replace(/(\d)\s*\(\s*[\d.,]+\s*[-–]\s*[\d.,]+\s*\)/g, "$1") // "111(110-134)" → "111"
+    .replace(/(\d)\s*\(\s*-?[\d.,]+\s*[-–]\s*-?[\d.,]+\s*\)/g, "$1") // "111(110-134)" → "111", "-13(-15--10)" → "-13"
     .replace(VALUE_GROUP, "#")
     .replace(/[^a-z#%+]+/g, " ")
     .replace(/\s+/g, " ")
@@ -56,15 +59,24 @@ function cleanOcr(text: string): string {
 /** The values written in a line, in order: "111(110-134)%" gives 111. */
 export function values(text: string): number[] {
   const out: number[] = [];
-  const stripped = text.replace(/(\d)\s*\(\s*[\d.,]+\s*[-–]\s*[\d.,]+\s*\)/g, "$1");
-  for (const m of stripped.matchAll(NUMBER)) out.push(Math.abs(Number(m[0].replace(",", "."))));
+  const stripped = text.replace(/(\d)\s*\(\s*-?[\d.,]+\s*[-–]\s*-?[\d.,]+\s*\)/g, "$1");
+  // A minus counts ("-13% to Cold Resistance"), not the dash of "10-20" after a digit.
+  for (const m of stripped.matchAll(NUMBER)) {
+    const n = Number(m[0].replace(",", "."));
+    out.push(/\d/.test(stripped[(m.index ?? 0) - 1] ?? "") ? Math.abs(n) : n);
+  }
   return out;
 }
 
 /** A tier's text as one range per value: "(10-20)% … +5 to …" → [[10,20],[5,5]]. */
 export function ranges(text: string): [number, number][] {
   const out: [number, number][] = [];
-  for (const m of text.matchAll(/\(\s*([\d.]+)\s*[-–]\s*([\d.]+)\s*\)|([\d.]+)/g)) {
+  // Signed: "(-15--10)" is [-15, -10]; a "-" right after a digit is the range's dash.
+  for (const m of text.matchAll(/\(\s*(-?[\d.]+)\s*[-–]\s*(-?[\d.]+)\s*\)|(?<![\d)])(-?[\d.]+)|([\d.]+)/g)) {
+    if (m[4] !== undefined) {
+      out.push([Number(m[4]), Number(m[4])]);
+      continue;
+    }
     if (m[1] !== undefined) out.push([Number(m[1]), Number(m[2])]);
     else out.push([Number(m[3]), Number(m[3])]);
   }
@@ -115,7 +127,10 @@ export function matchScreen(lines: ScreenLine[], families: ModFamily[]): ScreenM
     const parts = read.slice(i, i + best.count);
     parts.forEach((_, k) => used.add(i + k));
     const text = parts.map((p) => p.text).join("\n");
-    found.push({ text, family: best.family, score: best.score, y: parts[0].line.y, ...tierOf(best.family, values(text)) });
+    const x = Math.min(...parts.map((p) => p.line.x));
+    const right = Math.max(...parts.map((p) => p.line.x + p.line.width));
+    const box = { x, y: parts[0].line.y, width: right - x, height: parts[0].line.height };
+    found.push({ text, family: best.family, score: best.score, ...box, ...tierOf(best.family, values(text)) });
   }
   return found;
 }
@@ -161,16 +176,50 @@ const nameShape = (s: string) =>
  * The priced items named among the lines read (runes, currency, essences…), top to bottom.
  * A line holding a name with more text around it counts too; the longest name wins.
  */
+/**
+ * Where the "experimental" note goes: above the top line of the biggest column of labels (their
+ * right edges lined up, as in a stash or reward list), not above a lone name read elsewhere on
+ * screen (a minimap label…).
+ */
+export function noteAnchor<T extends { x: number; y: number; width: number; height: number }>(lines: T[]): T | undefined {
+  return [...mainColumn(lines)].sort((a, b) => a.y - b.y)[0];
+}
+
+/** The biggest column of lines whose right edges line up (a stash or reward list). */
+export function mainColumn<T extends { x: number; y: number; width: number; height: number }>(lines: T[]): T[] {
+  const right = (l: T) => l.x + l.width;
+  let best: T[] = [];
+  for (const line of lines) {
+    const column = lines.filter((l) => Math.abs(right(l) - right(line)) <= line.height * 3);
+    if (column.length > best.length) best = column;
+  }
+  return best;
+}
+
+/**
+ * The lines of a list only: with three lines or more lined up, a name read elsewhere on screen
+ * (the minimap's "Verisium Anvil"…) is left out.
+ */
+export function inList<T extends { x: number; y: number; width: number; height: number }>(lines: T[]): T[] {
+  const column = mainColumn(lines);
+  return column.length >= 3 ? lines.filter((l) => column.includes(l)) : lines;
+}
+
 export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
-  const known = names.map((name) => ({ name, shape: nameShape(name) })).filter((n) => n.shape.length >= 4);
+  const numbers = (s: string): string[] => s.match(/\d+/g) ?? [];
+  const known = names.map((name) => ({ name, shape: nameShape(name), numbers: numbers(name) })).filter((n) => n.shape.length >= 4);
   const found: NameMatch[] = [];
   for (const line of [...lines].sort((a, b) => a.y - b.y || a.x - b.x)) {
     const text = cleanOcr(line.text);
     const shape = nameShape(text);
     if (shape.length < 4) continue;
     const words = shape.split(" ");
+    // Without the stack size ("1x"), which isn't part of a name.
+    const inLine = numbers(text.replace(/\d+\s*[x×]\s|\b[x×]\s*\d+/gi, " "));
     let best: { name: string; score: number; rank: number } | undefined;
     for (const n of known) {
+      // A number in the name (a gem's level) must be the line's: "Level 19" isn't "Level 12".
+      if (n.numbers.some((d) => !inLine.includes(d))) continue;
       let score = similarity(shape, n.shape);
       // The name inside a longer line ("3x Greater Exalted Orb"): the line's words, as many as
       // the name's, compared with it (OCR slips included).
@@ -186,7 +235,7 @@ export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
       if (score < 0.85) continue;
       // The longer name wins over one it contains ("Greater Exalted Orb" over "Exalted Orb"),
       // even with an OCR slip in its extra word.
-      const rank = score * n.shape.length;
+      const rank = score * n.shape.length + n.numbers.length;
       if (!best || rank > best.rank) best = { name: n.name, score, rank };
     }
     if (!best) continue;
@@ -212,6 +261,6 @@ export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
 export function unpricedRewards(lines: ScreenLine[], priced: NameMatch[]): ScreenLine[] {
   const pricedAt = new Set(priced.map((m) => `${m.x},${m.y}`));
   return lines.filter(
-    (line) => !pricedAt.has(`${line.x},${line.y}`) && /^\s*(\d+\s*[x×]\s+[a-z]{3}|(skill|support)\s*[:;]\s*[a-z]{3})/i.test(cleanOcr(line.text)),
+    (line) => !pricedAt.has(`${line.x},${line.y}`) && /^\s*([\dlI]+\s*[x×]\s+[a-z]{3}|(skill|support)\s*[:;]\s*[a-z]{3})/i.test(cleanOcr(line.text)),
   );
 }

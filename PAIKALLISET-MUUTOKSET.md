@@ -6,6 +6,17 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
 ## Lähtötilanne (16.12.2026)
 
 - Versio **0.3.15**, commit `c3d8366`.
+- **19.12.2026: tekijän 0.3.27 yhdistetty** (commit `90ac06e`, 101 committia). Tarkistettu ennen
+  kääntämistä: ei uusia verkko-osoitteita, telemetriaa eikä riippuvuuksia; ikkunaoikeudet
+  kavennettu ikkunakohtaisiksi ja CSP lisätty; POESESSID edelleen DPAPI-salattuna, profiilien
+  tuonti ei enää voi korvata kirjautumista. Näppäinkoukku katsoo nyt myös painallukset, mutta vain
+  pikanäppäimen toistojen estämiseksi pelistä (näppäinkohtainen kyllä/ei-bitti, ei tallennu).
+  Uusi: ruudunluku lukee hintalappualueen uudestaan itsestään (`screen_read_follow`, oletus päällä,
+  vain pelin ollessa edessä, paikallinen OCR).
+  - Yhdistämisessä tekijän hintahakumuutoksista otettiin: useamman trade-id:n statit, negatiiviset
+    arvot, Allocates-rivit, tierit hover-tekstissä, gear score listauksissa ja uuden itemin haun
+    etusija (vanha vastaus hylätään). **Ei otettu:** tekijän rarity-valikko ja -asetus
+    (`rarityFilter`) – meillä profiili valitsee harvinaisuuden (siru "Only Magic items").
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.
@@ -159,7 +170,7 @@ Omat muutokset ovat haarassa `paikallinen`; `main` pidetään tekijän versiona.
 
 1. `git stash` (talteen supporter.rs-muutos, joka on yhä commitoimaton)
 2. `git checkout main` ja `git pull`
-3. **Tarkista muutokset ennen kääntämistä**: `git log -p c3d8366..main` – erityisesti
+3. **Tarkista muutokset ennen kääntämistä**: `git log -p 90ac06e..main` – erityisesti
    `src-tauri/src/`, `package.json`, `Cargo.toml`, `tauri.conf.json` ja `.github/workflows/`.
    Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
 4. `git checkout paikallinen` ja `git merge main` (omat muutokset tekijän uuden version päälle;

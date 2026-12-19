@@ -18,6 +18,405 @@ export interface ReleaseNotes {
 
 export const RELEASE_NOTES: ReleaseNotes[] = [
   {
+    version: "0.3.27",
+    kind: "features",
+    title: { en: "Clearer comparisons, options your way", fr: "Des comparaisons plus claires, des options à votre goût" },
+    sections: [
+      {
+        heading: { en: "New", fr: "Nouveau" },
+        items: [
+          {
+            en: "Compare with my gear: the effects gained, lost and changed are listed, and the totals show the detail of each resistance and of the elemental DPS (fire, cold, lightning).",
+            fr: "Comparaison avec votre équipement : les effets gagnés, perdus et modifiés sont listés, et les totaux donnent le détail de chaque résistance et du DPS élémentaire (feu, froid, foudre).",
+          },
+          {
+            en: "Options: choose which sections are shown with \"Customize sections\". Hidden sections keep working.",
+            fr: "Options : choisissez les rubriques affichées avec « Personnaliser les rubriques ». Les rubriques masquées restent actives.",
+          },
+          {
+            en: "Passives an item allocates (Distorted Amulet, anointments) are shown, and the Distorted Amulet's can be searched in the price check.",
+            fr: "Les passifs alloués par un objet (Distorted Amulet, onctions) sont affichés, et ceux de la Distorted Amulet peuvent être cherchés dans la recherche de prix.",
+          },
+          {
+            en: "Hover an underlined damage type in a modifier to read what it means.",
+            fr: "Survolez un type de dégâts souligné dans un modificateur pour lire sa définition.",
+          },
+          {
+            en: "The title bar shows the version: click it to read the release notes again.",
+            fr: "La barre de titre affiche la version : cliquez dessus pour relire les nouveautés.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Fixes", fr: "Corrections" },
+        items: [
+          {
+            en: "Shortcuts no longer stop responding until a restart.",
+            fr: "Les raccourcis ne cessent plus de répondre jusqu'au redémarrage.",
+          },
+          {
+            en: "Two settings changed at almost the same time no longer overwrite each other.",
+            fr: "Deux réglages modifiés presque en même temps ne s'écrasent plus.",
+          },
+          {
+            en: "Security: each window only has the permissions it uses, and the app only loads content from the sources it needs.",
+            fr: "Sécurité : chaque fenêtre n'a que les permissions qu'elle utilise, et l'application ne charge que du contenu des sources dont elle a besoin.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Thank you", fr: "Merci" },
+        items: [
+          {
+            en: "Thank you to our contributor FreeBarbie for reviewing the code! Four points from this review are addressed in this version: shortcuts that could stop responding until a restart, settings that could overwrite each other, separate permissions for each window, and a content security policy.",
+            fr: "Merci à notre contributeur FreeBarbie pour sa relecture du code ! Quatre points de cette relecture sont traités dans cette version : des raccourcis qui pouvaient ne plus répondre jusqu'au redémarrage, des réglages qui pouvaient s'écraser entre eux, des permissions séparées pour chaque fenêtre et une politique de sécurité du contenu.",
+          },
+          {
+            en: "A big thank you to KingDJoshy for contributing some Claude credits <3",
+            fr: "Un grand merci à KingDJoshy pour avoir offert des crédits Claude <3",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.26",
+    kind: "fixes",
+    title: { en: "Price check fix", fr: "Correction de la recherche de prix" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Price check: checking a new item while the previous one's prices were still loading showed an error (\"reading 'listings'\") and searched nothing. The new item's search now replaces the running one, and late replies for the previous item are ignored.",
+            fr: "Recherche de prix : vérifier un nouvel objet pendant que les prix du précédent chargeaient encore affichait une erreur (« reading 'listings' ») sans rien chercher. La recherche du nouvel objet remplace maintenant celle en cours, et les réponses en retard pour l'objet précédent sont ignorées.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.25",
+    kind: "fixes",
+    title: { en: "Safer profile imports and trade login", fr: "Import de profils et connexion au trade plus sûrs" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Importing a profiles file now only adds profiles: it can no longer change your trade-site login.",
+            fr: "Importer un fichier de profils ajoute seulement des profils : il ne peut plus modifier votre connexion au site de trade.",
+          },
+          {
+            en: "Trade-site login: a failed save keeps the login saved before, and removing it reports an error instead of failing silently.",
+            fr: "Connexion au site de trade : un enregistrement qui échoue garde la connexion précédente, et sa suppression affiche une erreur au lieu d'échouer sans rien dire.",
+          },
+          {
+            en: "The log file stays small during long sessions.",
+            fr: "Le fichier journal reste petit pendant les longues sessions.",
+          },
+          {
+            en: "Thanks to mschoenbein for these fixes.",
+            fr: "Merci à mschoenbein pour ces corrections.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.24",
+    kind: "features",
+    title: { en: "Well of Souls tiers on screen, omen costs, rarity filter", fr: "Tiers du Puits des âmes à l'écran, coût des omens, filtre de rareté" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Well of Souls: press the screen read key to see the tier of each of the three options beside it on screen. No need to check the item first: LazyPoe2 reads its base on screen.",
+            fr: "Puits des âmes : avec le raccourci de lecture d'écran, le tier de chacun des trois choix s'affiche à côté sur l'écran. Plus besoin de vérifier l'objet avant : LazyPoe2 lit sa base à l'écran.",
+          },
+          {
+            en: "Unrevealed Desecrated modifier: with Abyssal bones picked, the item lists what the Well of Souls can offer in that slot.",
+            fr: "Modificateur profané non révélé : avec les Os abyssaux sélectionnés, l'objet liste ce que le Puits des âmes peut proposer pour cet emplacement.",
+          },
+          {
+            en: "Omens: each ticked omen shows its price, with the total cost of the currency and its omens.",
+            fr: "Omens : chaque omen coché affiche son prix, avec le coût total de l'orbe et de ses omens.",
+          },
+          {
+            en: "Screen read prices: the most expensive line of a list stands out (on or off, and its colour, in Options → Experimental).",
+            fr: "Prix lus à l'écran : la ligne la plus chère d'une liste est mise en valeur (activable, couleur au choix dans Options → Experimental).",
+          },
+          {
+            en: "Price check: a Rarity menu, as on the trade site. No rarity filter by default; an option can start from the item's own rarity.",
+            fr: "Recherche de prix : un menu Rareté, comme sur le site de trade. Pas de filtre par défaut ; une option permet de partir de la rareté de l'objet.",
+          },
+          {
+            en: "Tablets can be left out of the gear score and the price check, and are by default.",
+            fr: "Les Tablettes peuvent être exclues du score d'équipement et de la recherche de prix, et le sont par défaut.",
+          },
+          {
+            en: "Options: the search bar stays at the top while you scroll, and long pages scroll more smoothly.",
+            fr: "Options : la barre de recherche reste en haut pendant le défilement, et les longues pages défilent plus vite.",
+          },
+          {
+            en: "Fixed: the price check found nothing for some uniques (Sanguine Diviner); holding the shortcut key after a check no longer moves your character; the Abyssal lords' omens are hidden where they can't work.",
+            fr: "Corrigé : la recherche de prix ne trouvait rien pour certains uniques (Sanguine Diviner) ; garder la touche du raccourci enfoncée ne fait plus bouger le personnage ; les omens des seigneurs abyssaux sont masqués là où ils ne marchent pas.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.23",
+    kind: "fixes",
+    title: { en: "Patch 1.0.0c: renamed reforging materials", fr: "Patch 1.0.0c : matériaux de reforge renommés" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Reforging shows the upgrading materials under their new names: Sanguar Resin (weapons), Sanguar Thread (armour and belts) and Sanguar Oil (jewellery), with their icons and prices.",
+            fr: "Le reforgeage affiche les matériaux d'amélioration sous leurs nouveaux noms : Sanguar Resin (armes), Sanguar Thread (armures et ceintures) et Sanguar Oil (bijoux), avec leurs icônes et leurs prix.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.22",
+    kind: "fixes",
+    title: { en: "Coins left out in the price check", fr: "Pièces exclues dans le price check" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Prospero's Coins left out of the price check are no longer scored or dimmed there (the game names their type in the singular).",
+            fr: "Les pièces de Prospero exclues du price check n'y sont plus notées ni grisées (le jeu nomme leur type au singulier).",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.21",
+    kind: "features",
+    title: { en: "Weapon sets, and fixes", fr: "Sets d'armes, et corrections" },
+    sections: [
+      {
+        items: [
+          {
+            en: "My gear has the game's two weapon sets, a main hand and an off hand each. \"This is my gear…\" asks where you wear the item (weapons and rings).",
+            fr: "Mon équipement a les deux sets d'armes du jeu, avec une main droite et une main gauche chacun. « C'est mon équipement… » demande où vous portez l'objet (armes et anneaux).",
+          },
+          {
+            en: "Options → Item check → My saved gear: only the weapon set in use counts (swap it there, as in game), or both sets.",
+            fr: "Options → Contrôle d'objet → Mon équipement enregistré : seul le set d'armes utilisé compte (changez-en là, comme en jeu), ou les deux sets.",
+          },
+          {
+            en: "Coins (Prospero's Coin) can be left out of the gear score and the price check's colours, and are by default.",
+            fr: "Les pièces (Pièce de Prospero) peuvent être exclues du score d'équipement et des couleurs du price check, et le sont par défaut.",
+          },
+          {
+            en: "The overlay's \"possible mods are hidden\" line opens the options on that setting.",
+            fr: "La ligne « mods possibles masqués » de l'overlay ouvre les options sur ce réglage.",
+          },
+          {
+            en: "An item copied in game no longer closes the options in the main window, and the main window comes back unpinned after you close it.",
+            fr: "Un objet copié en jeu ne ferme plus les options de la fenêtre principale, et celle-ci revient désépinglée après sa fermeture.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.20",
+    kind: "features",
+    title: { en: "Your total gear score, item types left out, two weapon slots", fr: "Score total, types d'objets exclus, deux emplacements d'arme" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Options → Item check → My saved gear shows each item's gear score and your total gear score.",
+            fr: "Options → Contrôle d'objet → Mon équipement enregistré affiche le score de chaque objet et votre score d'équipement total.",
+          },
+          {
+            en: "The gear score is an endgame feature: while levelling, almost everything shows as \"Bad gear\", which doesn't mean it is. The options now say so; turn it off while levelling if it gets in your way.",
+            fr: "Le score d'équipement est une fonction de fin de jeu : pendant le leveling, presque tout est marqué « mauvais équipement », ce qui ne veut pas dire qu'il l'est. Les options le précisent désormais ; désactivez-le pendant le leveling s'il vous gêne.",
+          },
+          {
+            en: "One-handed weapons have two gear slots, for dual wielding. An item you already saved says so, without Compare or Replace.",
+            fr: "Les armes à une main ont deux emplacements, pour le double maniement. Un objet déjà enregistré l'indique, sans Comparer ni Remplacer.",
+          },
+          {
+            en: "Choose which item types count: Options → Item check → Item types left out, one column for the gear score and one for the price check's colours (flasks and charms, for example). Uniques, charms and flasks are left out of both by default.",
+            fr: "Choisissez quels types d'objets comptent : Options → Contrôle d'objet → Types d'objets exclus, une colonne pour le score d'équipement et une pour les couleurs du price check (les flacons et les charmes, par exemple). Les uniques, charmes et flacons sont exclus des deux par défaut.",
+          },
+          {
+            en: "Tooltips no longer cover the line you hover in a small overlay: they shrink to fit beside it.",
+            fr: "Les info-bulles ne recouvrent plus la ligne survolée dans un petit overlay : elles se réduisent pour tenir à côté.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.19",
+    kind: "features",
+    title: { en: "Gear score, and compare with your own gear", fr: "Score d'équipement, et comparaison avec votre équipement" },
+    sections: [
+      {
+        heading: { en: "Gear score", fr: "Score d'équipement" },
+        items: [
+          {
+            en: "Every item gets a gear score: each modifier's tier is worth points (100 for T1, 90 for T2, 80 for T3…), added up at the top of the item with a verdict: Bad, Good or Awesome gear.",
+            fr: "Chaque objet a un score d'équipement : le tier de chaque modificateur vaut des points (100 pour T1, 90 pour T2, 80 pour T3…), additionnés en haut de l'objet avec un verdict : mauvais, bon ou excellent équipement.",
+          },
+          {
+            en: "Change any modifier's points in Options → Item check, or by clicking its tier in the overlay (\"pts\", or each tier by hand; 0 to ignore it). The verdicts' names, colours and score ranges are yours to set too.",
+            fr: "Changez les points de n'importe quel modificateur dans Options → Contrôle d'objet, ou en cliquant sur son tier dans l'overlay (« pts », ou chaque tier à la main ; 0 pour l'ignorer). Les noms, couleurs et plages de score des verdicts se règlent aussi.",
+          },
+          {
+            en: "The price check scores every listing, in its verdict's colour: each verdict's listings can be highlighted, normal or dimmed. Open a listing to see each line's points.",
+            fr: "Le price check note chaque annonce, dans la couleur de son verdict : les annonces de chaque verdict peuvent être surlignées, normales ou grisées. Dépliez une annonce pour voir les points de chaque ligne.",
+          },
+          {
+            en: "The overlay's title bar or border can take the colour of the verdict, or of the item's most frequent tier mark (★ ⚠ ⛔).",
+            fr: "La barre de titre ou la bordure de l'overlay peut prendre la couleur du verdict, ou de la marque de tier la plus fréquente de l'objet (★ ⚠ ⛔).",
+          },
+        ],
+      },
+      {
+        heading: { en: "Compare with your gear", fr: "Comparer avec votre équipement" },
+        items: [
+          {
+            en: "Copy your own item in game and click \"This is my gear\": other items of that slot get a Compare button, side by side with yours (gear score, defences, damage, totals). Rings have three slots.",
+            fr: "Copiez votre propre objet en jeu et cliquez sur « C'est mon équipement » : les autres objets de cet emplacement ont un bouton Comparer, côte à côte avec le vôtre (score, défenses, dégâts, totaux). Les anneaux ont trois emplacements.",
+          },
+          {
+            en: "Your gear is saved by hand only: reading what your character wears from the game would break GGG's rules. The saved items are listed in the options, each removable. An optional shortcut opens the comparison.",
+            fr: "Votre équipement s'enregistre uniquement à la main : lire ce que porte votre personnage depuis le jeu enfreindrait les règles de GGG. Les objets enregistrés sont listés dans les options, chacun supprimable. Un raccourci optionnel ouvre la comparaison.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Also", fr: "Aussi" },
+        items: [
+          {
+            en: "Uniques show their own modifiers instead of empty prefixes and suffixes.",
+            fr: "Les uniques affichent leurs propres modificateurs au lieu de préfixes et suffixes vides.",
+          },
+          {
+            en: "In the price check, hovering a modifier lists every tier of it, as in the item view.",
+            fr: "Dans le price check, survoler un modificateur liste tous ses tiers, comme dans la fiche de l'objet.",
+          },
+          {
+            en: "Options → Item check: \"Default points\" and \"Clear all\", each asking first.",
+            fr: "Options → Contrôle d'objet : « Points par défaut » et « Tout effacer », chacun avec une confirmation.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.18",
+    kind: "features",
+    title: { en: "Find the author in game", fr: "Retrouver l'auteur en jeu" },
+    sections: [
+      {
+        items: [
+          {
+            en: "Options → About shows the author's in-game name (CIDGENO#0748), with a button to copy it for a whisper or a friend request.",
+            fr: "Options → À propos affiche le pseudo en jeu de l'auteur (CIDGENO#0748), avec un bouton pour le copier dans un message ou une demande d'ami.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.17",
+    kind: "features",
+    title: { en: "Prices that follow the page, a poe.ninja link", fr: "Des prix qui suivent la page, un lien poe.ninja" },
+    sections: [
+      {
+        heading: { en: "Screen read (experimental)", fr: "Lecture d'écran (expérimentale)" },
+        items: [
+          {
+            en: "The price labels follow the list: a new page (stash tab, tome) is read again by itself, every 2 s or as soon as it changes (Options → Experimental). A green \"OCR ON\" dot shows it running; everything stops once the list is closed.",
+            fr: "Les étiquettes de prix suivent la liste : une nouvelle page (onglet du coffre, tome) est relue toute seule, toutes les 2 s ou dès qu'elle change (Options → Expérimental). Un point vert « OCR ON » montre qu'elle tourne ; tout s'arrête quand la liste est fermée.",
+          },
+          {
+            en: "Uncut gems and fluxes get the price of their own level; levels poe.ninja doesn't list say \"no price\". Names read elsewhere on screen (the minimap) no longer get a price, and labels no longer blink.",
+            fr: "Les gemmes taillées et les flux ont le prix de leur propre niveau ; les niveaux absents de poe.ninja disent « pas de prix ». Les noms lus ailleurs à l'écran (la mini-carte) n'ont plus de prix, et les étiquettes ne clignotent plus.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Price check", fr: "Price check" },
+        items: [
+          {
+            en: "\"Price on poe.ninja\" opens the item's page on poe.ninja, in your league.",
+            fr: "« Price on poe.ninja » ouvre la page de l'objet sur poe.ninja, dans votre ligue.",
+          },
+          {
+            en: "Negative values keep their minus (\"-13% to Cold Resistance\" was searched as 13 and added to the resistance total).",
+            fr: "Les valeurs négatives gardent leur signe (« -13% to Cold Resistance » était cherché comme 13 et ajouté au total des résistances).",
+          },
+        ],
+      },
+      {
+        heading: { en: "Options", fr: "Options" },
+        items: [
+          {
+            en: "The search goes from one result to the next (arrows, Enter), with a button per section found.",
+            fr: "La recherche passe d'un résultat à l'autre (flèches, Entrée), avec un bouton par section trouvée.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.3.16",
+    kind: "features",
+    title: { en: "A help page, a search in the options", fr: "Une page d'aide, une recherche dans les options" },
+    sections: [
+      {
+        heading: { en: "New", fr: "Nouveautés" },
+        items: [
+          {
+            en: "A ? button, in the title bar and on the overlay, opens a help page: how to use each feature, step by step.",
+            fr: "Un bouton ?, dans la barre de titre et sur l'overlay, ouvre une page d'aide : comment utiliser chaque fonction, pas à pas.",
+          },
+          {
+            en: "A search box at the top of the options finds a setting by its name or description.",
+            fr: "Une zone de recherche en haut des options retrouve un réglage par son nom ou sa description.",
+          },
+          {
+            en: "Currency bar: one currency at a time by default (clicking one unticks the other); an option keeps several at once.",
+            fr: "Barre des monnaies : une monnaie à la fois par défaut (en cliquer une décoche l'autre) ; une option garde plusieurs à la fois.",
+          },
+          {
+            en: "An option turns off the strike-through on the modifiers a currency would remove: they are only coloured.",
+            fr: "Une option enlève le trait sur les modificateurs qu'une monnaie retirerait : ils sont seulement colorés.",
+          },
+        ],
+      },
+      {
+        heading: { en: "Fixes", fr: "Corrections" },
+        items: [
+          {
+            en: "Values can be typed in the overlay's boxes (price check), not only changed with the arrows.",
+            fr: "Les valeurs se tapent au clavier dans les cases de l'overlay (price check), plus seulement avec les flèches.",
+          },
+          {
+            en: "Back from the options opened from the overlay shows the overlay again; currencies show their price in the main window.",
+            fr: "Revenir des options ouvertes depuis l'overlay réaffiche l'overlay ; les monnaies affichent leur prix dans la fenêtre principale.",
+          },
+          {
+            en: "Go to hideout (F5): the chat no longer flashes on screen.",
+            fr: "Aller au hideout (F5) : le chat ne s'affiche plus à l'écran.",
+          },
+        ],
+      },
+    ],
+  },
+  {
     version: "0.3.15",
     kind: "features",
     title: { en: "A clearer help, better screen reads", fr: "Une aide plus claire, de meilleures lectures d'écran" },

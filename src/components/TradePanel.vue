@@ -2,8 +2,12 @@
 // Price check in the overlay: the item as rows to tick (defences or DPS, totals, implicits,
 // prefixes, suffixes), each with its lowest value, pre-ticked by tier; then one click opens the
 // search on the official trade site. LazyPoe2 sends no request to the trade site itself.
+import { latestSearch } from "../item/latest-search";
 import { listingItem, type ListingItem } from "../item/listing-item";
-import { computed, h, nextTick, ref, watch } from "vue";
+import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
+import { tiersTooltip } from "../item/tiers-tooltip";
+import { currentModTiers } from "../item/possible-mods";
+import { computed, h, nextTick, onUnmounted, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { modData } from "../mod-data";
@@ -42,8 +46,46 @@ const props = defineProps<{
   league: string;
   /** Units chosen for poe.ninja prices (Options → Prices); none: prices off, no estimate. */
   priceUnits?: string[];
+  /** Item check rules with points: each listing gets its gear score. */
+  rules?: ItemRules;
+  /** The item check's rules (its tier marks), for the title bar or border colour. */
+  gradeRules?: ItemRules;
+  /** The gear score verdicts, for this item's own score (undefined: the score is off). */
+  ownLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
+  /** Verdicts the listings are coloured by (undefined: not coloured). */
+  scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
 }>();
-const emit = defineEmits<{ back: []; layout: [] }>();
+/** A listing's gear score (undefined: no points apply, or the score is off). */
+const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item ? listingScore(l.item.sections, props.item.itemClass, props.rules) : undefined);
+/** Each line's points of a listing (for the opened item). */
+const linePoints = (l: { item?: ListingItem }) => (props.rules && l.item ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules) : []);
+const showScores = computed(() => !!props.rules && hasScores(props.rules));
+/** A listing's verdict (its colour; the worst one dimmed, the best one highlighted). */
+const verdictOf = (l: { item?: ListingItem }) => {
+  const s = scoreOf(l);
+  return s === undefined || !props.scoreLevels ? undefined : verdict(s, props.scoreLevels);
+};
+function scoreClass(l: { item?: ListingItem }) {
+  const v = verdictOf(l);
+  return v ? { high: v.listing === "highlight", dim: v.listing === "dim" } : {};
+}
+/** The verdict's colour on the score badge and the row. */
+function scoreStyle(l: { item?: ListingItem }) {
+  const v = verdictOf(l);
+  return v ? { "--verdict": v.color } : {};
+}
+const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: string; score?: string }] }>();
+
+// This item's own gear score and verdict, and its colours for the title bar or border, as in the
+// item view.
+const ownScore = computed(() => (props.ownLevels && props.gradeRules ? itemVerdict(props.item, modData, props.gradeRules, props.ownLevels) : undefined));
+const ownGrade = computed(() => (props.gradeRules ? gradeColourOf(itemGrades(props.item, modData, props.gradeRules)) : undefined));
+watch(
+  () => ({ grade: ownGrade.value, score: ownScore.value?.verdict?.color }),
+  (colours) => emit("frame", colours),
+  { immediate: true, deep: true },
+);
+onUnmounted(() => emit("frame", {}));
 
 /** The options as set (Options → Price check). */
 const baseOpts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
@@ -134,9 +176,16 @@ const labelOf = (r: TradeRow) => found.value.rows.find((x) => x.key === r.key)?.
 /** "counted in Evasion Rating", for a modifier searched through a total or a defence. */
 const countedIn = (r: TradeRow) =>
   r.partOf?.length ? t("Counted in {totals}", { totals: r.partOf.map((k) => t(labelOf({ key: k } as TradeRow))).join(", ") }) : "";
-/** A row's tooltip. */
-const rowTitle = (r: TradeRow) =>
-  r.group === "open" ? t("Only items with at least this many empty slots: a free slot can still be crafted, a full item can't.") : countedIn(r);
+/** Every tier of each of the item's modifiers (as in the item view), for the rows' hover text. */
+const modTiers = computed(() => currentModTiers(props.item, modData));
+/** A modifier row's hover text: what it's counted in, then every tier of its family. */
+function rowTitle(r: TradeRow): string {
+  if (r.group === "open") return t("Only items with at least this many empty slots: a free slot can still be crafted, a full item can't.");
+  const m = /^m(\d+)l/.exec(r.key);
+  const index = m ? Number(m[1]) : -1;
+  const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
+  return [countedIn(r), tiers].filter(Boolean).join("\n\n");
+}
 
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "open" || r.group === "socket";
@@ -144,13 +193,14 @@ const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.val
 
 /** Slider bounds: the tier's roll range, or half the value up to the value. */
 function bounds(r: TradeRow): [number, number] | null {
-  // Open slots and sockets: a few at most, typed in the boxes.
-  if (r.flag || r.value <= 0 || r.group === "open" || r.group === "socket") return null;
+  // Open slots and sockets: a few at most, typed in the boxes. A negative roll with its range
+  // ("-13(-15--10)%"): a slider too; a "reduced" line: none.
+  if (r.flag || r.group === "open" || r.group === "socket" || (r.value <= 0 && !(r.negative && r.range))) return null;
   const min = picks.value[r.key]?.min ?? r.value;
   if (r.range) return [Math.min(r.range[0], r.value, min), Math.max(r.range[1], r.value)];
   return [Math.min(Math.floor(r.value / 2), min), Math.ceil(r.value)];
 }
-const step = (r: TradeRow) => (r.value < 10 ? 0.1 : 1);
+const step = (r: TradeRow) => (Math.abs(r.value) < 10 ? 0.1 : 1);
 
 function toggle(r: TradeRow) {
   const p = picks.value[r.key];
@@ -221,7 +271,7 @@ interface Listing {
   /** The listed item, from the same fetch answer. */
   item?: ListingItem;
 }
-const results = ref<{
+type SearchResults = {
   id: string;
   total: number;
   ids: string[];
@@ -230,7 +280,8 @@ const results = ref<{
   query: string;
   /** What the search asked for, as it was sent ("any Body Armour · # to maximum Life ≥ 80"…). */
   compared: string[];
-} | null>(null);
+};
+const results = ref<SearchResults | null>(null);
 /** The user saved their trade-site login: Instant Buyout prices get a Travel to Hideout button. */
 const loggedIn = ref(false);
 invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
@@ -263,6 +314,8 @@ async function fetchMore() {
   loading.value = true;
   try {
     const raw = await invoke<any[]>("trade_fetch", { searchId: r.id, ids: next });
+    // Another item's search started meanwhile: this reply is no longer wanted.
+    if (results.value !== r) return;
     r.listings.push(
       ...raw.filter((x) => x && !isOwn(x.listing?.account?.name ?? "")).map((x) => ({
         id: x.id,
@@ -281,9 +334,9 @@ async function fetchMore() {
       })),
     );
   } catch (e) {
-    priceError.value = errorText(e);
+    if (results.value === r) priceError.value = errorText(e);
   } finally {
-    loading.value = false;
+    if (results.value === r) loading.value = false;
     nextTick(() => emit("layout"));
   }
 }
@@ -319,7 +372,8 @@ function saveFilters(): () => void {
  * fetched for the last search only.
  */
 async function searchPrices(auto = false) {
-  if (loading.value || loosening.value) return;
+  // The user's own search waits for the running one; a new item's (auto) replaces it.
+  if (!auto && (loading.value || loosening.value)) return;
   loosened.value = null;
   const run = ++searchRun;
   const canLoosen = auto && (opts.value.autoLoosen ?? true) && !found.value.unique;
@@ -339,7 +393,7 @@ async function searchPrices(auto = false) {
     }
     if (run === searchRun && dropped.length) loosened.value = { dropped, restore };
   } finally {
-    loosening.value = false;
+    if (run === searchRun) loosening.value = false;
   }
 }
 
@@ -352,31 +406,32 @@ function undoLoosening() {
   searchPrices();
 }
 
+/** Counts the searches: a newer one (another item) makes the replies of older ones obsolete. */
+const latest = latestSearch();
+
 /** One search, then its listings when `fetchIf` says so for the number of results. */
 async function runSearch(fetchIf: (total: number) => boolean) {
   const query = currentQuery();
   // As the search is sent: the ticks may change while it runs.
   const compared = comparedWith();
-  loading.value = true;
-  priceError.value = "";
-  try {
-    const r = await invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query });
+  await latest(
+    () => invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query }),
+    async (r) => {
     results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query), compared };
-    loading.value = false;
+    // The reactive copy, the one results.value gives back: compared below.
+    const res = results.value;
     if (!fetchIf(r.total)) return;
     // The listings chosen in the options: 10 a request.
     const wanted = opts.value.listings === 20 ? 20 : 10;
     // Your own listings are left out: one more request when they took room (3 at most).
-    for (let i = 0; i < 3 && results.value.listings.length < wanted && results.value.fetched < results.value.ids.length && !priceError.value; i++) {
+    for (let i = 0; i < 3 && results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value; i++) {
       await fetchMore();
     }
-    results.value.listings.splice(wanted);
-  } catch (e) {
-    priceError.value = errorText(e);
-  } finally {
-    loading.value = false;
-    nextTick(() => emit("layout"));
-  }
+    res.listings.splice(wanted);
+    },
+    { loading: (value) => { loading.value = value; }, error: (error) => { priceError.value = error ? errorText(error) : ""; } },
+  );
+  nextTick(() => emit("layout"));
 }
 // Each new item: its prices searched once, right away (two requests).
 /** From scratch: no result, the first search (loosened if it finds too few). */
@@ -576,10 +631,13 @@ function openListing(l: Listing) {
 
 <template>
   <section class="trade">
-    <header class="head">
+    <header class="head item-head">
       <h2>{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
       <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}<template v-if="listedLabel"> · {{ listedLabel }}</template></p>
     </header>
+    <p v-if="ownScore" class="own-score" :style="{ color: ownScore.verdict?.color ?? '#a59d8a' }">
+      <b>{{ t("Gear score") }} {{ ownScore.total }}</b><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
+    </p>
 
     <template v-if="!collapsed">
     <div class="presets">
@@ -750,7 +808,8 @@ function openListing(l: Listing) {
         </div>
         <table v-if="results.listings.length">
           <template v-for="{ l, i } in sortedListings" :key="l.id">
-          <tr :class="{ open: opened[l.id], flagged: estimate?.flags[i] }">
+          <tr :class="{ open: opened[l.id], flagged: estimate?.flags[i], ...scoreClass(l) }" :style="scoreStyle(l)">
+            <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
             <td class="amount">
               <span v-if="estimate?.flags[i]" class="flag" :title="t(FLAG_TITLES[estimate.flags[i]])">?</span>{{ l.amount }}
             </td>
@@ -798,16 +857,20 @@ function openListing(l: Listing) {
             </td>
           </tr>
           <tr v-if="opened[l.id] && l.item" class="item">
-            <td colspan="6">
+            <td :colspan="showScores ? 7 : 6">
               <div class="listed">
                 <p class="title">
                   <span v-if="l.item.name">{{ l.item.name }} · </span>{{ l.item.base }}
                   <span v-if="l.item.ilvl" class="ilvl">{{ t("ilvl {n}", { n: l.item.ilvl }) }}</span>
                 </p>
                 <p v-for="(p, i) in l.item.properties" :key="'p' + i" class="prop">{{ p }}</p>
-                <div v-for="s in l.item.sections" :key="s.kind" class="mods" :class="s.kind">
+                <p v-if="scoreOf(l) !== undefined" class="listed-score" :style="scoreStyle(l)">
+                  {{ t("Gear score") }} {{ scoreOf(l) }}<template v-if="verdictOf(l)"> · {{ t(verdictOf(l)!.label) }}</template>
+                </p>
+                <div v-for="(s, si) in l.item.sections" :key="s.kind" class="mods" :class="s.kind">
                   <p v-for="(m, i) in s.lines" :key="i">
                     <span v-if="m.tier" class="tier">{{ m.tier }}</span>{{ m.text }}
+                    <span v-if="linePoints(l)[si]?.[i] != null" class="pts">+{{ linePoints(l)[si][i] }}</span>
                   </p>
                 </div>
                 <p v-if="l.item.corrupted" class="corrupted">{{ t("Corrupted") }}</p>
@@ -823,6 +886,7 @@ function openListing(l: Listing) {
 </template>
 
 <style scoped>
+.rarity { margin-left: 0.4em; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.1rem 0.3rem; font: inherit; }
 .trade { display: flex; flex-direction: column; gap: 0.3rem; }
 .head h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
 .meta { margin: 0.1rem 0 0.2rem; color: #8a8170; font-size: 0.8em; }
@@ -962,4 +1026,14 @@ function openListing(l: Listing) {
 .prices .travelled { color: #2fd6a6; font-size: 0.85em; }
 .prices .go button, .prices .more { background: #1e1a15; color: #2fd6a6; border: 1px solid #3a342a; border-radius: 3px; cursor: pointer; font: inherit; padding: 0 0.35rem; }
 .prices .more { margin-top: 0.3rem; color: #c9c2ad; padding: 0.1rem 0.6rem; }
+td.score {
+  --c: var(--verdict, #8fc8e8);
+  color: var(--c); font-size: 0.85em; font-weight: 700; text-align: center; padding: 0 0.3em;
+  border: 1px solid var(--c); border-radius: 3px; background: color-mix(in srgb, var(--c) 15%, transparent);
+}
+tr.high { background: color-mix(in srgb, var(--verdict) 10%, transparent); }
+tr.dim { opacity: 0.45; }
+.listed-score { margin: 0.1rem 0 0.2rem; color: var(--verdict, #8fc8e8); font-weight: 600; }
+.listed .pts { color: #8fc8e8; font-size: 0.85em; margin-left: 0.4em; }
+.own-score { margin: 0.2rem 0 0.3rem; font-size: 0.95em; }
 </style>
