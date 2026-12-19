@@ -93,7 +93,10 @@ const baseOpts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...pr
 /** What the search is for (Sell, Crafting base, Levelling), by the item: its options on top of the user's. */
 const profile = ref<Profile>(profileFor(props.item));
 const opts = computed<TradeOptions>(() => withProfile(baseOpts.value, profile.value));
-const found = computed(() => tradeRows(props.item, modData, { resistances: baseOpts.value.resistances }));
+// Only the option the rows use: other settings saved (a click in the options) must not make a new
+// item of it, and with it a new search on the trade site.
+const resistanceSearch = computed(() => baseOpts.value.resistances);
+const found = computed(() => tradeRows(props.item, modData, { resistances: resistanceSearch.value }));
 const sameBase = ref(opts.value.sameBase);
 /** Only items of the item's rarity: on at first for a Normal or Magic item (a crafting base). */
 const sameRarity = ref(sameRarityAtFirst(found.value.rarity));

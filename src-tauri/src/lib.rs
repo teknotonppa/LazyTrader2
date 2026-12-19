@@ -3,6 +3,7 @@ mod chat_command;
 mod crash;
 mod debug;
 mod diagnostics;
+mod exchange;
 mod hot_corner;
 mod hotkeys;
 mod item_copy;
@@ -298,6 +299,8 @@ pub fn run() {
             prices::price_leagues,
             prices::price_overview,
             upstream::upstream_release,
+            exchange::exchange_sync,
+            exchange::exchange_candidates,
             tray::open_options,
             tray::open_help,
             tray::back_to_overlay,

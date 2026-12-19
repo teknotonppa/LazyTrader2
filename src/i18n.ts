@@ -806,6 +806,31 @@ const FR: Record<string, string> = {
   "Fetching listings…": "Récupération des annonces…",
   "Your own listing: not counted in the Top {n}": "Votre propre annonce : non comptée dans le Top {n}",
   "You": "Vous",
+  // ---- Admin: Currency Exchange candidates
+  "Admin: Currency Exchange candidates": "Admin : candidats du Currency Exchange",
+  "Fetching hours…": "Récupération des heures…",
+  "Refresh": "Actualiser",
+  "Trades up to {time} ({league})": "Échanges jusqu'à {time} ({league})",
+  "No candidates yet: press Refresh.": "Pas encore de candidats : appuyez sur Actualiser.",
+  "No price gaps in the last 6 hours.": "Aucun écart de prix ces 6 dernières heures.",
+  "Gold of one item's flip from Exalted back to Exalted: the item, the currency it sells for, and Exalted asked for with that currency":
+    "Or du flip d'un objet, des Exalted aux Exalted : l'objet, la monnaie contre laquelle il se vend, et les Exalted demandés contre elle",
+  "Ex / 1k gold": "Ex / 1k or",
+  "Exalted gained per 1 000 gold spent: gold is what limits these flips": "Exalted gagnés pour 1 000 or dépensés : l'or est ce qui limite ces flips",
+  "+{profit} ex per item": "+{profit} ex par objet",
+  "Gold per {name} asked for, as the game shows it before you place an order": "Or par {name} demandé, tel que le jeu l'affiche avant de passer l'ordre",
+  "Item": "Objet",
+  "Buy with": "Acheter avec",
+  "Sell for": "Vendre contre",
+  "Gap": "Écart",
+  "Held": "Tenu",
+  "Gold": "Or",
+  "Confidence": "Confiance",
+  "high": "élevée",
+  "medium": "moyenne",
+  "low": "faible",
+  "Hours the gap held, of the hours both markets traded": "Heures où l'écart a tenu, sur les heures où les deux marchés ont échangé",
+  "Units traded an hour: buy market / sell market": "Unités échangées par heure : marché d'achat / marché de vente",
   "poe.ninja rates, as the ≈ values count them": "Taux de poe.ninja, ceux des valeurs ≈",
   "Your listing:": "Votre annonce :",
   "{n} cheaper than yours": "{n} moins chères que la vôtre",
@@ -1097,6 +1122,10 @@ function matchSentence(sentence: string): string | undefined {
  * sentence by sentence when it matches the dictionary, and kept in English otherwise.
  */
 export function t(english: string, vars?: Record<string, string | number>): string {
+  return ownName(english, translate(english, vars));
+}
+
+function translate(english: string, vars?: Record<string, string | number>): string {
   if (language.value !== "fr") return vars ? fill(english, vars) : english;
   if (vars) return fill(FR[english] ?? english, vars);
   const whole = matchSentence(english);
@@ -1104,6 +1133,16 @@ export function t(english: string, vars?: Record<string, string | number>): stri
   const sentences = english.split(/(?<=[.!?])\s+/);
   if (sentences.length < 2) return english;
   return sentences.map((s) => matchSentence(s) ?? s).join(" ");
+}
+
+// LazyTrader 2 (the local version, .env.lazytrader): its own name where the texts say "LazyPoe2",
+// and GitHub only (LazyPoe2's Discord isn't its place), except in the texts about LazyPoe2 itself
+// (what it is based on, the author's newer versions).
+const LOCAL_APP: string = import.meta.env.VITE_APP_NAME || "";
+const ABOUT_UPSTREAM = /\{base\}|newest LazyPoe2|LazyPoe2's releases/;
+export function ownName(english: string, text: string, app = LOCAL_APP): string {
+  if (!app || app === "LazyPoe2" || ABOUT_UPSTREAM.test(english)) return text;
+  return text.replace(/LazyPoe2/g, app).replace(/on Discord or GitHub/g, "on GitHub").replace(/sur Discord ou GitHub/g, "sur GitHub");
 }
 
 /** Game name (currency, omen, essence, bone) in the current language. */

@@ -97,6 +97,22 @@ versioon on muutettu ja miksi.
      tekijän versiossa omat listaukset piilotettiin, nyt ne näkyvät korostettuina ("You"), eivät
      laske Top 5:een (`own` estimate.ts:ssä), ja Top 5:n alla "Your listing: 25 · 6 cheaper than
      yours". Haetaan edelleen valittu määrä muiden listauksia; omat tulevat niiden lisäksi.
+   - **Oma nimi teksteissä ja GitHub-pohjat** (19.12.): `t()` (i18n.ts, `ownName`) näyttää
+     LazyTrader 2:ssa sovelluksen oman nimen kaikissa "LazyPoe2"-teksteissä ja "on GitHub" eikä
+     "on Discord or GitHub", paitsi teksteissä, jotka puhuvat itse LazyPoe2:sta ({base},
+     "newest LazyPoe2", "LazyPoe2's releases"). `.github/ISSUE_TEMPLATE`: tekijän keskustelu- ja
+     lahjoituslinkit pois (config.yml), pohjien nimi LazyTrader 2 (näkyy GitHubissa seuraavan
+     julkaisun pushin jälkeen).
+   - **Hintahaku ei käynnisty uudelleen asetuksia tallennettaessa** (19.12.): TradePanelin `found`
+     riippuu vain resistances-asetuksesta (`resistanceSearch`); ennen jokainen klikkaus
+     Optionsissa teki uuden trade-haun taustalla ("Searching…" välähti).
+   - **Admin: Currency Exchange -seuranta** (admin, 19.12.): pääikkunan admin-osio hakee GGG:n
+     julkisen Currency Exchange -rajapinnan tuntitiedot paikalliseen SQLite-tietokantaan
+     (`src-tauri/src/exchange/`, `src/exchange.ts`, `ExchangeScanner.vue`) ja näyttää niistä
+     koosteen. Ei lue peliä. Tarkemmat muistiinpanot vain paikallisesti (docs/lazytrader/, ei
+     versionhallinnassa). Uudet riippuvuudet: rusqlite (bundled), tokio (time) ja
+     tauri-plugin-http:n gzip (pakatut lataukset). Tekijän tiedostoissa rekisteröinnit ja
+     riippuvuudet: lib.rs, build.rs, capabilities/main.json, Cargo.toml/lock, MainView.vue, i18n.ts.
    - **Kurssit näkyviin** (19.12.): tulosmäärän perässä poe.ninjan kurssit ikoneilla
      "1 div = 20.2 c = 145 ex" (`rates`, `CurrencyMark` TradePanelissa), jotta näkee suoraan,
      onko 10 chaosta enemmän kuin 1 divine.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemModText, language, modText, t, gameName } from "./i18n";
+import { itemModText, language, modText, ownName, t, gameName } from "./i18n";
 
 describe("French interface", () => {
   it("translates fixed texts, templates and texts built in code", () => {
@@ -35,5 +35,20 @@ describe("possible mods of an item", () => {
     expect(itemModText(english, "en")).toBe(english);
     expect(itemModText(english, "fr")).not.toBe(english);
     expect(itemModText(english, "fr")).toMatch(/Intelligence/);
+  });
+});
+
+describe("the local version's own name", () => {
+  it("says LazyTrader 2 where the texts say LazyPoe2, and GitHub only", () => {
+    expect(ownName("What LazyPoe2 does", "What LazyPoe2 does", "LazyTrader 2")).toBe("What LazyTrader 2 does");
+    expect(ownName("x", "Collez-le sur Discord ou GitHub. Il contient ce qu'a fait LazyPoe2", "LazyTrader 2")).toBe("Collez-le sur GitHub. Il contient ce qu'a fait LazyTrader 2");
+    expect(ownName("x", "paste it (Ctrl + V) on Discord or GitHub.", "LazyTrader 2")).toBe("paste it (Ctrl + V) on GitHub.");
+  });
+
+  it("keeps LazyPoe2 where the text is about LazyPoe2 itself, and in LazyPoe2", () => {
+    expect(ownName("based on LazyPoe2 {base} by andyanthoine", "based on LazyPoe2 0.3.27 by andyanthoine", "LazyTrader 2")).toBe("based on LazyPoe2 0.3.27 by andyanthoine");
+    expect(ownName("Check the newest LazyPoe2", "Check the newest LazyPoe2", "LazyTrader 2")).toBe("Check the newest LazyPoe2");
+    expect(ownName("What LazyPoe2 does", "What LazyPoe2 does", "")).toBe("What LazyPoe2 does");
+    expect(ownName("What LazyPoe2 does", "What LazyPoe2 does", "LazyPoe2")).toBe("What LazyPoe2 does");
   });
 });

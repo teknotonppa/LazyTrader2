@@ -20,6 +20,7 @@ import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Se
 import { prices, refreshPrices } from "../prices";
 import { marketName } from "../item/market";
 import MarketView from "../components/MarketView.vue";
+import ExchangeScanner from "../components/ExchangeScanner.vue";
 import type { ParsedItem } from "../item/parser";
 import type { ItemCopyEvent } from "../events";
 import { modData, modDataVersion, readItem, refreshModData } from "../mod-data";
@@ -191,6 +192,10 @@ onUnmounted(() => {
       :weapon-sets="settings?.itemCheck?.weaponSets"
       :active-set="settings?.itemCheck?.activeSet" />
 
+    <details v-if="settings?.admin" class="exchange-admin">
+      <summary>{{ t("Admin: Currency Exchange candidates") }}</summary>
+      <ExchangeScanner :league="settings?.prices?.league ?? ''" />
+    </details>
     <details class="debug">
       <summary>{{ t("Test without the game: paste item text") }}</summary>
       <textarea v-model="pasted" rows="10" :placeholder="t('Paste the text copied with Ctrl+C')"></textarea>

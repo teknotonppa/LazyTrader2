@@ -33,8 +33,10 @@ sha2 = "0.11.3"
 base64 = "0.23.1"
 tauri-plugin-autostart = "2.7.0"
 tauri-plugin-single-instance = "2.5.5"
-tauri-plugin-http = "2.10.0"
+tauri-plugin-http = { version = "2.10.0", features = ["gzip"] }
 tauri-plugin-dialog = "2"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+tokio = { version = "1.54.2", features = ["time"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
