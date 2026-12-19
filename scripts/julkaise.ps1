@@ -51,7 +51,9 @@ $notes = [string](Get-Content 'JULKAISU.md' -Raw -Encoding UTF8)
 $json = @{
     version = $version
     notes = $notes.Trim()
-    pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    # Kieliasetuksista riippumatta: suomalaisella asetuksella ':' muuttuisi pisteeksi (12.37.52),
+    # jota päivittäjä ei hyväksy ("invalid value for pub_date").
+    pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd'T'HH':'mm':'ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
     platforms = @{ 'windows-x86_64' = @{ signature = $sig.Trim(); url = "https://github.com/$repo/releases/download/$tag/$name" } }
 } | ConvertTo-Json -Depth 5
 # UTF-8 ilman BOM:ia: päivittäjän JSON-lukija ei hyväksy BOM:ia.
