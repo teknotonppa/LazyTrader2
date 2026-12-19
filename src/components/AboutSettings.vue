@@ -158,6 +158,7 @@ async function copyHandle() {
       </button>
       <span v-if="updateState.progress !== null" class="muted">{{ t("Downloading… {percent}%", { percent: updateState.progress }) }}</span>
     </div>
+    <pre v-if="updateState.available?.body" class="notes update-notes">{{ updateState.available.body }}</pre>
 
     <div v-if="settings.admin" class="admin">
       <div class="row">
@@ -262,5 +263,6 @@ button.stop { background: #3a1512; border-color: #e0574a; color: #ff8a7e; }
 .unlock input { flex: 1; min-width: 12rem; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; padding: 0.25rem 0.5rem; }
 .message { color: #a59d8a; font-size: 0.9em; }
 .admin { border: 1px solid #6b5a2e; border-radius: 4px; padding: 0.3rem 0.6rem; margin: 0.4rem 0; }
+.update-notes { white-space: pre-wrap; max-height: 12rem; overflow: auto; color: #c9c2ad; font: inherit; font-size: 0.85em; margin: 0.2rem 0 0.6rem; }
 .admin .notes { white-space: pre-wrap; max-height: 12rem; overflow: auto; color: #c9c2ad; font: inherit; font-size: 0.85em; margin: 0.3rem 0 0; }
 </style>

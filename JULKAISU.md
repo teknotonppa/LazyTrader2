@@ -1,6 +1,4 @@
-Ensimmäinen LazyTrader 2 -versio, joka perustuu LazyPoe2 0.3.27:ään (tekijä andyanthoine).
+LazyTrader 2 1.0.1
 
-- Hintahaku: Top 5 -hinta, halvin ja vanhin listaus; listaukset poe.ninjan kurssien mukaan.
-- Haku valitaan itemin mukaan (myynti, crafting-pohja, levutus) ja tiiviimpi paneeli.
-- Jewelit, tier-pohja, elementtiresistanssit totalina, automaattinen löysennys.
-- Päivittyy itse: uudet versiot löytyvät Options → About → Check for updates.
+- Kun päivitys on saatavilla, Options → About näyttää sen muutoslistan ennen asennusta.
+- Mod-data päivitetty (PoE2 1.0.0.5.3).
