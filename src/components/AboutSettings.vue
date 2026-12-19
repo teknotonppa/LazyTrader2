@@ -178,15 +178,18 @@ async function copyHandle() {
     </div>
 
     <div class="row">
-      <button @click="showWhatsNew">{{ t("What's new") }}</button>
+      <!-- LazyTrader 2: its own releases' notes (LazyPoe2's are about LazyPoe2's versions). -->
+      <button v-if="LOCAL_NAME" @click="openUrl(`${REPO}/releases`)">{{ t("What's new") }}</button>
+      <button v-else @click="showWhatsNew">{{ t("What's new") }}</button>
       <button @click="openUrl(REPO)">{{ t("GitHub page") }}</button>
-      <button @click="openUrl(DISCORD_URL)">{{ t("Discord server") }}</button>
+      <!-- LazyTrader 2: no LazyPoe2 Discord nor author's name, so its users don't ask him about it. -->
+      <button v-if="!LOCAL_NAME" @click="openUrl(DISCORD_URL)">{{ t("Discord server") }}</button>
       <button @click="openUrl(`${REPO}/issues`)">{{ t("Send feedback") }}</button>
       <button @click="copyDiagnostic">{{ t("Copy diagnostic info") }}</button>
       <button @click="openLog">{{ t("Open the log") }}</button>
     </div>
 
-    <p class="line contact">
+    <p v-if="!LOCAL_NAME" class="line contact">
       {{ t("The author in game:") }} <strong class="handle">{{ AUTHOR_HANDLE }}</strong>
       <button class="small" @click="copyHandle">{{ t(handleCopied ? "Copied" : "Copy") }}</button>
     </p>

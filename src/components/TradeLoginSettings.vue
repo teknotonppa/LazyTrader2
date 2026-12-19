@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Options → Price check → Travel to hideout: the user's trade-site login (POESESSID), opt-in,
 // behind a warning. The value is sent to the backend once and never comes back: the field then
-// only shows ******. Also the user's account name, so the price check hides their own listings.
+// only shows ******. Also the user's account name, so the price check marks their own listings (never counted).
 import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -55,7 +55,7 @@ async function saveLogin() {
       await setAccount(account);
       message.value = t("Saved. Your account was found.");
     } else {
-      message.value = t("Saved. Type your account name below to hide your own items.");
+      message.value = t("Saved. Type your account name below to see your own items among the prices.");
     }
   } catch (e) {
     message.value = String(e);
@@ -107,7 +107,7 @@ onUnmounted(() => unlisten?.());
       </template>
       <button class="link" @click="openSite">{{ t("Open pathofexile.com") }} ↗</button>
     </div>
-    <p class="help">{{ t("Your Path of Exile account name, with its # and 4 digits: pathofexile.com shows it at the top left once you're logged in (“Logged in as Name#1234”). Only used on this PC, to leave your own items for sale out of the prices: it isn't sent anywhere and nobody sees it.") }}</p>
+    <p class="help">{{ t("Your Path of Exile account name, with its # and 4 digits: pathofexile.com shows it at the top left once you're logged in (“Logged in as Name#1234”). Only used on this PC, to show your own items for sale among the prices (marked, never counted): it isn't sent anywhere and nobody sees it.") }}</p>
 
     <p class="name next">{{ t("Travel to hideout from the overlay") }}</p>
     <div class="danger">

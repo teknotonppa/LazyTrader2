@@ -131,7 +131,7 @@ function resetFilters() {
   minItemLevel.value = start.minItemLevel !== undefined;
   ilvlLimit.value = props.item.itemLevel ?? 1;
   maxRequiredLevel.value = start.maxRequiredLevel !== undefined;
-  levelLimit.value = props.item.requiredLevel ?? 1;
+  levelLimit.value = start.maxRequiredLevel ?? props.item.requiredLevel ?? 1;
   apply("similar");
 }
 // A new item: its profile, and back to the options' defaults.
@@ -276,6 +276,8 @@ interface Listing {
   corrupted?: boolean;
   /** The listed item, from the same fetch answer. */
   item?: ListingItem;
+  /** The user's own listing (their account in the options): shown, never counted. */
+  own?: boolean;
 }
 type SearchResults = {
   id: string;
@@ -342,8 +344,9 @@ async function fetchMore() {
     // Another item's search started meanwhile: this reply is no longer wanted.
     if (results.value !== r) return;
     r.listings.push(
-      ...raw.filter((x) => x && !isOwn(x.listing?.account?.name ?? "")).map((x) => ({
+      ...raw.filter((x) => x).map((x) => ({
         id: x.id,
+        own: isOwn(x.listing?.account?.name ?? "") || undefined,
         amount: x.listing?.price?.amount ?? 0,
         currency: x.listing?.price?.currency ?? "",
         seller: (x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
@@ -467,10 +470,13 @@ async function runSearch(fetchIf: (total: number) => boolean, reusable = false) 
     }
     if (fetchIf(r.total)) {
       // Your own listings are left out: one more request when they took room (3 at most).
-      for (let i = 0; i < 3 && results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value; i++) {
+      const others = () => res.listings.filter((l) => !l.own).length;
+      for (let i = 0; i < 3 && results.value === res && others() < wanted && res.fetched < res.ids.length && !priceError.value; i++) {
         await fetchMore();
       }
-      res.listings.splice(wanted);
+      // The others chosen in the options, and the user's own among them.
+      let n = 0;
+      res.listings = res.listings.filter((l) => l.own || ++n <= wanted);
     }
     if (results.value === res && !priceError.value)
       rememberSearch(key, { id: res.id, total: res.total, ids: [...res.ids], listings: toRaw(res.listings).map((l) => toRaw(l)), fetched: res.fetched });
@@ -567,6 +573,44 @@ function Money({ value, unit: id }: { value: number; unit?: string }) {
   ]);
 }
 /** How long the longest listed of the listings counted has been for sale ("2 d"). */
+/**
+ * poe.ninja's rates of the league (1 Divine = 20.2 Chaos = 145 Exalted), as the "≈" values count
+ * them: to see at a glance whether 10 Chaos is more than 1 Divine.
+ */
+const rates = computed(() => {
+  const s = prices.snapshot;
+  const div = s?.league === props.league ? s.units.divine : undefined;
+  if (!s || !div) return undefined;
+  const others = (["chaos", "exalted"] as const).filter((id) => s.units[id]).map((id) => ({ id, amount: formatPrice(div / s.units[id]!) }));
+  return others.length ? others : undefined;
+});
+/** A currency's icon, or its name when there is none. */
+function CurrencyMark({ id }: { id: string }) {
+  const icon = currencyIcon(id);
+  return icon ? h("img", { src: icon, alt: currencyName(id), title: currencyName(id) }) : ` ${currencyName(id)}`;
+}
+/** "fresh" under an hour, "old" over two days: an old cheap listing is probably not selling at its price. */
+function ageClass(iso: string): string | undefined {
+  const mins = (Date.now() - Date.parse(iso)) / 60000;
+  if (!Number.isFinite(mins)) return undefined;
+  return mins < 60 ? "fresh" : mins > 48 * 60 ? "old" : undefined;
+}
+function ageTitle(iso: string): string | undefined {
+  const c = ageClass(iso);
+  if (c === "fresh") return t("Listed under an hour ago");
+  if (c === "old") return t("Listed over two days ago: probably not selling at this price");
+  return undefined;
+}
+/**
+ * The user's cheapest own listing among the shown rows, and how many other sellers are cheaper
+ * (by poe.ninja's values, as the rows are ordered). Shown only when it was among those fetched.
+ */
+const ownRank = computed(() => {
+  const rows = shownListings.value;
+  const at = rows.findIndex((r) => r.l.own);
+  if (at < 0) return undefined;
+  return { listing: rows[at]!.l, cheaper: rows.slice(0, at).filter((r) => !r.l.own).length };
+});
 const oldestCounted = computed(() => {
   const r = results.value;
   const times = (estimate.value?.counted ?? []).map((i) => Date.parse(r?.listings[i]?.indexed ?? "")).filter(Number.isFinite);
@@ -636,9 +680,9 @@ function activeFilters(): Filter[] {
     out.push({ key: "ilvl", label: t("Item level {n} or more", { n: ilvlLimit.value }), drop: () => (minItemLevel.value = false), rank: 4 });
   if (sameBase.value && found.value.category)
     out.push({ key: "base", label: t("Only {base}", { base: found.value.base }), drop: () => (sameBase.value = false), rank: 5 });
-  // Levelling gear: the user's own limit, never dropped by itself.
+  // Levelling gear: the first one dropped when the search finds too few (LazyTrader 2).
   if (maxRequiredLevel.value)
-    out.push({ key: "level", label: t("Requires level {n} or less", { n: levelLimit.value }), drop: () => (maxRequiredLevel.value = false) });
+    out.push({ key: "level", label: t("Requires level {n} or less", { n: levelLimit.value }), drop: () => (maxRequiredLevel.value = false), rank: 0 });
   for (const row of found.value.rows) {
     if (!picks.value[row.key]?.checked) continue;
     const label = isComputed(row) ? `${rowName(row)}: ${shownValue(row)}` : row.label;
@@ -848,6 +892,9 @@ function openListing(l: Listing) {
       <template v-if="results">
         <p class="total">
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
+          <span v-if="rates" class="rates" :title="t('poe.ninja rates, as the ≈ values count them')"
+            >· 1<CurrencyMark id="divine" /><template v-for="r in rates" :key="r.id"> = {{ r.amount }}<CurrencyMark :id="r.id" /></template
+          ></span>
           <span v-if="results.cached" class="cached" :title="t('The same search less than a minute ago: shown again without asking the trade site. Search prices to ask it again.')">· {{ t("saved") }}</span>
           <span v-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
         </p>
@@ -866,7 +913,12 @@ function openListing(l: Listing) {
           <span v-if="oldestCounted" class="range">· {{ t("oldest {age}", { age: oldestCounted }) }}</span>
           <span v-if="trust" class="trust" :class="trust.level" :title="trustTitle">· {{ t(TRUST_LABELS[trust.level]) }}</span>
         </p>
-        <p v-if="results.compared.length" class="compared" :title="results.compared.join('\n')">
+        <p v-if="ownRank" class="own-rank">
+          {{ t("Your listing:") }} <strong>{{ ownRank.listing.amount }}</strong>
+          <img v-if="currencyIcon(ownRank.listing.currency)" class="cur" :src="currencyIcon(ownRank.listing.currency)" :alt="currencyName(ownRank.listing.currency)" /><template v-else> {{ currencyName(ownRank.listing.currency) }}</template>
+          · <span :class="{ behind: ownRank.cheaper >= COUNTED }">{{ ownRank.cheaper ? t("{n} cheaper than yours", { n: ownRank.cheaper }) : t("the cheapest") }}</span>
+        </p>
+        <p v-if="results.compared.length && collapsed" class="compared" :title="results.compared.join('\n')">
           <span class="label">{{ t("Compared with:") }}</span> {{ results.compared.join(" · ") }}
         </p>
         <p v-if="loosened" class="loosened">
@@ -882,20 +934,20 @@ function openListing(l: Listing) {
         </div>
         <table v-if="results.listings.length">
           <template v-for="{ l, i, more } in shownListings" :key="l.id">
-          <tr :class="{ open: opened[l.id], flagged: estimate?.flags[i], ...scoreClass(l) }" :style="scoreStyle(l)">
+          <tr :class="{ open: opened[l.id], flagged: estimate?.flags[i], own: l.own, ...scoreClass(l) }" :style="scoreStyle(l)">
             <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
             <td class="amount">
               <span v-if="estimate?.flags[i]" class="flag" :title="t(FLAG_TITLES[estimate.flags[i]])">?</span>{{ l.amount }}
             </td>
-            <td class="currency">
-              <img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" alt="" />{{ currencyName(l.currency) }}
+            <td class="currency" :title="currencyName(l.currency)">
+              <img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" :alt="currencyName(l.currency)" /><template v-else>{{ currencyName(l.currency) }}</template>
             </td>
             <td class="value" :title="listingValue(l) !== undefined ? t('Its value by poe.ninja\'s rates, as the estimate counts it') : undefined">
               <template v-if="listingValue(l) !== undefined">≈ <Money :value="listingValue(l)!" :unit="listingUnit!.id" /></template>
             </td>
-            <td class="age">{{ age(l.indexed) }}</td>
-            <td class="seller" :title="l.seller">
-              <span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span>{{ l.seller }}
+            <td class="age" :class="ageClass(l.indexed)" :title="ageTitle(l.indexed)">{{ age(l.indexed) }}</td>
+            <td class="seller" :title="l.own ? t('Your own listing: not counted in the Top {n}', { n: COUNTED }) : l.seller">
+              <span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span><template v-if="l.own"><b class="you">{{ t("You") }}</b></template><template v-else>{{ l.seller }}</template>
             </td>
             <td class="more">
               <span v-if="more.length" :title="moreTitle({ l, more })">×{{ more.length + 1 }}</span>
@@ -1116,4 +1168,13 @@ tr.dim { opacity: 0.45; }
 .own-score { margin: 0.2rem 0 0.3rem; font-size: 0.95em; }
 .slow { margin: 0.3rem 0 0; font-size: 0.85em; color: #f0a65a; }
 .cached { opacity: 0.6; font-weight: normal; }
+.prices td.age.fresh { color: #8fd6a8; }
+.prices td.age.old { color: #7d7563; }
+.prices tr.own td { background: rgba(111, 214, 192, 0.1); }
+.prices .you { color: #6fd6c0; }
+.own-rank { margin: 0.15rem 0; font-size: 0.9em; }
+.own-rank .cur { height: 1em; vertical-align: -0.15em; margin-left: 0.15em; }
+.own-rank .behind { color: #f0a65a; }
+.rates { opacity: 0.75; font-weight: normal; margin-left: 0.2em; }
+.rates img { height: 1.05em; vertical-align: -0.2em; margin-left: 0.1em; }
 </style>

@@ -66,7 +66,7 @@ export interface TradeOptions {
   /** "Item level N or more" at first: for Normal and Magic items (bases), any item, or never. */
   ilvlFilter?: "bases" | "always" | "never";
   /**
-   * "Requires level N or less" (the item's) at first: when the item needs under `LEVELLING_LEVEL`
+   * "Requires level N or less" (the item's and `LEVEL_SLACK`) at first: when the item needs under `LEVELLING_LEVEL`
    * (default: its buyers are levelling, and only gear they can wear competes with it), any item, or never.
    */
   levelFilter?: "levelling" | "always" | "never";
@@ -106,6 +106,17 @@ export const withProfile = (options: TradeOptions, profile: Profile): TradeOptio
 
 /** Under this level requirement an item is levelling gear: endgame (maps) starts about here. */
 export const LEVELLING_LEVEL = 65;
+/**
+ * Levels above the item's that the "requires level" limit lets in (LazyTrader 2): a buyer a few
+ * levels further can wear it too, and the item's own level alone left few items to compare with.
+ * Never up to `LEVELLING_LEVEL` (endgame gear with the same stats doesn't compete with it).
+ */
+export const LEVEL_SLACK = 10;
+
+/** The "requires level N or less" limit at first: the item's level and `LEVEL_SLACK`, under the endgame. */
+export function levelLimitFor(requiredLevel: number): number {
+  return requiredLevel < LEVELLING_LEVEL ? Math.min(requiredLevel + LEVEL_SLACK, LEVELLING_LEVEL - 1) : requiredLevel;
+}
 
 /** The panel's own filters at first, from the options (a profile's included); no item level where it doesn't matter (jewels). */
 export function startFilters(item: ParsedItem, options: TradeOptions, ilvlMatters = true): { minItemLevel?: number; maxRequiredLevel?: number } {
@@ -115,7 +126,8 @@ export function startFilters(item: ParsedItem, options: TradeOptions, ilvlMatter
   const unique = item.rarity === "Unique";
   return {
     minItemLevel: !unique && ilvlMatters && item.itemLevel && (ilvl === "always" || (ilvl === "bases" && base)) ? item.itemLevel : undefined,
-    maxRequiredLevel: item.requiredLevel && (level === "always" || (level === "levelling" && item.requiredLevel < LEVELLING_LEVEL)) ? item.requiredLevel : undefined,
+    maxRequiredLevel:
+      item.requiredLevel && (level === "always" || (level === "levelling" && item.requiredLevel < LEVELLING_LEVEL)) ? levelLimitFor(item.requiredLevel) : undefined,
   };
 }
 

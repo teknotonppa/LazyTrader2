@@ -483,8 +483,8 @@ const FR: Record<string, string> = {
   "Travelling…": "Voyage…",
   "Travel to the seller's hideout (with your trade-site login)": "Aller au repaire du vendeur (avec votre connexion au site d'échange)",
   "Your account": "Votre compte",
-  "Your Path of Exile account name, with its # and 4 digits: pathofexile.com shows it at the top left once you're logged in (“Logged in as Name#1234”). Only used on this PC, to leave your own items for sale out of the prices: it isn't sent anywhere and nobody sees it.":
-    "Votre nom de compte Path of Exile, avec son # et ses 4 chiffres : pathofexile.com l'affiche en haut à gauche une fois connecté (« Logged in as Nom#1234 »). Utilisé seulement sur ce PC, pour exclure vos propres objets en vente des prix : il n'est envoyé nulle part et personne ne le voit.",
+  "Your Path of Exile account name, with its # and 4 digits: pathofexile.com shows it at the top left once you're logged in (“Logged in as Name#1234”). Only used on this PC, to show your own items for sale among the prices (marked, never counted): it isn't sent anywhere and nobody sees it.":
+    "Votre nom de compte Path of Exile, avec son # et ses 4 chiffres : pathofexile.com l'affiche en haut à gauche une fois connecté (« Logged in as Nom#1234 »). Utilisé seulement sur ce PC, pour montrer vos propres objets en vente parmi les prix (marqués, jamais comptés) : il n'est envoyé nulle part et personne ne le voit.",
   "Travel to hideout from the overlay": "Aller au repaire depuis l'overlay",
   "This uses your login to the Path of Exile website (POESESSID).": "Ceci utilise votre connexion au site de Path of Exile (POESESSID).",
   "Anyone who has it is logged in as you: never share it, never post it. GGG doesn't officially allow tools to use it: use it at your own risk; LazyPoe2 can't be held responsible.":
@@ -495,7 +495,7 @@ const FR: Record<string, string> = {
   Save: "Enregistrer",
   "Where do I find it?": "Où le trouver ?",
   "Saved. Your account was found.": "Enregistré. Votre compte a été trouvé.",
-  "Saved. Type your account name below to hide your own items.": "Enregistré. Saisissez votre nom de compte ci-dessus pour cacher vos propres objets.",
+  "Saved. Type your account name below to see your own items among the prices.": "Enregistré. Saisissez votre nom de compte ci-dessous pour voir vos propres objets parmi les prix.",
   "Login removed from this PC.": "Connexion retirée de ce PC.",
   "In your browser, open pathofexile.com and log in.": "Dans votre navigateur, ouvrez pathofexile.com et connectez-vous.",
   "Press F12 to open the developer tools.": "Appuyez sur F12 pour ouvrir les outils de développement.",
@@ -804,6 +804,14 @@ const FR: Record<string, string> = {
   "total Elemental Resistance": "Résistance élémentaire totale",
   "Elemental Resistance × {n}, each": "Résistance élémentaire × {n}, chacune",
   "Fetching listings…": "Récupération des annonces…",
+  "Your own listing: not counted in the Top {n}": "Votre propre annonce : non comptée dans le Top {n}",
+  "You": "Vous",
+  "poe.ninja rates, as the ≈ values count them": "Taux de poe.ninja, ceux des valeurs ≈",
+  "Your listing:": "Votre annonce :",
+  "{n} cheaper than yours": "{n} moins chères que la vôtre",
+  "the cheapest": "la moins chère",
+  "Listed under an hour ago": "Mise en vente il y a moins d'une heure",
+  "Listed over two days ago: probably not selling at this price": "Mise en vente il y a plus de deux jours : ne se vend probablement pas à ce prix",
   "The trade site is answering slowly…": "Le site d'échange répond lentement…",
   "saved": "gardée",
   "The same search less than a minute ago: shown again without asking the trade site. Search prices to ask it again.":

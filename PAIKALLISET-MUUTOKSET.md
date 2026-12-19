@@ -91,6 +91,23 @@ versioon on muutettu ja miksi.
    - **Oma User-Agent** (1.0.3): trade-sivu, poe.ninja ja GitHub saavat
      `LazyTrader2/<versio> (github.com/teknotonppa/LazyTrader2)` tekijän tunnisteen sijaan
      (`user_agent.rs`, asetetaan käynnistyksessä tuotenimen mukaan).
+   - **Listojen luettavuus** (1.0.4): listauksen ikä värillä (alle tunti vihreä, yli 2 vrk
+     himmeä: "ei mene kaupaksi tällä hinnalla"); valuutasta vain ikoni (nimi hiiren alla);
+     "Compared with" vain kutistetussa paneelissa. **Oma listaus** (tilinimi asetuksissa):
+     tekijän versiossa omat listaukset piilotettiin, nyt ne näkyvät korostettuina ("You"), eivät
+     laske Top 5:een (`own` estimate.ts:ssä), ja Top 5:n alla "Your listing: 25 · 6 cheaper than
+     yours". Haetaan edelleen valittu määrä muiden listauksia; omat tulevat niiden lisäksi.
+   - **Kurssit näkyviin** (19.12.): tulosmäärän perässä poe.ninjan kurssit ikoneilla
+     "1 div = 20.2 c = 145 ex" (`rates`, `CurrencyMark` TradePanelissa), jotta näkee suoraan,
+     onko 10 chaosta enemmän kuin 1 divine.
+   - **Väljempi tasoraja** (19.12.): "Requires level ≤" on aluksi itemin taso + 10, kuitenkin
+     enintään 64 (`LEVEL_SLACK`, `levelLimitFor` trade.ts:ssä), ja automaattinen löysennys poistaa
+     sen ensimmäisenä, jos tuloksia on alle 3 (rank 0; tekijällä rajaa ei löysennetty). Syy: pelkkä
+     itemin oma taso jätti liian vähän vertailukohtia (taso 28 -vyö: 4 tulosta).
+   - **About ilman tekijän yhteystietoja** (LazyTrader 2): "The author in game" (tekijän
+     pelinimi) ja "Discord server" (LazyPoe2:n Discord) piilotettu, jotta kaverit eivät kysy
+     LazyTrader 2:sta tekijältä; "What's new" avaa omat julkaisut GitHubissa (tekijän muutoslista
+     koskee LazyPoe2:n versioita). Maininta "based on LazyPoe2 … by andyanthoine" säilyy (GPL).
    - **Gear score pois hintatsekistä** (1.0.3): OverlayView ei anna TradePanelille gear score
      -sääntöjä eikä arvioita (pisteet, värit ja himmennys pois; hinta on hintatsekin asia). Item
      checkissä gear score toimii kuten tekijällä. Item check -asetuksista piilotettu hintatsekin

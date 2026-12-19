@@ -612,19 +612,20 @@ describe("profiles", () => {
     expect(tradeRows(gloves, data).rows.some((r) => r.floor !== undefined && r.floor < r.value)).toBe(true);
   });
 
-  it("Levelling: any base or rarity, needing the item's level or less, no item level", () => {
+  it("Levelling: any base or rarity, needing the item's level (and 10) or less, no item level", () => {
     const q = search(sword);
     expect(q.type).toBeUndefined();
     expect(q.filters.type_filters.filters.rarity.option).toBe("nonunique");
     expect(q.filters.type_filters.filters.ilvl).toBeUndefined();
-    expect(q.filters.req_filters.filters.lvl).toEqual({ max: 37 });
+    expect(q.filters.req_filters.filters.lvl).toEqual({ max: 47 }); // level 37 + 10
     expect(q.stats[0].filters.some((f: { id: string }) => /_empty_/.test(f.id))).toBe(false);
   });
 
   it("gives the panel's filters at first", () => {
-    expect(startFilters(gloves, withProfile(OPTIONS, "sell"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: 61 });
+    // Level 61: up to 64, never into the endgame.
+    expect(startFilters(gloves, withProfile(OPTIONS, "sell"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: 64 });
     expect(startFilters(gloves, withProfile(OPTIONS, "craft"))).toEqual({ minItemLevel: 71, maxRequiredLevel: undefined });
-    expect(startFilters(sword, withProfile(OPTIONS, "level"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: 37 });
+    expect(startFilters(sword, withProfile(OPTIONS, "level"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: 47 });
   });
 
   it("Sell: needing under level 65, only gear the same level can wear; endgame gear any", () => {
@@ -633,6 +634,6 @@ describe("profiles", () => {
     expect(startFilters(bow, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBeUndefined();
     expect(startFilters(bow, withProfile(OPTIONS, "level")).maxRequiredLevel).toBe(75);
     expect(startFilters(parseItem(rareGloves.replace("Level 61", "Level 65"))!, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBeUndefined();
-    expect(startFilters(sword, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBe(37);
+    expect(startFilters(sword, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBe(47); // 37 + 10
   });
 });

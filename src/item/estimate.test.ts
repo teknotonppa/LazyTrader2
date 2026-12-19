@@ -25,6 +25,13 @@ describe("estimatePrice", () => {
     expect(e.used).toBe(2);
   });
 
+  it("never counts the user's own listing", () => {
+    const e = estimatePrice([{ ...listing(1), own: true }, listing(10), listing(12)], RATES)!;
+    expect(e.low).toBe(10);
+    expect(e.used).toBe(2);
+    expect(e.counted).toEqual([1, 2]);
+    expect(e.flags).toEqual({});
+  });
   it("counts a seller's cheapest listing, wherever the trade site put it", () => {
     // In Divine Orbs first on the trade site, dearer by poe.ninja's rates than the same seller's 9 Exalted.
     const e = estimatePrice([listing(1, "divine", true, "B#2"), listing(9, "exalted", true, "b#2"), listing(20)], RATES)!;
