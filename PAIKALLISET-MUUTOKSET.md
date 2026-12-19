@@ -34,8 +34,8 @@ versioon on muutettu ja miksi.
 
 1. **Support LazyPoe2 -palkki piilotettu** – `src-tauri/src/supporter.rs`: komento
    `supporter_status` palauttaa aina `true`. Palkki katoaa pääikkunasta, overlaysta ja
-   Tietoja-sivulta. Muutos on **commitoimaton** työpuussa (`git diff` näyttää sen).
-   Lisenssi (GPL-3.0) sallii muokkauksen omaan käyttöön.
+   Tietoja-sivulta. Commitoitu 19.12.2026 (ennen jakelua kavereille:
+   jaetun ohjelman koodin pitää olla repossa). Lisenssi (GPL-3.0) sallii muokkauksen.
 
 2. **Hintahaun parannukset (18.12.2026)**, commitoitu omaan haaraan **`paikallinen`**
    (ei mainiin, jotta tekijän päivitykset voi hakea mainiin ja yhdistää haaraan). Tiedostot:
@@ -189,17 +189,15 @@ npx tauri build --config tauri.local.json
 Omat muutokset ovat haarassa `paikallinen`. LazyTrader 2 kertoo About-sivulla (Check for updates),
 kun tekijältä on tullut uusi LazyPoe2.
 
-1. `git stash` (talteen supporter.rs-muutos, joka on yhä commitoimaton)
-2. `git fetch origin`
-3. **Tarkista muutokset ennen kääntämistä**: `git log -p 90ac06e..origin/main` – erityisesti
+1. `git fetch origin`
+2. **Tarkista muutokset ennen kääntämistä**: `git log -p 90ac06e..origin/main` – erityisesti
    `src-tauri/`, `package.json`, `Cargo.toml`, `tauri.conf.json`, `capabilities/` ja
    `.github/workflows/`. Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
-4. Kokeiluhaara: `git checkout -b paivitys-<versio> paikallinen` ja `git merge origin/main`.
+3. Kokeiluhaara: `git checkout -b paivitys-<versio> paikallinen` ja `git merge origin/main`.
    Ristiriidoissa: tekijän bugikorjaukset mukaan, omat ratkaisut pidetään, kun ne tekevät saman.
    Ristiriidat todennäköisimmin tiedostoissa `src/item/trade.ts` ja `src/components/TradePanel.vue`.
-5. `git stash pop` (supporter.rs-muutos takaisin; jos tulee ristiriita, tee sama muutos käsin)
-6. Testit (`npm test` PowerShellissä, `cargo test` kansiossa `src-tauri`), käännös, kokeilu pelissä.
-7. Kun toimii: `git checkout paikallinen` ja `git merge paivitys-<versio>`.
+4. Testit (`npm test` PowerShellissä, `cargo test` kansiossa `src-tauri`), käännös, kokeilu pelissä.
+5. Kun toimii: `git checkout paikallinen` ja `git merge paivitys-<versio>`.
 
 ## Varmuuskopio
 

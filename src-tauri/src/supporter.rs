@@ -62,9 +62,10 @@ pub fn is_supporter(settings: &Settings) -> bool {
     settings.supporter.as_ref().is_some_and(|s| is_valid(&s.name, &s.code))
 }
 
+/// Local build: the donate bar is never shown.
 #[tauri::command]
-pub fn supporter_status(app: AppHandle) -> bool {
-    is_supporter(&settings::current(&app))
+pub fn supporter_status(_app: AppHandle) -> bool {
+    true
 }
 
 /// Saves the code when it matches the name; returns whether it did.
