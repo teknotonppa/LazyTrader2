@@ -5,9 +5,10 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { checkForUpdate, installUpdate, updateState } from "../updates";
+import { checkForUpdate, updateState } from "../updates";
 import { AUTHOR_HANDLE, DISCORD_URL, DONATE_URL, REPO_URL as REPO } from "../links";
 import { t } from "../i18n";
+import { APP_NAME, LOCAL_NAME } from "../app-name";
 import { debugReport, debugState, openDebugReport, setRecording, watchDebugState } from "../debug";
 
 /** Opens the donor code form at once (from the donate bar's "I have a code"). */
@@ -137,7 +138,8 @@ async function copyHandle() {
   <section v-if="settings" class="about">
     <h2>{{ t("About") }}</h2>
     <p class="line">
-      <strong>LazyPoe2 {{ version }}</strong>
+      <strong>{{ APP_NAME }} {{ version }}</strong>
+      <span v-if="LOCAL_NAME" class="muted"> · {{ t("a local version of LazyPoe2 by andyanthoine") }}</span>
       <span class="muted">{{ t(" · free and open source (GPL-3.0) · it only reads the clipboard, Client.txt and public APIs") }}</span>
     </p>
 
@@ -150,10 +152,7 @@ async function copyHandle() {
         {{ t("Check once a day") }}
       </label>
       <span v-if="updateState.message" class="muted">{{ t(updateState.message) }}</span>
-      <button v-if="updateState.available && updateState.progress === null" class="primary" @click="installUpdate">
-        {{ t("Install {version} and restart", { version: updateState.available.version }) }}
-      </button>
-      <span v-if="updateState.progress !== null" class="muted">{{ t("Downloading… {percent}%", { percent: updateState.progress }) }}</span>
+      <button v-if="updateState.available" @click="openUrl(`${REPO}/releases`)">{{ t("What's in it") }} ↗</button>
     </div>
 
     <div class="row">

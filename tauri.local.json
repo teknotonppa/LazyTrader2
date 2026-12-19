@@ -1,1 +1,17 @@
-{"bundle":{"createUpdaterArtifacts":false}}
+{
+  "productName": "LazyTrader 2",
+  "mainBinaryName": "lazytrader2",
+  "identifier": "com.lazytrader2.app",
+  "build": {
+    "beforeBuildCommand": "npm run build -- --mode lazytrader"
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "icon": [
+      "icons-lazytrader/32x32.png",
+      "icons-lazytrader/128x128.png",
+      "icons-lazytrader/128x128@2x.png",
+      "icons-lazytrader/icon.ico"
+    ]
+  }
+}

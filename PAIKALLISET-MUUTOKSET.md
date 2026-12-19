@@ -1,7 +1,8 @@
-# LazyPoe2 – paikallinen versio
+# LazyTrader 2 – paikallinen versio LazyPoe2:sta
 
 Tämä kansio on klooni projektista https://github.com/andyanthoine/LazyPoe2, käännetty itse
-lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on muutettu ja miksi.
+lähdekoodista omalla nimellä **LazyTrader 2**. Tähän tiedostoon on kirjattu, mitä paikalliseen
+versioon on muutettu ja miksi.
 
 ## Lähtötilanne (16.12.2026)
 
@@ -138,12 +139,24 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
    - Korjattu jo ennestään kaatunut testi "searches a rune's local stats…": fixturet ovat tällä koneella
      CRLF-muodossa (git core.autocrlf), testi etsi pelkkää `\n`:ää.
 
-## Muutokset asetuksiin (ei koodia)
+## Oma nimi ja päivitykset (19.12.2026)
 
-- **Automaattinen päivitysten tarkistus pois**: `checkUpdates: false` tiedostossa
-  `%APPDATA%\com.lazypoe2.app\settings.json`. Muuten ohjelma tarjoaisi tekijän valmiiksi
-  käännettyä versiota, joka korvaisi tämän itse käännetyn (ja jota ei ole tarkistettu).
-  Mod-datan päivittäinen haku GitHubista on edelleen päällä (vain dataa).
+- **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).
+  Asetukset omassa kansiossaan `%APPDATA%\com.lazytrader2.app` (kopioitu kerran vanhasta
+  `com.lazypoe2.app`:sta, joka jäi ennalleen). Tekijän asennusohjelma ei siis voi korvata tätä
+  versiota eikä sen asetuksia. Näkyvä nimi: ikkunat ja ilmaisinalue (Rust lukee `productName`:n),
+  otsikkopalkki ja About (`.env.lazytrader` → `src/app-name.ts`). Ilman `tauri.local.json`:ia
+  (tekijän tapa kääntää) kaikki on ennallaan "LazyPoe2".
+- **Päivitykset vain ilmoitetaan, ei asenneta**: "Check for updates" kertoo tekijän uuden version,
+  mutta asennusnappia ei ole (`src/updates.ts`), eikä pääikkunalla ole edes lupaa ladata ja
+  asentaa päivitystä tai käynnistää itseään uudelleen (`src-tauri/capabilities/main.json`, testi
+  `src/permissions.test.ts` valvoo). Uusi versio yhdistetään tähän alla olevalla ohjeella.
+- **Oma ikoni** (silmä): lähdekuva `icons-lazytrader-src/` (alkuperäinen JPG ja siitä tehty
+  läpinäkyvä 1024 px PNG), ikonisarja `src-tauri/icons-lazytrader/` (`npx tauri icon`),
+  otsikkopalkin kuva `src/assets/lazytrader-icon.png`. Tekijän `icons/` ennallaan.
+- **Asennettu omaan kansioonsa** `%LOCALAPPDATA%\LazyTrader 2`, kuvakkeet Käynnistä-valikossa ja
+  työpöydällä, poisto Windowsin asetuksista kuten muillakin ohjelmilla.
+- **Git:** pushaus tekijän repoon estetty (`origin`-pushin osoite `EI_PUSHATA_TEKIJALLE`); haku toimii.
 
 ## Kääntäminen
 
@@ -157,23 +170,38 @@ npx tauri build --config tauri.local.json
 
 - `tauri.local.json` kytkee päivitystiedostojen allekirjoituksen pois: se vaatisi tekijän
   yksityisen avaimen, ja ilman sitä käännös kaatuu loppuvaiheessa.
-- Sulje LazyPoe2 ensin (ilmaisinalueen kuvake → Quit): käynnissä olevaa exeä ei voi korvata.
-- Tulos:
-  - `src-tauri\target\release\lazy-poe2.exe` – ajetaan suoraan, ei asennusta
-  - `src-tauri\target\release\bundle\nsis\LazyPoe2_<versio>_x64-setup.exe` – asennusohjelma
+- `tauri.local.json` antaa myös oman nimen (yllä) ja kääntää käyttöliittymän tilassa `lazytrader`.
+- Sulje ohjelma ensin (ilmaisinalueen kuvake → Quit; ruksi vain piilottaa ikkunan).
+- Tulos: `src-tauri\target\release\bundle\nsis\LazyTrader 2_<versio>_x64-setup.exe`. Asenna se
+  (korvaa edellisen asennuksen, asetukset säilyvät):
+
+  ```powershell
+  Start-Process "src-tauri\target\release\bundle\nsis\LazyTrader 2_0.3.27_x64-setup.exe" -ArgumentList /S -Wait
+  ```
+
+  Käynnistys Käynnistä-valikosta tai työpöydältä (LazyTrader 2). Pelkkä exe on myös
+  `src-tauri\target\release\lazytrader2.exe`, mutta käytössä on asennettu.
 - Lahjoituskoodit eivät toimi omassa käännöksessä (avain ei ole repossa); sillä ei ole väliä,
   koska palkki on piilotettu koodissa.
 
 ## Uuden version haku tekijältä
 
-Omat muutokset ovat haarassa `paikallinen`; `main` pidetään tekijän versiona.
+Omat muutokset ovat haarassa `paikallinen`. LazyTrader 2 kertoo About-sivulla (Check for updates),
+kun tekijältä on tullut uusi LazyPoe2.
 
 1. `git stash` (talteen supporter.rs-muutos, joka on yhä commitoimaton)
-2. `git checkout main` ja `git pull`
-3. **Tarkista muutokset ennen kääntämistä**: `git log -p 90ac06e..main` – erityisesti
-   `src-tauri/src/`, `package.json`, `Cargo.toml`, `tauri.conf.json` ja `.github/workflows/`.
-   Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
-4. `git checkout paikallinen` ja `git merge main` (omat muutokset tekijän uuden version päälle;
-   ristiriidat todennäköisimmin tiedostoissa `src/item/trade.ts` ja `src/components/TradePanel.vue`)
+2. `git fetch origin`
+3. **Tarkista muutokset ennen kääntämistä**: `git log -p 90ac06e..origin/main` – erityisesti
+   `src-tauri/`, `package.json`, `Cargo.toml`, `tauri.conf.json`, `capabilities/` ja
+   `.github/workflows/`. Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
+4. Kokeiluhaara: `git checkout -b paivitys-<versio> paikallinen` ja `git merge origin/main`.
+   Ristiriidoissa: tekijän bugikorjaukset mukaan, omat ratkaisut pidetään, kun ne tekevät saman.
+   Ristiriidat todennäköisimmin tiedostoissa `src/item/trade.ts` ja `src/components/TradePanel.vue`.
 5. `git stash pop` (supporter.rs-muutos takaisin; jos tulee ristiriita, tee sama muutos käsin)
-6. Käännä yllä olevalla ohjeella.
+6. Testit (`npm test` PowerShellissä, `cargo test` kansiossa `src-tauri`), käännös, kokeilu pelissä.
+7. Kun toimii: `git checkout paikallinen` ja `git merge paivitys-<versio>`.
+
+## Varmuuskopio
+
+Kaikki haarat historioineen on varmuuskopioitu toiselle levylle (git-remote `varmuus`); polut ja
+ohjeet ovat koneen omassa tiedostossa `PAIKALLINEN-KONE.md`, jota ei commitoida.

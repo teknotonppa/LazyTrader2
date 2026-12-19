@@ -13,7 +13,7 @@ import WhatsNew from "../components/WhatsNew.vue";
 import HelpGuide from "../components/HelpGuide.vue";
 import HelpPage from "../components/HelpPage.vue";
 import { invoke } from "@tauri-apps/api/core";
-import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
+import { dailyUpdateCheck, updateState } from "../updates";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
 import { prices, refreshPrices } from "../prices";
 import { marketName } from "../item/market";
@@ -146,9 +146,7 @@ onUnmounted(() => {
       <button @click="optionsOpen = true">{{ t("Options") }}</button>
     </div>
     <div v-if="updateState.available" class="update-banner">
-      {{ t("LazyPoe2 {version} is available.", { version: updateState.available.version }) }}
-      <button v-if="updateState.progress === null" @click="installUpdate">{{ t("Install and restart") }}</button>
-      <span v-else>{{ t("Downloading… {percent}%", { percent: updateState.progress }) }}</span>
+      {{ t("LazyPoe2 {version} is out: not installed here, it is merged into this version (PAIKALLISET-MUUTOKSET.md).", { version: updateState.available.version }) }}
     </div>
     <template v-if="optionsOpen">
       <h1 class="options-title">{{ t("Options") }}</h1>

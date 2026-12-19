@@ -1,9 +1,12 @@
-// In-app updates from the GitHub releases (Tauri updater: signed installers only).
+// New versions of LazyPoe2 on its GitHub releases (Tauri updater's check).
+//
+// Local version: found, never installed. The author's installer would replace this build (and
+// its changes) by his: a new version is merged into the local one and built here instead
+// (PAIKALLISET-MUUTOKSET.md). Its window may only check (capabilities/main.json).
 
 import { markRaw, reactive } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
 import { getSettings, saveSettings } from "./settings";
 import { debugLog } from "./debug";
 
@@ -13,8 +16,6 @@ export const updateState = reactive({
   /** A newer version, once found. */
   available: null as Update | null,
   checking: false,
-  /** Download progress, 0-100, while installing. */
-  progress: null as number | null,
   /** Result of the last check, shown in the settings. */
   message: "",
 });
@@ -30,7 +31,7 @@ export async function checkForUpdate(manual: boolean): Promise<void> {
     // markRaw: the Update object uses private class fields, which fail through Vue's proxy
     // ("Cannot read private member…": the 0.1.0 and 0.2.0 updates failed so).
     updateState.available = update ? markRaw(update) : null;
-    updateState.message = update ? `Version ${update.version} is available.` : "LazyPoe2 is up to date.";
+    updateState.message = update ? `LazyPoe2 ${update.version} is out: not installed here, it is merged into this version.` : "No newer LazyPoe2.";
     debugLog(`updates: ${manual ? "checked by the user" : "daily check"}: ${update ? `${update.version} available` : "up to date"}`);
     await saveSettings({ lastUpdateCheck: Math.floor(Date.now() / 1000) });
   } catch (e) {
@@ -49,28 +50,4 @@ export async function dailyUpdateCheck(): Promise<void> {
   if (!settings.checkUpdates) return;
   if (Date.now() / 1000 - settings.lastUpdateCheck < DAY) return;
   await checkForUpdate(false);
-}
-
-/** Downloads, installs (the signature is checked by the updater) and restarts. Settings are kept. */
-export async function installUpdate(): Promise<void> {
-  const update = updateState.available;
-  if (!update) return;
-  let total = 0;
-  let received = 0;
-  updateState.progress = 0;
-  try {
-    await update.downloadAndInstall((event) => {
-      if (event.event === "Started") total = event.data.contentLength ?? 0;
-      if (event.event === "Progress") {
-        received += event.data.chunkLength;
-        updateState.progress = total ? Math.round((received / total) * 100) : null;
-      }
-    });
-    logMessage(`Updated to ${update.version}, restarting.`);
-    await relaunch();
-  } catch (e) {
-    updateState.progress = null;
-    updateState.message = "The update failed. Download it from the GitHub page instead.";
-    logMessage(`Update install failed: ${e}`);
-  }
 }

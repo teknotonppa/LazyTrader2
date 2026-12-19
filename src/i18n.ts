@@ -841,6 +841,11 @@ const FR: Record<string, string> = {
   "Alt + F: the price check in the overlay. Alt + T: the search on the trade site, in your browser.":
     "Alt + F : le price check dans l'overlay. Alt + T : la recherche sur le site d'échange, dans votre navigateur.",
   Advanced: "Avancé",
+  "a local version of LazyPoe2 by andyanthoine": "une version locale de LazyPoe2 par andyanthoine",
+  "What's in it": "Ce qu'elle contient",
+  "LazyPoe2 {version} is out: not installed here, it is merged into this version (PAIKALLISET-MUUTOKSET.md).":
+    "LazyPoe2 {version} est sortie : pas installée ici, elle est fusionnée dans cette version (PAIKALLISET-MUUTOKSET.md).",
+  "No newer LazyPoe2.": "Pas de LazyPoe2 plus récente.",
   "Account and hideout travel": "Compte et voyage au repaire",
   "Any item of the same kind": "Tout objet du même type",
   "Only the same base": "Seulement la même base",

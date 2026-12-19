@@ -4,8 +4,8 @@
 import { onMounted, ref } from "vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import icon from "../assets/app-icon.png";
 import { t } from "../i18n";
+import { APP_ICON as icon, APP_NAME } from "../app-name";
 
 defineProps<{ optionsOpen?: boolean; helpOpen?: boolean }>();
 defineEmits<{ toggleOptions: []; toggleHelp: [] }>();
@@ -45,7 +45,7 @@ async function close() {
 <template>
   <header class="titlebar" data-tauri-drag-region>
     <img :src="icon" alt="" class="icon" data-tauri-drag-region />
-    <span class="title" data-tauri-drag-region>LazyPoe2<template v-if="edition || version"> - <button
+    <span class="title" data-tauri-drag-region>{{ APP_NAME }}<template v-if="edition || version"> - <button
       type="button"
       class="release"
       :class="{ edition }"

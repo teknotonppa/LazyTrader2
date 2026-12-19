@@ -325,6 +325,16 @@ pub fn run() {
             log::line(format!("LazyPoe2 {} started.", handle.package_info().version));
             crash::install(&handle);
             tray::create(app)?;
+            // Local version: its own name (tauri.local.json's productName) in the windows' titles.
+            let name = handle.package_info().name.clone();
+            if name != "LazyPoe2" {
+                use tauri::Manager;
+                for window in app.webview_windows().values() {
+                    if let Ok(title) = window.title() {
+                        let _ = window.set_title(&title.replace("LazyPoe2", &name));
+                    }
+                }
+            }
             // Loaded here unless a window already asked for them (see SettingsState).
             settings::current(&handle);
             hotkeys::start_mouse_hook(handle.clone());
