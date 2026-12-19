@@ -46,6 +46,14 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      listauksen mediaani poe.ninjan kursseilla, valuutan kuvakkeella; yksikkö Options → Prices
      -valinnoista (suurin, jota arvo on vähintään 1). Pois jätetään (himmennetty, "?"): sama myyjä
      uudestaan ja In Person -listaus alle puolet mediaanista. Näkyy vain, kun poe.ninja-hinnat päällä.
+   - **Arvosarake listauksissa:** muussa valuutassa kuin arvion yksikössä olevan listauksen perässä
+     "≈ X" = sen arvo arvion yksikössä poe.ninjan kursseilla, kuten arvio sen laskee. Syy: trade-sivu
+     järjestää listaukset omilla kursseillaan, joten poe.ninjan mukaan halvempi listaus voi olla
+     alempana (esim. "1 Divine" 30 c:n alapuolella, vaikka poe.ninjalla 1 div ≈ 19,7 c), eikä arvio
+     täsmännyt näkyvään listaan.
+   - **Listaukset poe.ninjan arvon mukaan:** lista järjestetään halvimmasta alkaen poe.ninjan
+     kursseilla (kuten arvio), ei trade-sivun järjestyksessä; arvion laskemat listaukset ovat siis
+     ylimpinä. Ilman poe.ninja-hintoja järjestys on trade-sivun.
    - **Aseen rivit:** "Attacks per Second" (`aps`) ja "Critical Hit Chance" (`crit`, prosentteina),
      ei ruksattuina oletuksena.
    - **Luotettavuus ja "Compared with":** arvion perässä "reliable / fairly reliable / rough estimate"

@@ -590,6 +590,7 @@ const FR: Record<string, string> = {
   "The same seller again: counted once in the estimate": "Le même vendeur encore : compté une fois dans l'estimation",
   "Far cheaper than the others and not Instant Buyout: often not a real offer, left out of the estimate":
     "Bien moins cher que les autres et sans achat instantané : souvent pas une vraie offre, écarté de l'estimation",
+  "Its value by poe.ninja's rates, as the estimate counts it": "Sa valeur aux taux de poe.ninja, comme l'estimation la compte",
   "Fire, cold and lightning resistances": "Résistances au feu, au froid et à la foudre",
   "Any element: searched as total Elemental Resistance (30% Lightning finds 30% Fire too)":
     "N'importe quel élément : cherchées en Résistance élémentaire totale (30 % foudre trouve aussi 30 % feu)",

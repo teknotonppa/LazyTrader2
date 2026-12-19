@@ -34,7 +34,7 @@ import {
 } from "../item/trade";
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
-import { confidence, COUNTED, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
+import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
 import { formatPrice, prices, PRICE_UNITS } from "../prices";
 
 const props = defineProps<{
@@ -406,11 +406,40 @@ const estimate = computed(() => {
   if (!r || !s || !props.priceUnits?.length || s.league !== props.league) return undefined;
   return estimatePrice(r.listings, s);
 });
-/** "12 [Exalted Orb icon]", "1.5 [Divine Orb icon]": a value of the league's primary currency in the chosen unit that suits it. */
-function Money({ value }: { value: number }) {
+/** The chosen units poe.ninja has a value for, in the league's primary currency. */
+const priceUnits = computed(() => {
   const s = prices.snapshot;
-  const units = PRICE_UNITS.filter((u) => props.priceUnits?.includes(u.id) && s?.units[u.id]).map((u) => ({ id: u.id, value: s!.units[u.id]! }));
-  const unit = pickUnit(value, units);
+  return PRICE_UNITS.filter((u) => props.priceUnits?.includes(u.id) && s?.units[u.id]).map((u) => ({ id: u.id, value: s!.units[u.id]! }));
+});
+/** The unit every listing is also shown in, to compare them: the estimate's. */
+const listingUnit = computed(() => (estimate.value ? pickUnit(estimate.value.value, priceUnits.value) : undefined));
+/**
+ * A listing's value in the primary currency, when it is listed in another currency than
+ * `listingUnit` (in that one, its own price says it). By poe.ninja's rates, as the estimate: the
+ * trade site orders listings by its own, so one further down can be cheaper.
+ */
+function listingValue(l: { amount: number; currency: string }): number | undefined {
+  const s = prices.snapshot;
+  const rate = s && listingUnit.value && l.currency !== listingUnit.value.id ? currencyValue(l.currency, s) : undefined;
+  return rate === undefined ? undefined : l.amount * rate;
+}
+/**
+ * The listings cheapest first by poe.ninja's rates, as the estimate counts them (the trade site
+ * orders them by its own), with their index in the results; those without a known value last.
+ */
+const sortedListings = computed(() => {
+  const r = results.value;
+  if (!r) return [];
+  const s = prices.snapshot;
+  const value = (l: { amount: number; currency: string }) => {
+    const rate = estimate.value && s ? currencyValue(l.currency, s) : undefined;
+    return rate === undefined ? Infinity : l.amount * rate;
+  };
+  return r.listings.map((l, i) => ({ l, i, v: value(l) })).sort((a, b) => a.v - b.v || a.i - b.i);
+});
+/** "12 [Exalted Orb icon]", "1.5 [Divine Orb icon]": a value of the league's primary currency in the chosen unit that suits it (or the one given). */
+function Money({ value, unit: id }: { value: number; unit?: string }) {
+  const unit = priceUnits.value.find((u) => u.id === id) ?? pickUnit(value, priceUnits.value);
   if (!unit) return null;
   const def = PRICE_UNITS.find((u) => u.id === unit.id)!;
   const icon = currencyIcon(unit.id);
@@ -723,13 +752,16 @@ function openListing(l: Listing) {
           <button v-for="x in loosen" :key="x.key" :title="x.label" @click="searchWithout(x)">✕ {{ x.label }}</button>
         </div>
         <table v-if="results.listings.length">
-          <template v-for="(l, i) in results.listings" :key="l.id">
+          <template v-for="{ l, i } in sortedListings" :key="l.id">
           <tr :class="{ open: opened[l.id], flagged: estimate?.flags[i] }">
             <td class="amount">
               <span v-if="estimate?.flags[i]" class="flag" :title="t(FLAG_TITLES[estimate.flags[i]])">?</span>{{ l.amount }}
             </td>
             <td class="currency">
               <img v-if="currencyIcon(l.currency)" :src="currencyIcon(l.currency)" alt="" />{{ currencyName(l.currency) }}
+            </td>
+            <td class="value" :title="listingValue(l) !== undefined ? t('Its value by poe.ninja\'s rates, as the estimate counts it') : undefined">
+              <template v-if="listingValue(l) !== undefined">≈ <Money :value="listingValue(l)!" :unit="listingUnit!.id" /></template>
             </td>
             <td class="age">{{ age(l.indexed) }}</td>
             <td class="seller" :title="l.seller">
@@ -769,7 +801,7 @@ function openListing(l: Listing) {
             </td>
           </tr>
           <tr v-if="opened[l.id] && l.item" class="item">
-            <td colspan="5">
+            <td colspan="6">
               <div class="listed">
                 <p class="title">
                   <span v-if="l.item.name">{{ l.item.name }} · </span>{{ l.item.base }}
@@ -897,6 +929,8 @@ function openListing(l: Listing) {
 .prices .amount { text-align: right; color: #e8e2d0; font-weight: 600; width: 3.5rem; }
 .prices .currency { white-space: nowrap; }
 .prices .currency img { width: 1.4em; height: 1.4em; vertical-align: middle; margin-right: 0.25rem; }
+.prices .value { color: #8a8170; white-space: nowrap; font-size: 0.9em; }
+.prices .value :deep(.money img) { width: 1.15em; height: 1.15em; vertical-align: middle; margin-left: 0.1rem; }
 .prices .age { color: #8a8170; white-space: nowrap; }
 .prices .seller { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a59e8a; }
 .prices .instant { margin-right: 0.2rem; }
