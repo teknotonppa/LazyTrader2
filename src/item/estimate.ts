@@ -52,6 +52,8 @@ export interface Estimate {
   high: number;
   /** Listings counted. */
   used: number;
+  /** The listings counted, by index, cheapest first. */
+  counted: number[];
   /** By listing index: why it isn't counted. */
   flags: Record<number, Flag>;
 }
@@ -92,7 +94,7 @@ export function estimatePrice(listings: PricedListing[], rates: Rates): Estimate
   const counted = priced.filter((p) => !flags[p.i]).sort((a, b) => a.v - b.v).slice(0, COUNTED);
   if (!counted.length) return undefined;
   const values = counted.map((p) => p.v);
-  return { value: median(values), low: values[0], high: values[values.length - 1], used: counted.length, flags };
+  return { value: median(values), low: values[0], high: values[values.length - 1], used: counted.length, counted: counted.map((p) => p.i), flags };
 }
 
 /** The unit to show a value in: the biggest chosen unit it is at least 1 of, else the smallest. */

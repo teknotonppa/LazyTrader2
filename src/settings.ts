@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CurrencyId } from "./item/currency";
 import type { ItemRules } from "./item/item-rules";
-import type { AlwaysTick, ListedWithin, ProfileSetting, ResistanceSearch, StartTicks, TotalsMode, UniqueTicks } from "./item/trade";
+import type { AlwaysTick, ListedWithin, ResistanceSearch, StartTicks, TotalsMode, UniqueTicks } from "./item/trade";
 
 export interface Binding {
   /** W3C key code ("KeyV", "F5", "AltLeft"…) or "MouseLeft/Right/Middle/Back/Forward". */
@@ -116,7 +116,7 @@ export interface Settings {
   /** Currency prices from poe.ninja: league ("" = current softcore league) and units shown. */
   prices: { enabled: boolean; league: string; units: ("exalted" | "chaos" | "divine")[] };
   /** "Search on the trade site": same base or any item of its kind, lowest value searched (% of the item's), which listings. */
-  trade: { sameBase: boolean; minPercent: number; saleType: SaleType; tickTierMin: number; tickTier: number; bestTiers: number; listings: number; totals: TotalsMode; uniqueTicks: UniqueTicks; alwaysTick: AlwaysTick[]; startTicks: StartTicks; account: string; tierFloor?: boolean; listedWithin?: ListedWithin; resistances?: ResistanceSearch; minWorth?: number; autoLoosen?: boolean; profile?: ProfileSetting };
+  trade: { sameBase: boolean; minPercent: number; saleType: SaleType; tickTierMin: number; tickTier: number; bestTiers: number; listings: number; totals: TotalsMode; uniqueTicks: UniqueTicks; alwaysTick: AlwaysTick[]; startTicks: StartTicks; account: string; tierFloor?: boolean; listedWithin?: ListedWithin; resistances?: ResistanceSearch; minWorth?: number; autoLoosen?: boolean };
   /** Chat commands (F5 = /hideout): against GGG's one-action-per-key-press rule, off until the user turns them on. */
   chatCommands: boolean;
   /** Order of the option sections (ids); missing ones go last. */

@@ -16,6 +16,7 @@ describe("estimatePrice", () => {
   it("gives the middle of the 5 cheapest, in the primary currency, and their range", () => {
     const e = estimatePrice([listing(5), listing(1, "chaos"), listing(12), listing(15), listing(20), listing(1, "divine")], RATES)!;
     expect(e).toMatchObject({ value: 12, low: 5, high: 20, used: 5 });
+    expect(e.counted).toEqual([0, 1, 2, 3, 4]);
   });
 
   it("counts a seller once", () => {
@@ -29,6 +30,7 @@ describe("estimatePrice", () => {
     const fake = estimatePrice([listing(2, "exalted", false), ...rest], RATES)!;
     expect(fake.flags).toEqual({ 0: "cheap" });
     expect(fake.low).toBe(20);
+    expect(fake.counted).toEqual([1, 2, 3, 4]);
     const real = estimatePrice([listing(2, "exalted", true), ...rest], RATES)!;
     expect(real.flags).toEqual({});
     expect(real.low).toBe(2);
@@ -48,7 +50,7 @@ describe("estimatePrice", () => {
 });
 
 describe("confidence", () => {
-  const e = (used: number, low: number, high: number): Estimate => ({ value: (low + high) / 2, low, high, used, flags: {} });
+  const e = (used: number, low: number, high: number): Estimate => ({ value: (low + high) / 2, low, high, used, counted: [], flags: {} });
 
   it("is good with many results, 5 listings counted and close prices", () => {
     expect(confidence(e(5, 10, 14), 23)).toEqual({ level: "good", spread: 1.4 });

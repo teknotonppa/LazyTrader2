@@ -15,7 +15,6 @@ import {
   LISTED_WITHIN,
   looseningRank,
   MAX_LOOSENING,
-  PROFILES,
   profileFor,
   startFilters,
   withProfile,
@@ -48,10 +47,9 @@ const emit = defineEmits<{ back: []; layout: [] }>();
 
 /** The options as set (Options → Price check). */
 const baseOpts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
-/** What the search is for (Sell, Crafting base, Levelling): its options on top of the user's. */
-const profile = ref<Profile>(profileFor(props.item, props.options?.profile));
+/** What the search is for (Sell, Crafting base, Levelling), by the item: its options on top of the user's. */
+const profile = ref<Profile>(profileFor(props.item));
 const opts = computed<TradeOptions>(() => withProfile(baseOpts.value, profile.value));
-// The rows don't depend on the profile: switching it mustn't make them anew (and search twice).
 const found = computed(() => tradeRows(props.item, modData, { resistances: baseOpts.value.resistances }));
 const sameBase = ref(opts.value.sameBase);
 /** Only items of the item's rarity: on at first for a Normal or Magic item (a crafting base). */
@@ -84,7 +82,7 @@ function apply(p: Preset) {
 /** The panel's filters and ticks at first, as the options and the profile say. */
 function resetFilters() {
   const o = opts.value;
-  const start = startFilters(props.item, o);
+  const start = startFilters(props.item, o, found.value.itemLevelMatters);
   sameBase.value = o.sameBase;
   sameRarity.value = o.sameRarity ?? sameRarityAtFirst(found.value.rarity);
   minItemLevel.value = start.minItemLevel !== undefined;
@@ -97,7 +95,7 @@ function resetFilters() {
 watch(
   found,
   () => {
-    profile.value = profileFor(props.item, props.options?.profile);
+    profile.value = profileFor(props.item, found.value.itemLevelMatters);
     resetFilters();
   },
   { immediate: true },
@@ -108,29 +106,29 @@ watch(
   () => nextTick(() => emit("layout")),
 );
 
-const GROUPS: { id: RowGroup; title: string }[] = [
-  { id: "weapon", title: "Weapon" },
-  { id: "defence", title: "Defences" },
-  { id: "socket", title: "Sockets" },
-  { id: "total", title: "Totals" },
-  { id: "implicit", title: "Implicit" },
-  { id: "prefix", title: "Prefixes" },
-  { id: "suffix", title: "Suffixes" },
-  { id: "open", title: "Open affixes" },
-  { id: "unique", title: "Modifiers" },
-  { id: "skill", title: "Granted skills" },
-  { id: "rune", title: "Runes" },
-];
+/** The order of the rows, by group. */
+const GROUPS: RowGroup[] = ["weapon", "defence", "socket", "total", "implicit", "prefix", "suffix", "open", "unique", "skill", "rune"];
+/** Shown with a modifier, in place of its group's heading. */
+const KINDS: Partial<Record<RowGroup, string>> = { implicit: "implicit", prefix: "prefix", suffix: "suffix", rune: "rune" };
+/** Modifiers already counted in a total or a DPS (unticked): hidden unless shown. */
+const showCounted = ref(false);
+const isCounted = (r: TradeRow) => !!r.partOf?.length && !picks.value[r.key]?.checked;
+const countedRows = computed(() => found.value.rows.filter(isCounted).length);
+/** The rows in groups; sockets are a chip at the top. */
 const groups = computed(() =>
-  GROUPS.map((g) => ({ ...g, rows: found.value.rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
+  GROUPS.filter((g) => g !== "socket")
+    .map((id) => ({ id, rows: found.value.rows.filter((r) => r.group === id && (showCounted.value || !isCounted(r))) }))
+    .filter((g) => g.rows.length),
 );
-
-/** A modifier's tier; for a total, a defence or a DPS, the tiers of the modifiers in it (best first). */
-function tiersOf(r: TradeRow): number[] {
-  if (r.tier) return [r.tier];
-  const tiers = (r.parts ?? []).map((k) => found.value.rows.find((x) => x.key === k)?.tier).filter((t): t is number => !!t);
-  return [...new Set(tiers)].sort((a, b) => a - b);
-}
+const socketRows = computed(() => found.value.rows.filter((r) => r.group === "socket"));
+/** No modifier or stat ticked (sockets aside): the base alone is searched. */
+const statsIgnored = computed(() => {
+  const stats = found.value.rows.filter((r) => r.group !== "socket");
+  return stats.length > 0 && stats.every((r) => !picks.value[r.key]?.checked);
+});
+/** The filters folded away (the Collapse button), the results in view; open again for a new item. */
+const collapsed = ref(false);
+watch([collapsed, showCounted], () => nextTick(() => emit("layout")));
 
 const labelOf = (r: TradeRow) => found.value.rows.find((x) => x.key === r.key)?.label ?? r.key;
 /** "counted in Evasion Rating", for a modifier searched through a total or a defence. */
@@ -387,17 +385,10 @@ function searchAnew() {
   loosened.value = null;
   searchRun++;
   loosening.value = false;
+  collapsed.value = false;
   searchPrices(true);
 }
 watch(found, searchAnew, { immediate: true });
-
-/** Another profile: its filters and ticks, searched at once (one search, loosened like the first). */
-function setProfile(p: Profile) {
-  if (p === profile.value || loading.value || loosening.value) return;
-  profile.value = p;
-  resetFilters();
-  searchAnew();
-}
 
 // Estimate: the listings in one currency (poe.ninja's values for the same league), misleading ones left out.
 const estimate = computed(() => {
@@ -448,6 +439,12 @@ function Money({ value, unit: id }: { value: number; unit?: string }) {
     icon ? h("img", { src: icon, alt: def.short }) : ` ${def.short}`,
   ]);
 }
+/** How long the longest listed of the listings counted has been for sale ("2 d"). */
+const oldestCounted = computed(() => {
+  const r = results.value;
+  const times = (estimate.value?.counted ?? []).map((i) => Date.parse(r?.listings[i]?.indexed ?? "")).filter(Number.isFinite);
+  return times.length ? age(new Date(Math.min(...times)).toISOString()) : "";
+});
 /** How far the estimate can be trusted, with why. */
 const trust = computed(() => (estimate.value && results.value ? confidence(estimate.value, results.value.total) : undefined));
 const TRUST_LABELS: Record<Confidence, string> = { good: "reliable", fair: "fairly reliable", poor: "rough estimate" };
@@ -584,18 +581,7 @@ function openListing(l: Listing) {
       <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}<template v-if="listedLabel"> · {{ listedLabel }}</template></p>
     </header>
 
-    <div class="profiles">
-      <button
-        v-for="p in PROFILES"
-        :key="p.id"
-        :class="{ active: profile === p.id }"
-        :title="t(p.help)"
-        :disabled="loading || loosening"
-        @click="setProfile(p.id)"
-      >
-        {{ t(p.label) }}
-      </button>
-    </div>
+    <template v-if="!collapsed">
     <div class="presets">
       <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
         {{ t("Similar") }}
@@ -605,58 +591,49 @@ function openListing(l: Listing) {
       <button class="all" @click="tickAll(true)">{{ t("Tick all") }}</button>
       <button @click="tickAll(false)">{{ t("Untick all") }}</button>
     </div>
-    <label v-if="!found.unique && found.category" class="check base">
-      <input v-model="sameBase" type="checkbox" />
-      {{ t("Only {base}", { base: found.base }) }}
-    </label>
-    <label
-      v-if="found.rarity"
-      class="check base"
-      :title="t('A Normal or Magic item is a crafting base: items of another rarity with the same modifiers are priced differently.')"
-    >
-      <input v-model="sameRarity" type="checkbox" />
-      {{ t(RARITY_LABELS[found.rarity]) }}
-    </label>
-    <label
-      v-if="item.itemLevel && !found.unique"
-      class="check base"
-      :title="t('Only items of this item level or more: the item level decides which tiers can still roll, so a base is priced by it.')"
-    >
-      <input v-model="minItemLevel" type="checkbox" />
-      {{ t("Item level") }}
-      <input
-        class="level"
-        type="number"
-        min="1"
-        max="100"
-        :value="ilvlLimit"
-        @change="setIlvlLimit(($event.target as HTMLInputElement).value)"
-        @click.stop
-      />
-      {{ t("or more") }}
-    </label>
-    <label v-if="item.requiredLevel" class="check base" :title="t('Only items your character can use at the same level: for levelling gear.')">
-      <input v-model="maxRequiredLevel" type="checkbox" />
-      {{ t("Requires level") }}
-      <input
-        class="level"
-        type="number"
-        min="1"
-        max="100"
-        :value="levelLimit"
-        @change="setLevelLimit(($event.target as HTMLInputElement).value)"
-        @click.stop
-      />
-      {{ t("or less") }}
-    </label>
+    <div class="chips">
+      <label v-if="!found.unique && found.category" class="chip" :class="{ on: sameBase }">
+        <input v-model="sameBase" type="checkbox" />
+        {{ t("Only {base}", { base: found.base }) }}
+      </label>
+      <label
+        v-if="found.rarity"
+        class="chip"
+        :class="{ on: sameRarity }"
+        :title="t('A Normal or Magic item is a crafting base: items of another rarity with the same modifiers are priced differently.')"
+      >
+        <input v-model="sameRarity" type="checkbox" />
+        {{ t(RARITY_LABELS[found.rarity]) }}
+      </label>
+      <label
+        v-if="item.itemLevel && !found.unique && found.itemLevelMatters"
+        class="chip"
+        :class="{ on: minItemLevel }"
+        :title="t('Only items of this item level or more: the item level decides which tiers can still roll, so a base is priced by it.')"
+      >
+        <input v-model="minItemLevel" type="checkbox" />
+        {{ t("Item level") }} ≥
+        <input class="level" type="number" min="1" max="100" :value="ilvlLimit" @change="setIlvlLimit(($event.target as HTMLInputElement).value)" @click.stop />
+      </label>
+      <label v-if="item.requiredLevel" class="chip" :class="{ on: maxRequiredLevel }" :title="t('Only items your character can use at the same level: for levelling gear.')">
+        <input v-model="maxRequiredLevel" type="checkbox" />
+        {{ t("Requires level") }} ≤
+        <input class="level" type="number" min="1" max="100" :value="levelLimit" @change="setLevelLimit(($event.target as HTMLInputElement).value)" @click.stop />
+      </label>
+      <span v-if="statsIgnored" class="chip ignored" :title="t('No modifier or stat is ticked: the search is for the base alone.')">{{ t("Stats ignored") }}</span>
+      <label v-for="r in socketRows" :key="r.key" class="chip" :class="{ on: picks[r.key]?.checked }">
+        <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
+        {{ t(r.label) }} ≥
+        <input class="level" type="number" min="0" :value="picks[r.key]?.min" @change="setBound(r, 'min', ($event.target as HTMLInputElement).value)" @click.stop />
+      </label>
+    </div>
 
     <div v-for="g in groups" :key="g.id" class="group">
-      <h3>{{ t(g.title) }}</h3>
       <div
         v-for="r in g.rows"
         :key="r.key"
         class="row"
-        :class="{ on: picks[r.key]?.checked, covered: r.partOf?.length && !picks[r.key]?.checked }"
+        :class="{ on: picks[r.key]?.checked, covered: isCounted(r) }"
         :title="rowTitle(r)"
       >
         <label class="line">
@@ -670,8 +647,9 @@ function openListing(l: Listing) {
               :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
             >{{ t("at 20% quality") }}</span>
             <span v-if="r.note === 'Q20' && r.now !== undefined" class="now">{{ t("now {value}", { value: Math.round(r.now * 10) / 10 }) }}</span>
+            <span v-if="KINDS[r.group]" class="kind">{{ t(KINDS[r.group]!) }}</span>
           </span>
-          <span v-for="tier in tiersOf(r)" :key="tier" class="tier">T{{ tier }}</span>
+          <span v-if="r.tier" class="tier">T{{ r.tier }}</span>
           <template v-if="!r.flag">
             <input
               class="min"
@@ -705,11 +683,26 @@ function openListing(l: Listing) {
           :style="{ '--fill': fill(r) }"
           @input="setBound(r, 'min', ($event.target as HTMLInputElement).value)"
         />
-        <p v-if="r.partOf?.length && !picks[r.key]?.checked" class="counted">{{ countedIn(r) }}</p>
+        <p v-if="isCounted(r)" class="counted">{{ countedIn(r) }}</p>
       </div>
     </div>
 
     <p v-if="found.unknown.length" class="unknown">{{ t("Not on the trade site:") }} {{ found.unknown.join(" · ") }}</p>
+    </template>
+
+    <div class="fold">
+      <button v-if="collapsed" class="open" @click="collapsed = false">▾ {{ t("Filters ({n} / {total})", { n: checkedCount, total: found.rows.length }) }}</button>
+      <button v-else-if="results" @click="collapsed = true">▴ {{ t("Collapse") }}</button>
+      <button
+        v-if="!collapsed && (countedRows || showCounted)"
+        class="counted-toggle"
+        :class="{ on: showCounted }"
+        :title="t('Modifiers already counted in a total or a DPS above: searching the total is enough.')"
+        @click="showCounted = !showCounted"
+      >
+        {{ showCounted ? t("Hide the counted modifiers") : t("Show {n} counted modifiers", { n: countedRows }) }}
+      </button>
+    </div>
 
     <footer class="actions">
       <button class="primary" :disabled="loading || loosening" @click="searchPrices()">
@@ -729,12 +722,16 @@ function openListing(l: Listing) {
         <p
           v-if="estimate"
           class="estimate"
-          :title="t('The middle of the {n} cheapest listings counted, in poe.ninja currency values. Listings marked ? are left out.', { n: COUNTED })"
+          :title="t('The {n} cheapest listings, by poe.ninja currency values (listings marked ? are left out): to be among them, list at their dearest price or less. Oldest: how long the longest listed of them has been for sale.', { n: COUNTED })"
         >
-          {{ t("Estimate") }}: <strong>~<Money :value="estimate.value" /></strong>
-          <span class="range">
-            (<template v-if="estimate.low !== estimate.high"><Money :value="estimate.low" /> – <Money :value="estimate.high" />, </template>{{ t("{n} listings", { n: estimate.used }) }})
-          </span>
+          <template v-if="estimate.used >= COUNTED">
+            {{ t("Top {n}:", { n: COUNTED }) }} <strong><Money :value="estimate.high" /> {{ t("or less") }}</strong>
+            <span class="range">· {{ t("cheapest") }} <Money :value="estimate.low" /></span>
+          </template>
+          <template v-else>
+            {{ t("Only {n} listings:", { n: estimate.used }) }} {{ t("cheapest") }} <strong><Money :value="estimate.low" /></strong>
+          </template>
+          <span v-if="oldestCounted" class="range">· {{ t("oldest {age}", { age: oldestCounted }) }}</span>
           <span v-if="trust" class="trust" :class="trust.level" :title="trustTitle">· {{ t(TRUST_LABELS[trust.level]) }}</span>
         </p>
         <p v-if="results.compared.length" class="compared" :title="results.compared.join('\n')">
@@ -830,30 +827,38 @@ function openListing(l: Listing) {
 .head h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
 .meta { margin: 0.1rem 0 0.2rem; color: #8a8170; font-size: 0.8em; }
 .presets { display: flex; gap: 0.3rem; }
-.profiles { display: flex; gap: 0; margin-bottom: 0.1rem; }
-.profiles button {
-  flex: 1; background: #17140f; color: #a59e8a; border: 1px solid #3a342a; padding: 0.2rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.85em;
-}
-.profiles button + button { border-left: none; }
-.profiles button:first-child { border-radius: 4px 0 0 4px; }
-.profiles button:last-child { border-radius: 0 4px 4px 0; }
-.profiles button.active { background: #1f3a2f; color: #2fd6a6; border-color: #2fd6a6; }
-.profiles button:disabled { cursor: default; }
 .presets button, .actions button {
   background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; font: inherit; font-size: 0.85em;
 }
 .presets button.active { border-color: #2fd6a6; color: #2fd6a6; }
 .presets button.all { margin-left: auto; }
-.check .level { width: 3.4em; padding: 0.05rem 0.2rem; background: #1d1913; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
-.check { display: flex; align-items: center; gap: 0.4rem; color: #c9c2ad; font-size: 0.85em; cursor: pointer; }
-.group h3 { margin: 0.5rem 0 0.15rem; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.05em; color: #8a7c60; }
+/* The panel's own filters: chips, lit when on; a click on the chip (not its number) switches it. */
+.chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0 0.2rem; }
+.chip {
+  display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.45rem; border: 1px solid #3a342a; border-radius: 4px;
+  background: #17140f; color: #8a8170; font-size: 0.8em; cursor: pointer; user-select: none;
+}
+.chip.on { border-color: #2fd6a6; color: #e8e2d0; background: #1f2a24; }
+.chip.ignored { border-color: #6b5a2e; color: #d8b36a; cursor: help; }
+.chip input[type="checkbox"] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.chip .level { width: 3.2em; padding: 0 0.2rem; background: #1d1913; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
+.group + .group { border-top: 1px solid #2a251d; margin-top: 0.15rem; padding-top: 0.15rem; }
+.kind { margin-left: 0.35rem; font-size: 0.72em; color: #6f6857; font-variant: small-caps; }
+.fold { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
+.fold button {
+  background: #17140f; color: #a59e8a; border: 1px solid #3a342a; border-radius: 4px; padding: 0.1rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.8em;
+}
+.fold button:hover { border-color: #2fd6a6; color: #2fd6a6; }
+.fold .open { flex: 1; text-align: left; }
+.fold .counted-toggle { margin-left: auto; }
+.fold .counted-toggle.on { color: #2fd6a6; }
 .row { padding: 0.15rem 0.3rem; border-radius: 3px; }
 .row.on { background: #1f2a24; }
 .row.covered { opacity: 0.55; }
 .line { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
 .text { flex: 1; color: var(--current-mods, #8888ff); font-size: 0.9em; line-height: 1.25; }
 .row .text strong { color: #e8e2d0; }
-.group:has(h3) .row:not(.on) .text { color: #a59e8a; }
+.row:not(.on) .text { color: #a59e8a; }
 .note { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; border: 1px solid #3a342a; border-radius: 3px; padding: 0 0.2rem; }
 .note.q20 { color: #d9b45a; border-color: #6b5a2e; cursor: help; white-space: nowrap; }
 .now { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; white-space: nowrap; }

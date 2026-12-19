@@ -557,27 +557,27 @@ const FR: Record<string, string> = {
   "No results. Search again without:": "Aucun résultat. Chercher à nouveau sans :",
   "Item level {n} or more": "Niveau d'objet {n} ou plus",
   "Requires level {n} or less": "Niveau requis {n} ou moins",
-  Estimate: "Estimation",
-  "{n} listings": "{n} annonces",
+  "Top {n}:": "Top {n} :",
+  cheapest: "la moins chère",
+  "Only {n} listings:": "Seulement {n} annonces :",
+  "oldest {age}": "la plus ancienne {age}",
   reliable: "fiable",
   "fairly reliable": "assez fiable",
   "rough estimate": "estimation grossière",
   "{total} results, {used} listings counted, the dearest {spread}× the cheapest. Reliable: 20 results or more, 5 listings counted, within 1.5×. Rough: under 5 results, under 3 listings or 3× apart.":
     "{total} résultats, {used} annonces comptées, la plus chère à {spread}× la moins chère. Fiable : 20 résultats ou plus, 5 annonces comptées, à 1,5× près. Grossière : moins de 5 résultats, moins de 3 annonces ou 3× d'écart.",
   "Compared with:": "Comparé avec :",
-  Sell: "Vente",
-  "Crafting base": "Base de craft",
-  Levelling: "Leveling",
-  "Its price, to sell it: as the options say; gear needing under level 65 against what the same level can wear":
-    "Son prix, pour le vendre : comme le disent les options ; un équipement demandant moins du niveau 65 face à ce que ce niveau peut porter",
-  "The same base and rarity, item level or more, open slots, the modifiers themselves":
-    "La même base et rareté, niveau d'objet ou plus, emplacements libres, les modificateurs eux-mêmes",
-  "Gear to buy while levelling: any base or rarity, needing its level or less":
-    "De l'équipement à acheter en leveling : toute base ou rareté, demandant son niveau ou moins",
-  "Profile at first": "Profil au départ",
-  "Auto: Crafting base for Normal and Magic items, Sell otherwise": "Auto : Base de craft pour les objets normaux et magiques, Vente sinon",
-  "Switch it in the price check at any time. The settings below are those of Sell; the other profiles change some of them.":
-    "Changez-le à tout moment dans le price check. Les réglages ci-dessous sont ceux de Vente ; les autres profils en changent certains.",
+  implicit: "implicite",
+  rune: "rune",
+  "Filters ({n} / {total})": "Filtres ({n} / {total})",
+  "Stats ignored": "Stats ignorées",
+  "No modifier or stat is ticked: the search is for the base alone.": "Aucun modificateur ni stat coché : la recherche porte sur la base seule.",
+  "Show {n} counted modifiers": "Afficher {n} modificateurs comptés",
+  "Hide the counted modifiers": "Masquer les modificateurs comptés",
+  "Modifiers already counted in a total or a DPS above: searching the total is enough.":
+    "Modificateurs déjà comptés dans un total ou un DPS plus haut : chercher le total suffit.",
+  "The search is picked by the item. Rare and Unique: to sell it, with the settings below; needing under level 65, only against what the same level can wear. Normal and Magic from item level 65: a crafting base (the same base and rarity, item level or more, open slots, the modifiers themselves). Normal and Magic under it: levelling gear (any base or rarity, needing its level or less). Change the ticks in the price check at any time.":
+    "La recherche dépend de l'objet. Rare et unique : pour le vendre, avec les réglages ci-dessous ; demandant moins du niveau 65, seulement face à ce que ce niveau peut porter. Normal et magique dès le niveau d'objet 65 : une base de craft (même base et rareté, niveau d'objet ou plus, emplacements libres, les modificateurs eux-mêmes). Normal et magique en dessous : de l'équipement de leveling (toute base ou rareté, demandant son niveau ou moins). Changez les cases dans le price check à tout moment.",
   "Few results: searched again without {filters}.": "Peu de résultats : cherché à nouveau sans {filters}.",
   Undo: "Annuler",
   "Search again with your ticks as they were": "Chercher à nouveau avec vos cases comme avant",
@@ -585,8 +585,8 @@ const FR: Record<string, string> = {
   "Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the worst modifier; never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.":
     "Seulement la première recherche d'un objet : un implicite, les emplacements libres, les châsses, le niveau d'objet, la même base, la même rareté, puis le pire modificateur ; jamais les totaux, défenses ou DPS. Jusqu'à 2 recherches de plus. Le panneau dit ce qu'il a écarté, avec un bouton pour annuler.",
   "any {kind}": "tout objet de type {kind}",
-  "The middle of the {n} cheapest listings counted, in poe.ninja currency values. Listings marked ? are left out.":
-    "Le milieu des {n} annonces les moins chères comptées, aux valeurs de poe.ninja. Les annonces marquées ? sont écartées.",
+  "The {n} cheapest listings, by poe.ninja currency values (listings marked ? are left out): to be among them, list at their dearest price or less. Oldest: how long the longest listed of them has been for sale.":
+    "Les {n} annonces les moins chères, aux valeurs de poe.ninja (les annonces marquées ? sont écartées) : pour en être, mettez en vente à leur prix le plus haut ou moins. La plus ancienne : depuis quand la plus ancienne d'entre elles est en vente.",
   "The same seller again: counted once in the estimate": "Le même vendeur encore : compté une fois dans l'estimation",
   "Far cheaper than the others and not Instant Buyout: often not a real offer, left out of the estimate":
     "Bien moins cher que les autres et sans achat instantané : souvent pas une vraie offre, écarté de l'estimation",

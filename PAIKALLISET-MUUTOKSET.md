@@ -46,6 +46,10 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      listauksen mediaani poe.ninjan kursseilla, valuutan kuvakkeella; yksikkö Options → Prices
      -valinnoista (suurin, jota arvo on vähintään 1). Pois jätetään (himmennetty, "?"): sama myyjä
      uudestaan ja In Person -listaus alle puolet mediaanista. Näkyy vain, kun poe.ninja-hinnat päällä.
+     **Näytetään myyjän näkökulmasta** (19.12.): "Top 5: X or less · cheapest Y · oldest Z" =
+     viidenneksi halvimman lasketun listauksen hinta (sillä tai halvemmalla pääsee 5 halvimman
+     joukkoon), halvin ja kauimmin myynnissä olleen ikä. Alle 5 listausta: "Only N listings:
+     cheapest Y". Mediaania ei näytetä (käytetään yhä "not worth listing" -rajaan ja yksikön valintaan).
    - **Arvosarake listauksissa:** muussa valuutassa kuin arvion yksikössä olevan listauksen perässä
      "≈ X" = sen arvo arvion yksikössä poe.ninjan kursseilla, kuten arvio sen laskee. Syy: trade-sivu
      järjestää listaukset omilla kursseillaan, joten poe.ninjan mukaan halvempi listaus voi olla
@@ -54,6 +58,23 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
    - **Listaukset poe.ninjan arvon mukaan:** lista järjestetään halvimmasta alkaen poe.ninjan
      kursseilla (kuten arvio), ei trade-sivun järjestyksessä; arvion laskemat listaukset ovat siis
      ylimpinä. Ilman poe.ninja-hintoja järjestys on trade-sivun.
+   - **Tiiviimpi paneeli (19.12., mallina Exiled Exchange):**
+     - Basen, harvinaisuuden, item levelin, tasovaatimuksen ja socketien rajaukset ovat yhden rivin
+       siruja (päällä = vihreä reuna); numeroa voi muokata sirussa.
+     - DPS:ään tai totaliin jo laskettavat modit (ruksaamattomat) piilossa; "Show N counted modifiers".
+     - Ei osio-otsikoita (WEAPON, PREFIXES…): ohut viiva ryhmien välissä, modin perässä pieni
+       "implicit / prefix / suffix / rune". Tier-merkinnät vain modiriveillä, ei DPS/total-riveillä.
+     - "▴ Collapse" piilottaa suodattimet, "▾ Filters (3 / 12)" avaa ne. Ei automaattisesti: rarella
+       haluaa nähdä rivit heti haun jälkeen (kokeiltu ja poistettu 19.12.).
+     - "Stats ignored" -siru (keltainen), kun yhtään modia tai statsia ei ole ruksattu: haetaan pelkkää basea.
+   - **Ei item level -rajaa jeweleille, waystoneille eikä tableteille:** mod-datan mukaan kaikki niiden
+     modit ovat level 1 (yksi tier), joten item level ei vaikuta siihen, mitä niihin voi rollata.
+     Yleissääntö (`itemLevelMatters`, `src/item/possible-mods.ts`): ilvl-siru näkyy vain, jos jokin
+     basen modi vaatii basen omaa leveliä korkeamman item levelin.
+   - **Yksitieriset modit omasta arvostaan:** tier-pohja ("any roll of the same tier") ei koske modia,
+     jolla on basella vain yksi tier (kaikki jewel-modit): siinä "saman tierin alaraja" olisi mikä
+     tahansa rolli, ja täydellinen 6(4-6) % haettaisiin ≥ 4:llä. Tierien määrä mod-datasta
+     (`tierCount`, `src/item/possible-mods.ts`); jos riviä ei löydy (esim. ranskaksi), kuten ennen.
    - **Aseen rivit:** "Attacks per Second" (`aps`) ja "Critical Hit Chance" (`crit`, prosentteina),
      ei ruksattuina oletuksena.
    - **Luotettavuus ja "Compared with":** arvion perässä "reliable / fairly reliable / rough estimate"
@@ -65,11 +86,15 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      → sama base → sama harvinaisuus → huonoimman tierin modi), enintään 2 lisähakua; totaleihin,
      defenceihin, DPS:ään ja uniqueihin ei kosketa. Paneelissa "Few results: searched again without …"
      ja Undo. Käsin painettu "Search prices" ei löysennä. Asetus Options → Price check (oletus päällä).
-   - **Profiilit:** paneelin yläosassa Sell / Crafting base / Levelling. Sell = asetukset sellaisenaan;
-     Crafting base = sama base ja harvinaisuus (myös rare), ilvl ≥ oma aina, vapaat paikat ruksattuina
-     myös rarella, modit modeittain (ei totaleina); Levelling = requires level ≤ itemin taso, kaikki
-     baset ja harvinaisuudet, ei ilvl- eikä vapaiden paikkojen rajausta. Oletus "Auto": Normal/Magic →
-     Crafting base, muut → Sell (Options → Price check → Profile at first). Koskee myös Alt+T:tä.
+   - **Profiilit, valitaan itemin mukaan** (19.12.: välilehdet ja asetus "Profile at first" poistettu,
+     koska rarelle Sell ja Levelling olivat jo sama haku):
+     - Rare / Unique → **Sell** = asetukset sellaisenaan (+ tasoraja alle 65, ks. alla).
+     - Normal / Magic, ilvl ≥ 65 (`CRAFTING_ILVL`) tai item, jolle item level ei merkitse (jewel)
+       → **Crafting base** = sama base ja harvinaisuus,
+       ilvl ≥ oma, vapaat paikat ruksattuina, modit modeittain (ei totaleina), ei tasorajaa.
+     - Normal / Magic, ilvl < 65 → **Levelling** = requires level ≤ itemin taso, kaikki baset ja
+       harvinaisuudet, ei ilvl- eikä vapaiden paikkojen rajausta.
+     Rajaukset voi edelleen muuttaa ruksista. Koskee myös Alt+T:tä.
    - **Sell ja levutustavara:** jos item vaatii alle tason 65 (`LEVELLING_LEVEL` tiedostossa
      `src/item/trade.ts`), Sell ruksaa "Requires level N or less". Syy: tällaisen itemin ostaja on
      levuttaja, eikä hänelle kilpaile korkeamman tason tavara. Esim. 300 pDPS:n 2H-miekka (req 54) oli

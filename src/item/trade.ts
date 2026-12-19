@@ -4,7 +4,7 @@
 
 import { statKey } from "./french";
 import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./parser";
-import { findBaseName, type ModData, type TradeStatIds } from "./possible-mods";
+import { findBaseName, itemLevelMatters, tierCount, type ModData, type TradeStatIds } from "./possible-mods";
 import { weaponDps } from "./weapon";
 import type { SaleType } from "../settings";
 
@@ -67,61 +67,51 @@ export interface TradeOptions {
    * (default: its buyers are levelling, and only gear they can wear competes with it), any item, or never.
    */
   levelFilter?: "levelling" | "always" | "never";
-  /** The profile picked at first: "auto" (Crafting base for a Normal or Magic item, Sell otherwise) or one of them. */
-  profile?: ProfileSetting;
 }
 
 /**
- * Price check profiles: what the search is for. Sell: the options as set. Crafting base: the
- * same base and rarity, item level, open slots and the modifiers themselves (not their totals).
- * Levelling (buying gear): items the character can wear, any base or rarity.
+ * Price check profiles: what the search is for, picked by the item (`profileFor`). Sell: the
+ * options as set. Crafting base: the same base and rarity, item level, open slots and the
+ * modifiers themselves (not their totals). Levelling: items the character can wear, any base or rarity.
  */
 export type Profile = "sell" | "craft" | "level";
-export type ProfileSetting = "auto" | Profile;
-export const PROFILES: { id: Profile; label: string; help: string; options: Partial<TradeOptions> }[] = [
-  {
-    id: "sell",
-    label: "Sell",
-    help: "Its price, to sell it: as the options say; gear needing under level 65 against what the same level can wear",
-    options: {},
-  },
-  {
-    id: "craft",
-    label: "Crafting base",
-    help: "The same base and rarity, item level or more, open slots, the modifiers themselves",
-    options: { sameBase: true, sameRarity: true, ilvlFilter: "always", openSlots: "all", totals: "mods", levelFilter: "never" },
-  },
-  {
-    id: "level",
-    label: "Levelling",
-    help: "Gear to buy while levelling: any base or rarity, needing its level or less",
-    options: { sameBase: false, sameRarity: false, ilvlFilter: "never", openSlots: "none", levelFilter: "always" },
-  },
-];
+const PROFILES: Record<Profile, Partial<TradeOptions>> = {
+  sell: {},
+  craft: { sameBase: true, sameRarity: true, ilvlFilter: "always", openSlots: "all", totals: "mods", levelFilter: "never" },
+  level: { sameBase: false, sameRarity: false, ilvlFilter: "never", openSlots: "none", levelFilter: "always" },
+};
 
-/** The profile of an item: the one set, or by the item ("auto": a Normal or Magic item is a crafting base). */
-export function profileFor(item: ParsedItem, setting: ProfileSetting | undefined): Profile {
-  if (setting && setting !== "auto") return setting;
-  return item.rarity === "Normal" || item.rarity === "Magic" ? "craft" : "sell";
+/** From this item level a Normal or Magic item dropped in maps: a crafting base, under it levelling gear. */
+export const CRAFTING_ILVL = 65;
+
+/**
+ * The profile of an item: a Rare or Unique one is sold (Sell compares gear needing under level 65
+ * with what the same level can wear); a Normal or Magic one is a crafting base from item level 65,
+ * levelling gear under it; always a crafting base where the item level doesn't matter (a jewel:
+ * no level needed, the same modifiers at any item level).
+ */
+export function profileFor(item: ParsedItem, ilvlMatters = true): Profile {
+  if (item.rarity !== "Normal" && item.rarity !== "Magic") return "sell";
+  return !ilvlMatters || (item.itemLevel ?? 0) >= CRAFTING_ILVL ? "craft" : "level";
 }
 
 /** The options with a profile's on top. */
 export const withProfile = (options: TradeOptions, profile: Profile): TradeOptions => ({
   ...options,
-  ...PROFILES.find((p) => p.id === profile)!.options,
+  ...PROFILES[profile],
 });
 
 /** Under this level requirement an item is levelling gear: endgame (maps) starts about here. */
 export const LEVELLING_LEVEL = 65;
 
-/** The panel's own filters at first, from the options (a profile's included). */
-export function startFilters(item: ParsedItem, options: TradeOptions): { minItemLevel?: number; maxRequiredLevel?: number } {
+/** The panel's own filters at first, from the options (a profile's included); no item level where it doesn't matter (jewels). */
+export function startFilters(item: ParsedItem, options: TradeOptions, ilvlMatters = true): { minItemLevel?: number; maxRequiredLevel?: number } {
   const base = item.rarity === "Normal" || item.rarity === "Magic";
   const ilvl = options.ilvlFilter ?? "bases";
   const level = options.levelFilter ?? "levelling";
   const unique = item.rarity === "Unique";
   return {
-    minItemLevel: !unique && item.itemLevel && (ilvl === "always" || (ilvl === "bases" && base)) ? item.itemLevel : undefined,
+    minItemLevel: !unique && ilvlMatters && item.itemLevel && (ilvl === "always" || (ilvl === "bases" && base)) ? item.itemLevel : undefined,
     maxRequiredLevel: item.requiredLevel && (level === "always" || (level === "levelling" && item.requiredLevel < LEVELLING_LEVEL)) ? item.requiredLevel : undefined,
   };
 }
@@ -277,6 +267,8 @@ export interface TradeRows {
   unique: boolean;
   /** A Normal, Magic or Rare item's rarity, as the trade site's rarity filter names it. */
   rarity?: "normal" | "magic" | "rare";
+  /** The item level decides what can roll on the base (not on jewels): worth searching by. */
+  itemLevelMatters: boolean;
 }
 
 // --- Values ------------------------------------------------------------------------------------
@@ -323,6 +315,8 @@ interface StatLine {
   flag: boolean;
   range?: [number, number];
   tier?: number;
+  /** The modifier has one tier only (jewels): its tier floor is any roll, so the value itself tells. */
+  single?: boolean;
 }
 
 function statId(english: string, kind: "explicit" | "implicit" | "rune", local: boolean, data: ModData): { id?: string; sign: number } {
@@ -393,8 +387,11 @@ function pseudoTargets(english: string, local: boolean): { id: string; label: st
   return out;
 }
 
-/** A line's lowest roll in its tier (its value when the range is unknown or it is a "reduced" line). */
-const floorOf = (x: { value: number; range?: [number, number] }) => (x.range && x.value > 0 ? x.range[0] : undefined);
+/**
+ * A line's lowest roll in its tier (its value when the range is unknown, it is a "reduced" line or
+ * its modifier has one tier only: there "the same tier" would be any roll).
+ */
+const floorOf = (x: { value: number; range?: [number, number]; single?: boolean }) => (x.range && x.value > 0 && !x.single ? x.range[0] : undefined);
 
 /** The item as rows to tick, nothing ticked yet (see `preTick`). */
 export function tradeRows(item: ParsedItem, data: ModData, options: { resistances?: ResistanceSearch } = {}): TradeRows {
@@ -433,9 +430,11 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
         same.line += ` + ${line}`;
         same.range = same.range && range ? [same.range[0] + range[0], same.range[1] + range[1]] : undefined;
         same.tier = Math.min(same.tier ?? 99, mod.tier ?? 99);
+        same.single = false;
         return;
       }
-      lines.push({ key: `m${m}l${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier });
+      const single = range ? tierCount(item, data, bare) === 1 : false;
+      lines.push({ key: `m${m}l${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, single });
     });
   });
 
@@ -583,7 +582,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       });
     }
   }
-  return { rows, unknown, base, category: CATEGORIES[data.bases[base]?.itemClass ?? ""], unique, rarity };
+  return { rows, unknown, base, category: CATEGORIES[data.bases[base]?.itemClass ?? ""], unique, rarity, itemLevelMatters: itemLevelMatters(item, data) };
 }
 
 // --- Picks ------------------------------------------------------------------------------------
@@ -735,11 +734,12 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
 /** The search with the "similar" preset (Alt + F before the panel, tests). */
 export function tradeSearch(item: ParsedItem, data: ModData, options: Partial<TradeOptions> = {}): { query: object; found: TradeRows } {
   // As the panel at first: the item's profile, and its filters (item level, required level).
-  const opts = withProfile({ ...DEFAULT_TRADE_OPTIONS, ...options }, profileFor(item, options.profile));
-  const start = startFilters(item, opts);
+  const asSet = { ...DEFAULT_TRADE_OPTIONS, ...options };
+  const found = tradeRows(item, data, asSet);
+  const opts = withProfile(asSet, profileFor(item, found.itemLevelMatters));
+  const start = startFilters(item, opts, found.itemLevelMatters);
   opts.minItemLevel ??= start.minItemLevel;
   opts.maxRequiredLevel ??= start.maxRequiredLevel;
-  const found = tradeRows(item, data, opts);
   return { query: tradeQuery(found, presetPicks(found, "similar", opts), opts, item), found };
 }
 

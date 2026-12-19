@@ -174,6 +174,33 @@ function modPool(baseName: string, data: ModData): ModDef[] {
   return pool;
 }
 
+/**
+ * Whether the item level decides what can roll on the base: some modifier needs more than the
+ * base's own level. Not on jewels, waystones or tablets (December 2026: all their modifiers are
+ * level 1). True when the base is unknown.
+ */
+export function itemLevelMatters(item: ParsedItem, data: ModData): boolean {
+  const name = findBaseName(item, data);
+  const base = name ? data.bases[name] : undefined;
+  if (!name || !base) return true;
+  return modPool(name, data).some((m) => m.level > base.level);
+}
+
+/** "6(4-6)": a value with its tier's range, as the advanced copy writes it. */
+const RANGED = /([+-]?\d+(?:\.\d+)?)\(([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)\)/g;
+/**
+ * How many tiers a modifier line ("6(4-6)% increased Area of Effect", English, from the advanced
+ * copy) has on the item's base; undefined when the line or the base isn't found.
+ */
+export function tierCount(item: ParsedItem, data: ModData, line: string): number | undefined {
+  const name = findBaseName(item, data);
+  const text = line.replace(RANGED, "($2-$3)");
+  if (!name || text === line) return undefined;
+  const pool = modPool(name, data);
+  const mod = pool.find((m) => m.text === text);
+  return mod ? pool.filter((m) => m.type === mod.type && m.kind === mod.kind).length : undefined;
+}
+
 /** Finds the base; magic item names wrap the base name with affix names. */
 export function findBaseName(item: ParsedItem, data: ModData): string | undefined {
   if (data.bases[item.baseType]) return item.baseType;

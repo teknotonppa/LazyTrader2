@@ -408,9 +408,9 @@ describe("item level, tier floor, sockets, listing age", () => {
   it("searches a base among items of its item level or more", () => {
     expect(q({ ...OPTIONS, minItemLevel: 71 }).filters.type_filters.filters.ilvl).toEqual({ min: 71 });
     expect(q(OPTIONS).filters.type_filters.filters.ilvl).toBeUndefined();
-    // Alt + T: a Magic item gets its item level at once, a Rare one doesn't.
-    const sword = parseItem(magicSword)!;
-    expect((tradeSearch(sword, data, OPTIONS).query as Query).query.filters.type_filters.filters.ilvl).toEqual({ min: 38 });
+    // Alt + T: a Magic item from maps (a crafting base) gets its item level at once, a Rare one doesn't.
+    const sword = parseItem(magicSword.replace("Item Level: 38", "Item Level: 70"))!;
+    expect((tradeSearch(sword, data, OPTIONS).query as Query).query.filters.type_filters.filters.ilvl).toEqual({ min: 70 });
     expect((tradeSearch(gloves, data, OPTIONS).query as Query).query.filters.type_filters.filters.ilvl).toBeUndefined();
   });
 
@@ -496,33 +496,69 @@ describe("loosening order", () => {
 describe("profiles", () => {
   const gloves = parseItem(rareGloves)!;
   const sword = parseItem(magicSword)!;
-  const openGloves = parseItem(rareGloves.replace(/\{ Prefix Modifier "Cherub's"[^\n]*\n[^\n]*\n[^\n]*\n/, ""))!;
-  const search = (item: ReturnType<typeof parseItem>, profile: "auto" | "sell" | "craft" | "level") =>
-    (tradeSearch(item!, data, { ...OPTIONS, profile }).query as Query).query;
+  const mapSword = parseItem(magicSword.replace("Item Level: 38", "Item Level: 70"))!;
+  const search = (item: ReturnType<typeof parseItem>) => (tradeSearch(item!, data, OPTIONS).query as Query).query;
 
-  it("picks Crafting base for a Normal or Magic item, Sell otherwise, unless one is set", () => {
-    expect(profileFor(sword, "auto")).toBe("craft");
-    expect(profileFor(parseItem(normalFlask)!, undefined)).toBe("craft");
-    expect(profileFor(gloves, "auto")).toBe("sell");
-    expect(profileFor(gloves, "level")).toBe("level");
+  it("picks by the item: Sell for Rare, Crafting base for Normal or Magic from item level 65, Levelling under it", () => {
+    expect(profileFor(gloves)).toBe("sell");
+    expect(profileFor(parseItem(uniqueBelt)!)).toBe("sell");
+    expect(profileFor(sword)).toBe("level");
+    expect(profileFor(parseItem(normalFlask)!)).toBe("level");
+    expect(profileFor(mapSword)).toBe("craft");
+    expect(profileFor(parseItem(magicCoin)!)).toBe("craft");
   });
 
   it("Sell: the options as they are", () => {
     expect(withProfile(OPTIONS, "sell")).toEqual(OPTIONS);
   });
 
-  it("Crafting base: the same base and rarity, item level, open slots and the modifiers themselves", () => {
-    const q = search(openGloves, "craft");
-    expect(q.type).toBe("Utility Wraps");
-    expect(q.filters.type_filters.filters.rarity.option).toBe("rare");
-    expect(q.filters.type_filters.filters.ilvl).toEqual({ min: 71 });
-    expect(q.stats[0].filters.some((f: { id: string }) => f.id === "pseudo.pseudo_number_of_empty_prefix_mods")).toBe(true);
-    // The modifiers, not their totals.
-    expect(q.stats[0].filters.some((f: { id: string }) => f.id === "pseudo.pseudo_total_life")).toBe(false);
+  it("Crafting base: the same base and rarity, item level, no required level", () => {
+    const q = search(mapSword);
+    expect(q.type).toBe("Saw Blade");
+    expect(q.filters.type_filters.filters.rarity.option).toBe("magic");
+    expect(q.filters.type_filters.filters.ilvl).toEqual({ min: 70 });
+    expect(q.filters.req_filters).toBeUndefined();
+  });
+
+  it("no item level for a jewel: its modifiers don't depend on it", () => {
+    const jewel = parseItem(
+      "Item Class: Jewels\nRarity: Magic\nRadiant Ruby of the Brute\n--------\nItem Level: 80\n--------\n+6 to Strength\n",
+    )!;
+    const found = tradeRows(jewel, data);
+    expect(found.itemLevelMatters).toBe(false);
+    expect(tradeRows(gloves, data).itemLevelMatters).toBe(true);
+    expect(profileFor(jewel)).toBe("craft");
+    expect(search(jewel).filters.type_filters.filters.ilvl).toBeUndefined();
+  });
+
+  it("a jewel is a crafting base at any item level; a one-tier modifier is searched from its value", () => {
+    const jewel = parseItem(
+      [
+        "Item Class: Jewels",
+        "Rarity: Magic",
+        "Blasting Sapphire of Diminishing",
+        "--------",
+        "Item Level: 40",
+        "--------",
+        '{ Prefix Modifier "Blasting" (Tier: 1) }',
+        "6(4-6)% increased Area of Effect",
+        '{ Suffix Modifier "of Diminishing" (Tier: 1) }',
+        "Debuffs on you expire 6(6-9)% faster",
+        "",
+      ].join("\n"),
+    )!;
+    expect(profileFor(jewel, false)).toBe("craft");
+    const found = tradeRows(jewel, data);
+    const aoe = found.rows.find((r) => r.label.includes("Area of Effect"))!;
+    expect(aoe.floor).toBeUndefined();
+    const picks = presetPicks(found, "similar", { ...DEFAULT_TRADE_OPTIONS, tierFloor: true });
+    expect(picks[aoe.key].min).toBe(6);
+    // Gear: many tiers, still from the tier's floor.
+    expect(tradeRows(gloves, data).rows.some((r) => r.floor !== undefined && r.floor < r.value)).toBe(true);
   });
 
   it("Levelling: any base or rarity, needing the item's level or less, no item level", () => {
-    const q = search(sword, "level");
+    const q = search(sword);
     expect(q.type).toBeUndefined();
     expect(q.filters.type_filters.filters.rarity.option).toBe("nonunique");
     expect(q.filters.type_filters.filters.ilvl).toBeUndefined();
