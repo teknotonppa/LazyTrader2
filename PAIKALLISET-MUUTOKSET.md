@@ -67,6 +67,9 @@ versioon on muutettu ja miksi.
      järjestää listaukset omilla kursseillaan, joten poe.ninjan mukaan halvempi listaus voi olla
      alempana (esim. "1 Divine" 30 c:n alapuolella, vaikka poe.ninjalla 1 div ≈ 19,7 c), eikä arvio
      täsmännyt näkyvään listaan.
+   - **Saman myyjän listaukset yhdellä rivillä** (1.0.2): myyjän halvin listaus, perässä "×3" ja
+     vihjeessä kaikki hänen hintansa. Arvio laskee myyjältä saman halvimman (ennen: ensimmäisen
+     trade-sivun järjestyksessä).
    - **Listaukset poe.ninjan arvon mukaan:** lista järjestetään halvimmasta alkaen poe.ninjan
      kursseilla (kuten arvio), ei trade-sivun järjestyksessä; arvion laskemat listaukset ovat siis
      ylimpinä. Ilman poe.ninja-hintoja järjestys on trade-sivun.

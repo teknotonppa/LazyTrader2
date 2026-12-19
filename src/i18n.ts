@@ -852,6 +852,7 @@ const FR: Record<string, string> = {
     "Admin : LazyPoe2 {version} est sortie (celle-ci est basée sur {base}) : à fusionner.",
   "No newer LazyPoe2: this one is based on {base}, the newest.": "Pas de LazyPoe2 plus récente : celle-ci est basée sur {base}, la dernière.",
   "LazyPoe2's releases": "Versions de LazyPoe2",
+  "Listed {n} times by this seller: {prices}": "Mis en vente {n} fois par ce vendeur : {prices}",
   "Account and hideout travel": "Compte et voyage au repaire",
   "Any item of the same kind": "Tout objet du même type",
   "Only the same base": "Seulement la même base",

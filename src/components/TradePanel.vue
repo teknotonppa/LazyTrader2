@@ -483,6 +483,32 @@ const sortedListings = computed(() => {
   };
   return r.listings.map((l, i) => ({ l, i, v: value(l) })).sort((a, b) => a.v - b.v || a.i - b.i);
 });
+/**
+ * One row a seller: his cheapest listing (the one the estimate counts), his others folded into it
+ * ("×3", their prices on hover).
+ */
+const shownListings = computed(() => {
+  const rows: { l: Listing; i: number; more: Listing[] }[] = [];
+  const bySeller = new Map<string, (typeof rows)[number]>();
+  for (const { l, i } of sortedListings.value) {
+    const seller = l.account.toLowerCase();
+    const row = seller ? bySeller.get(seller) : undefined;
+    if (row) {
+      row.more.push(l);
+      continue;
+    }
+    const fresh = { l, i, more: [] as Listing[] };
+    rows.push(fresh);
+    if (seller) bySeller.set(seller, fresh);
+  }
+  return rows;
+});
+/** "Listed 3 times by this seller: 9 Chaos, 10 Chaos, 1 Divine". */
+const moreTitle = (row: { l: Listing; more: Listing[] }) =>
+  t("Listed {n} times by this seller: {prices}", {
+    n: row.more.length + 1,
+    prices: [row.l, ...row.more].map((x) => `${x.amount} ${currencyName(x.currency)}`).join(", "),
+  });
 /** "12 [Exalted Orb icon]", "1.5 [Divine Orb icon]": a value of the league's primary currency in the chosen unit that suits it (or the one given). */
 function Money({ value, unit: id }: { value: number; unit?: string }) {
   const unit = priceUnits.value.find((u) => u.id === id) ?? pickUnit(value, priceUnits.value);
@@ -807,7 +833,7 @@ function openListing(l: Listing) {
           <button v-for="x in loosen" :key="x.key" :title="x.label" @click="searchWithout(x)">✕ {{ x.label }}</button>
         </div>
         <table v-if="results.listings.length">
-          <template v-for="{ l, i } in sortedListings" :key="l.id">
+          <template v-for="{ l, i, more } in shownListings" :key="l.id">
           <tr :class="{ open: opened[l.id], flagged: estimate?.flags[i], ...scoreClass(l) }" :style="scoreStyle(l)">
             <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
             <td class="amount">
@@ -822,6 +848,9 @@ function openListing(l: Listing) {
             <td class="age">{{ age(l.indexed) }}</td>
             <td class="seller" :title="l.seller">
               <span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span>{{ l.seller }}
+            </td>
+            <td class="more">
+              <span v-if="more.length" :title="moreTitle({ l, more })">×{{ more.length + 1 }}</span>
             </td>
             <td class="go">
               <button
@@ -857,7 +886,7 @@ function openListing(l: Listing) {
             </td>
           </tr>
           <tr v-if="opened[l.id] && l.item" class="item">
-            <td :colspan="showScores ? 7 : 6">
+            <td :colspan="showScores ? 8 : 7">
               <div class="listed">
                 <p class="title">
                   <span v-if="l.item.name">{{ l.item.name }} · </span>{{ l.item.base }}
@@ -1003,6 +1032,7 @@ function openListing(l: Listing) {
 .prices .age { color: #8a8170; white-space: nowrap; }
 .prices .seller { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a59e8a; }
 .prices .instant { margin-right: 0.2rem; }
+.prices .more { padding: 0; width: 1.6rem; color: #d8b36a; font-size: 0.85em; white-space: nowrap; cursor: help; }
 .prices .go { width: 5rem; text-align: right; white-space: nowrap; }
 .prices .go button { vertical-align: middle; line-height: 1; }
 .prices .go .see { color: #a59e8a; padding: 0.1rem 0.3rem; }

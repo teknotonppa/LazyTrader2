@@ -72,19 +72,24 @@ const median = (xs: number[]) => {
 /** The estimate from listings sorted cheapest first; undefined when no price could be read. */
 export function estimatePrice(listings: PricedListing[], rates: Rates): Estimate | undefined {
   const flags: Record<number, Flag> = {};
-  const seen = new Set<string>();
-  const priced: { i: number; v: number; instant: boolean }[] = [];
+  const all: { i: number; v: number; instant: boolean; seller: string }[] = [];
   listings.forEach((l, i) => {
     const rate = currencyValue(l.currency, rates);
-    if (rate === undefined || !(l.amount > 0)) return;
-    const seller = l.account.toLowerCase();
-    if (seller && seen.has(seller)) {
-      flags[i] = "seller";
-      return;
-    }
-    seen.add(seller);
-    priced.push({ i, v: l.amount * rate, instant: l.instant });
+    if (rate !== undefined && l.amount > 0) all.push({ i, v: l.amount * rate, instant: l.instant, seller: l.account.toLowerCase() });
   });
+  // A seller counts once, with his cheapest listing (the one the price check shows for him).
+  const cheapestOf = new Map<string, number>();
+  for (const p of all) if (p.seller && !(p.v >= (cheapestOf.get(p.seller) ?? Infinity))) cheapestOf.set(p.seller, p.v);
+  const priced: typeof all = [];
+  const kept = new Set<string>();
+  for (const p of all) {
+    if (p.seller && (p.v !== cheapestOf.get(p.seller) || kept.has(p.seller))) {
+      flags[p.i] = "seller";
+      continue;
+    }
+    if (p.seller) kept.add(p.seller);
+    priced.push(p);
+  }
   if (!priced.length) return undefined;
   // A fake price is far under the others: with 4 listings or more, the middle one tells.
   if (priced.length >= 4) {
