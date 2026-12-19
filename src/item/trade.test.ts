@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, tickedTiers, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
+import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
 /** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
 const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, tierFloor: false };
@@ -108,8 +108,8 @@ describe("tradeRows", () => {
     const life = row("t-pseudo.pseudo_total_life");
     expect(life.value).toBe(36);
     expect(life.label).toBe("total maximum Life");
-    // Fire (24) and the socketed Lightning rune (18): one elemental total, as the trade site adds them.
-    expect(row("t-pseudo.pseudo_total_elemental_resistance").value).toBe(42);
+    // Fire (24) and the socketed Lightning rune (18): two resistances, each from the weakest (18).
+    expect(row("t-pseudo.pseudo_total_elemental_resistance")).toMatchObject({ value: 18, labelVars: { n: 2 } });
   });
 
   it("counts 2 Mana per Intelligence in the total Mana, like the trade site", () => {
@@ -129,22 +129,49 @@ describe("presets", () => {
   const found = tradeRows(gloves, data);
   const checked = (picks: ReturnType<typeof presetPicks>) => found.rows.filter((r) => picks[r.key].checked).map((r) => r.label);
 
-  it("similar: ticks the T1-T2 modifiers, through their totals and defences", () => {
+  it("similar: ticks the important rows and the T1 modifiers, through their totals and defences", () => {
     const picks = presetPicks(found, "similar", OPTIONS);
     expect(checked(picks).sort()).toEqual(
-      ["Energy Shield", "Evasion Rating", "total maximum Life", "12(11-14)% increased Rarity of Items found"].sort(),
+      ["Energy Shield", "Evasion Rating", "total maximum Life", "Elemental Resistance × {n}, each", "12(11-14)% increased Rarity of Items found"].sort(),
     );
     expect(picks["d-ev"].min).toBe(361); // 90% of 402
     expect(picks["t-pseudo.pseudo_total_life"].min).toBe(32);
   });
 
-  it("falls back to the item's best tiers when none is good enough", () => {
-    const rows = [5, 4, 9, 4].map((tier, i) => ({ key: `k${i}`, group: "prefix", tier }) as TradeRow);
-    expect([...tickedTiers(rows, { ...OPTIONS, tickTier: 2, bestTiers: 2 })].sort()).toEqual([4, 5]);
-    expect([...tickedTiers(rows, { ...OPTIONS, tickTier: 4 })]).toEqual([4]);
-    // T5–T9 only: the T4 modifiers aren't ticked.
-    expect([...tickedTiers(rows, { ...OPTIONS, tickTierMin: 5, tickTier: 9 })].sort()).toEqual([5, 9]);
-    expect([...tickedTiers(rows, { ...OPTIONS, bestTiers: 3 })].sort()).toEqual([4, 5, 9]);
+  it("ticks what buyers search by whatever the tier, other modifiers at T1 only", () => {
+    // Hypnotic Hide (Wolfskin Mantle): life T4, two resistances T4 and T5, Physical Thorns T2, Intelligence T7.
+    const mod = (key: string, english: string, tier: number, value: number, partOf?: string[]): TradeRow => ({
+      key, group: key.startsWith("p") ? "prefix" : "suffix", label: english, target: { kind: "stat", id: `explicit.${key}` }, value, tier, english, partOf,
+    });
+    const total = (id: string, value: number, parts: string[]): TradeRow => ({ key: `t-${id}`, group: "total", label: id, target: { kind: "stat", id }, value, parts });
+    const life = "t-pseudo.pseudo_total_life", res = "t-pseudo.pseudo_total_elemental_resistance", int = "t-pseudo.pseudo_total_intelligence";
+    const rows: TradeRow[] = [
+      { key: "d-ar", group: "defence", label: "Armour", target: { kind: "equipment", id: "ar" }, value: 328, parts: [] },
+      { key: "d-es", group: "defence", label: "Energy Shield", target: { kind: "equipment", id: "es" }, value: 91, parts: [] },
+      total("pseudo.pseudo_total_life", 171, ["p1"]),
+      total("pseudo.pseudo_total_intelligence", 10, ["s3"]),
+      total("pseudo.pseudo_total_elemental_resistance", 51, ["s1", "s2"]),
+      mod("p1", "# to maximum life", 4, 171, [life]),
+      mod("p2", "# to # physical thorns damage", 2, 65),
+      mod("s1", "#% to lightning resistance", 5, 24, [res]),
+      mod("s2", "#% to cold resistance", 4, 27, [res]),
+      mod("s3", "# to intelligence", 7, 10, [int]),
+      mod("s4", "#% increased movement speed", 6, 10),
+      mod("s5", "#% increased stun threshold", 1, 30),
+    ];
+    const hide = { ...found, rows, unique: false, rarity: "rare" as const };
+    const picks = presetPicks(hide, "similar", OPTIONS);
+    const ticked = rows.filter((r) => picks[r.key].checked).map((r) => r.key);
+    expect(ticked.sort()).toEqual(["d-ar", "d-es", life, res, "s4", "s5"].sort());
+    // Exact: everything, Base only: nothing.
+    expect(rows.filter((r) => presetPicks(hide, "exact", OPTIONS)[r.key].checked)).toHaveLength(rows.length - 4);
+    expect(rows.some((r) => presetPicks(hide, "base", OPTIONS)[r.key].checked)).toBe(false);
+  });
+
+  it("ticks a weapon's total DPS and the larger of its physical and elemental DPS", () => {
+    const w = (id: string, value: number): TradeRow => ({ key: `w-${id}`, group: "weapon", label: id, target: { kind: "equipment", id }, value, parts: [] });
+    const rows = [w("pdps", 299.6), w("edps", 14.8), w("dps", 314.4), w("aps", 1.4)];
+    expect(rows.filter((r) => importantRow(r, rows)).map((r) => r.key)).toEqual(["w-pdps", "w-dps"]);
   });
 
   it("ticks the modifiers instead of their totals, or both, when asked", () => {
@@ -163,7 +190,7 @@ describe("presets", () => {
 
   it("exact ticks everything at its value; base only ticks nothing", () => {
     const exact = presetPicks(found, "exact", OPTIONS);
-    expect(exact["t-pseudo.pseudo_total_elemental_resistance"]).toEqual({ checked: true, min: 42 });
+    expect(exact["t-pseudo.pseudo_total_elemental_resistance"]).toEqual({ checked: true, min: 18 });
     expect(checked(presetPicks(found, "base", OPTIONS))).toEqual([]);
   });
 });
@@ -459,6 +486,21 @@ describe("resistances", () => {
   /** The gloves with their fire resistance alone (no lightning rune). */
   const fireOnly = parseItem(rareGloves.replace("+18% to Lightning Resistance (rune)", "+30 to Evasion Rating (rune)"))!;
   const fireMod = (rows: TradeRow[]) => rows.find((r) => r.label.startsWith("+24(21-25)% to Fire Resistance"))!;
+
+  it("searches as many elemental resistances as the item, each from its weakest one", () => {
+    // The gloves: 18% Lightning (rune) and 24(21-25)% Fire (T5).
+    const found = tradeRows(parseItem(rareGloves)!, data);
+    const row = found.rows.find((r) => r.key === "t-pseudo.pseudo_total_elemental_resistance")!;
+    expect(row).toMatchObject({ label: "Elemental Resistance × {n}, each", labelVars: { n: 2 }, value: 18, floor: 18 });
+    const picks = presetPicks(found, "similar", OPTIONS);
+    expect(picks[row.key]).toMatchObject({ checked: true, min: 16 }); // 90% of 18
+    const { query } = tradeQuery(found, picks, OPTIONS, parseItem(rareGloves)!) as { query: { stats: { type: string; value?: { min: number }; filters: { id: string; value: { min?: number } }[] }[] } };
+    const count = query.stats.find((g) => g.type === "count" && g.value?.min === 2)!;
+    expect(count.filters.map((f) => f.id)).toEqual(["pseudo.pseudo_total_fire_resistance", "pseudo.pseudo_total_cold_resistance", "pseudo.pseudo_total_lightning_resistance"]);
+    expect(count.filters.every((f) => f.value.min === 16)).toBe(true);
+    // Not in the "and" group as a total.
+    expect(JSON.stringify(query.stats[0])).not.toContain("elemental_resistance");
+  });
 
   it("searches one element as total Elemental Resistance, or as itself when asked", () => {
     const any = tradeRows(fireOnly, data).rows;

@@ -688,11 +688,8 @@ async function searchTrade() {
       :options="settings?.trade"
       :league="league"
       :price-units="settings?.prices?.enabled ? settings.prices.units : []"
-      :rules="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
       :grade-rules="profileRules(settings)"
-      :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
       @frame="(c) => (frameColours = c)"
-      :score-levels="settings?.itemCheck?.tradeVerdicts !== false ? settings?.itemCheck?.levels : undefined"
       @back="toggleTrade"
       @layout="onLayout"
     />

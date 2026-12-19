@@ -114,10 +114,12 @@ describe("resistances: the elemental total, then each one", () => {
       expect(effects(x, y)).toEqual([]);
     }
   });
-  it("matches the price check's total", () => {
+  it("adds up the elements the price check searches", () => {
     const a = gear(["+20% to Fire Resistance", "+10% to all Elemental Resistances"], { runes: ["+12% to Cold Resistance"] });
-    const total = tradeRows(a, modData).rows.find(r => r.target.id === "pseudo.pseudo_total_elemental_resistance")!;
-    expect(compareTotals(a, gear([]), modData).find(r => r.id === "elemental")!.here).toBe(total.value);
+    // The price check: 3 resistances, each from the weakest (Lightning 10); here their sum, 30 + 22 + 10.
+    const row = tradeRows(a, modData).rows.find(r => r.target.id === "pseudo.pseudo_total_elemental_resistance")!;
+    expect(row).toMatchObject({ value: 10, labelVars: { n: 3 } });
+    expect(compareTotals(a, gear([]), modData).find(r => r.id === "elemental")!.here).toBe(62);
   });
   it("compares one element against another under the same total", () => {
     expect(table(gear(["+24% to Fire Resistance"]), gear(["+20% to Cold Resistance", "+22% to Lightning Resistance"]))).toEqual([

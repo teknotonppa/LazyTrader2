@@ -26,7 +26,10 @@ export interface TradeOptions {
   minPercent: number;
   /** Which listings (the trade site's "status"); Instant Buyout by default. */
   saleType: SaleType;
-  /** Pre-ticked: the modifiers from tier `tickTierMin` to tier `tickTier` (T1–T2 by default)… */
+  /**
+   * Pre-ticked: the modifiers from tier `tickTierMin` to tier `tickTier` (T1–T2 by default)…
+   * Not used in LazyTrader 2: "similar" ticks the important rows and the T1 modifiers (`importantRow`).
+   */
   tickTierMin: number;
   tickTier: number;
   /** …or, when the item has none, the modifiers in its N best tiers. */
@@ -50,8 +53,8 @@ export interface TradeOptions {
   /** Only items of at least this item level (what can still roll on them); set in the panel. */
   minItemLevel?: number;
   /**
-   * Fire, cold and lightning resistances: "any" element (one "total Elemental Resistance", even
-   * for one element, the element's modifier left unticked with "both") or the "same" ones.
+   * Fire, cold and lightning resistances: "any" element (as many resistances as the item, each
+   * from its weakest one, the element's modifier left unticked with "both") or the "same" ones.
    */
   resistances?: ResistanceSearch;
   /** Under this estimate, in Exalted Orbs, the price check says the item isn't worth listing (0: never). */
@@ -243,6 +246,12 @@ export interface TradeRow {
   /** The lowest value of the same tiers: a modifier's tier floor, a total's from its modifiers' floors. */
   floor?: number;
   tier?: number;
+  /** Values filled in the label when it is translated ("Elemental Resistance × {n}, each"). */
+  labelVars?: Record<string, number>;
+  /** Searched as "at least `n` of these stats, each from the value" (the trade site's count group). */
+  count?: { ids: string[]; n: number };
+  /** A modifier's English stat text, numbers as "#" ("# to spirit"): what buyers search it by. */
+  english?: string;
   /** Totals: the rows they add up. Modifiers: the totals they are counted in. */
   parts?: string[];
   partOf?: string[];
@@ -515,6 +524,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       range: x.range,
       floor: floorOf(x),
       tier: x.tier,
+      english: x.english,
       flag: x.flag || undefined,
       negative: (x.value < 0 && !x.reduced) || undefined,
     }));
@@ -594,21 +604,36 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   }
   // Life or Mana from attributes alone: no total row, the item has no Life or Mana of its own.
   for (const [id, t] of totals) if (!t.direct) totals.delete(id);
-  // Two elements or more, or any element: one "total Elemental Resistance" row instead of one per
-  // element. The elements sell alike, chaos (rarer) stays apart.
+  // Any element (LazyTrader 2): as many elemental resistances as the item, each from its weakest
+  // one, whatever the elements ("2 × 21%": 24% Lightning and 27% Cold find 30% Fire and 22% Cold
+  // too). A total would find one big resistance and small ones alike. The elements sell alike,
+  // chaos (rarer) stays apart; "same": each element on its own.
   const elementIds = ELEMENTS.map((e) => `pseudo.pseudo_total_${e}_resistance`).filter((id) => totals.has(id));
-  if (elementIds.length >= ((options.resistances ?? "any") === "any" ? 1 : 2)) {
-    const parts = [...new Set(elementIds.flatMap((id) => totals.get(id)!.parts))];
-    const value = elementIds.reduce((a, id) => a + totals.get(id)!.value, 0);
-    const floor = elementIds.reduce((a, id) => a + totals.get(id)!.floor, 0);
+  let elemental: TradeRow | undefined;
+  if (elementIds.length && (options.resistances ?? "any") === "any") {
+    const each = elementIds.map((id) => totals.get(id)!);
+    const parts = [...new Set(each.flatMap((t) => t.parts))];
     elementIds.forEach((id) => totals.delete(id));
-    totals.set("pseudo.pseudo_total_elemental_resistance", { label: "total Elemental Resistance", parts, value, floor });
+    const id = "pseudo.pseudo_total_elemental_resistance";
+    const n = elementIds.length;
+    elemental = {
+      key: `t-${id}`,
+      group: "total",
+      label: "Elemental Resistance × {n}, each",
+      labelVars: { n },
+      target: { kind: "stat", id },
+      count: { ids: ELEMENTS.map((e) => `pseudo.pseudo_total_${e}_resistance`), n },
+      value: round(Math.min(...each.map((t) => t.value))),
+      floor: round(Math.min(...each.map((t) => t.floor))),
+    };
+    linkTo(elemental, parts);
   }
   for (const [id, t] of totals) {
     const row: TradeRow = { key: `t-${id}`, group: "total", label: t.label, target: { kind: "stat", id }, value: round(t.value), floor: round(t.floor) };
     linkTo(row, t.parts);
     rows.push(row);
   }
+  if (elemental) rows.push(elemental);
 
   // Rune sockets, filled or not: a base with more is worth more (one Artificer's Orb each).
   if (item.sockets) {
@@ -645,12 +670,39 @@ export type Preset = "similar" | "exact" | "base";
 
 const isMod = (r: TradeRow) => r.group === "prefix" || r.group === "suffix";
 
-/** The tiers ticked by "similar": T`tickTierMin` to T`tickTier`, or the item's `bestTiers` best tiers when it has none of those. */
-export function tickedTiers(rows: TradeRow[], options: TradeOptions): Set<number> {
-  const tiers = [...new Set(rows.filter(isMod).map((r) => r.tier).filter((t): t is number => !!t))].sort((a, b) => a - b);
-  const min = Math.min(options.tickTierMin ?? 1, options.tickTier);
-  const good = tiers.filter((t) => t >= min && t <= options.tickTier);
-  return new Set(good.length ? good : tiers.slice(0, Math.max(0, options.bestTiers)));
+/** Totals buyers search by, whatever the tiers of their modifiers: life and resistances. */
+const IMPORTANT_TOTALS = /^pseudo\.pseudo_total_(?:life|elemental_resistance|(?:fire|cold|lightning|chaos)_resistance)$/;
+/**
+ * Modifiers buyers search by, whatever their tier. One list for every item: a modifier rolls
+ * only where it matters (movement speed on boots, spell modifiers on caster items).
+ */
+const IMPORTANT_MODS = [
+  /^# to level of all .*skills$/,
+  /^#% increased movement speed$/,
+  /^# to spirit$/,
+  /^#% increased spell damage$/,
+  /^#% increased cast speed$/,
+  /^#% increased attack speed$/,
+  /^#% increased rarity of items found$/,
+  /^# to maximum energy shield$/,
+];
+
+/**
+ * What "similar" ticks whatever the tier: life and resistance totals, an armour's defences, a
+ * weapon's total DPS and the larger of its physical and elemental DPS, and the modifiers buyers
+ * search by (`IMPORTANT_MODS`). A modifier counted in a total or a DPS goes with it (`ownRow`).
+ */
+export function importantRow(r: TradeRow, rows: TradeRow[]): boolean {
+  if (r.group === "defence") return true;
+  if (r.group === "total") return r.target.kind === "stat" && IMPORTANT_TOTALS.test(r.target.id);
+  if (r.group === "weapon") {
+    if (r.key === "w-dps") return true;
+    const value = (key: string) => rows.find((x) => x.key === key)?.value ?? 0;
+    if (r.key === "w-pdps") return value("w-pdps") >= value("w-edps");
+    if (r.key === "w-edps") return value("w-edps") > value("w-pdps");
+    return false;
+  }
+  return isMod(r) && !!r.english && IMPORTANT_MODS.some((re) => re.test(r.english!));
 }
 
 /** The picks of a preset: similar (by tier, values a bit lowered), exact (all, exact values) or base only. */
@@ -660,8 +712,13 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
   // "Similar" from the tier's floor: any roll of the same tiers. Not for a unique, whose rolled
   // lines are what tell copies apart.
   const byFloor = preset === "similar" && !!options.tierFloor && !found.unique;
-  const tiers = tickedTiers(found.rows, options);
-  const wanted = (r: TradeRow) => (preset === "exact" ? true : r.tier !== undefined && tiers.has(r.tier));
+  // Other modifiers: their best tier only (LazyTrader 2; the tier range options are not used).
+  const wanted = (r: TradeRow) => (preset === "exact" ? true : r.tier === 1);
+  // With "modifiers only", an important total's modifiers instead of the total; with "both", as well.
+  const important = (r: TradeRow): boolean =>
+    r.parts
+      ? totals !== "mods" && importantRow(r, found.rows)
+      : importantRow(r, found.rows) || (totals !== "total" && !!r.partOf?.some((k) => byKey.get(k)?.group === "total" && importantRow(byKey.get(k)!, found.rows)));
   const totals = options.totals ?? "total";
   /** A modifier is ticked itself when it counts in nothing, or when the user wants the modifiers too. */
   // Any element: a fire, cold or lightning modifier isn't ticked itself with "both" in Similar,
@@ -690,9 +747,9 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       checked = r.parts ? totalTicked(r, line) : line(r) && ownRow(r);
     } else if (preset !== "base") {
       if (r.parts) {
-        checked = totalTicked(r, (part) => isMod(part) && wanted(part));
+        checked = important(r) || totalTicked(r, (part) => isMod(part) && wanted(part));
       } else if (isMod(r)) {
-        checked = ownRow(r) && wanted(r);
+        checked = ownRow(r) && (important(r) || wanted(r));
       } else if (r.group === "open") {
         // A Magic item is a crafting base: its free slots are much of its worth. A Rare one is
         // priced by its modifiers: asking for a free slot would leave out most items like it.
@@ -761,6 +818,8 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (p.min !== undefined && Number.isFinite(p.min)) value.min = p.min;
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
     if (r.target.kind === "equipment") equipment[r.target.id] = value;
+    else if (r.count)
+      either.push({ type: "count", value: { min: r.count.n }, filters: r.count.ids.map((id) => ({ id, value, disabled: false })) });
     else if (r.target.alts)
       either.push({ type: "count", value: { min: 1 }, filters: [r.target.id, ...r.target.alts].map((id) => ({ id, value, disabled: false })) });
     else {

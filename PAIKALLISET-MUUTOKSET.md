@@ -70,6 +70,31 @@ versioon on muutettu ja miksi.
    - **Saman myyjän listaukset yhdellä rivillä** (1.0.2): myyjän halvin listaus, perässä "×3" ja
      vihjeessä kaikki hänen hintansa. Arvio laskee myyjältä saman halvimman (ennen: ensimmäisen
      trade-sivun järjestyksessä).
+   - **Ruksaus: tärkeät statsit aina, muut vain T1** (1.0.3): Similar ruksaa aina life- ja
+     resistanssisummat, panssarin defencet, aseen total DPS:n ja suuremman physical/elemental
+     DPS:n sekä modit, joilla ostajat hakevat (+skills, movement speed, spirit, spell damage, cast
+     speed, attack speed, rarity, max ES; `IMPORTANT_MODS`/`importantRow` trade.ts:ssä). Muut modit
+     vain T1 (Thorns T2 ei enää ruksaudu). Tekijän "T1–T2, muuten N parasta tieriä" -sääntö ja sen
+     asetukset (tickTierMin/tickTier/bestTiers) eivät ole käytössä; asetusrivi piilotettu.
+   - **Resistanssit "N × kukin vähintään X"** (1.0.3): "Any element" -tilassa summarivi
+     "total Elemental Resistance" on korvattu rivillä "Elemental Resistance × 2, each": trade-sivun
+     count-haku "vähintään N elementtiresistiä (fire/cold/lightning pseudo-summat), kukin ≥ heikoimman
+     lattia" (`count` ja `labelVars` TradeRow:ssa, `rowName` TradePanelissa). Syy: summa löysi myös
+     itemit, joissa yksi iso resisti ja pienet muut. Avain pysyy `t-pseudo.pseudo_total_elemental_resistance`.
+     "Same"-tilassa jokainen elementti on oma rivinsä (tekijällä 2+ elementtiä yhdistettiin summaksi).
+   - **Haun tila ja välimuisti** (1.0.3): nappi kertoo "Searching…" / "Fetching listings…", ja
+     jos trade-sivu vastaa yli 3 s, napin alle tulee "The trade site is answering slowly…"
+     (`timed` TradePanelissa). Saman itemin automaattinen haku (sama liiga, rastit ja listausmäärä)
+     minuutin sisällä näytetään tallesta ilman pyyntöjä (`search-cache.ts`, merkintä "· saved");
+     oma "Search prices" kysyy aina trade-sivulta. Syy: trade-sivu vastasi 19.12. noin 5 s per
+     pyyntö (mitattu, ei rajoitusta päällä), eli hinnan haku kesti noin 10 s.
+   - **Oma User-Agent** (1.0.3): trade-sivu, poe.ninja ja GitHub saavat
+     `LazyTrader2/<versio> (github.com/teknotonppa/LazyTrader2)` tekijän tunnisteen sijaan
+     (`user_agent.rs`, asetetaan käynnistyksessä tuotenimen mukaan).
+   - **Gear score pois hintatsekistä** (1.0.3): OverlayView ei anna TradePanelille gear score
+     -sääntöjä eikä arvioita (pisteet, värit ja himmennys pois; hinta on hintatsekin asia). Item
+     checkissä gear score toimii kuten tekijällä. Item check -asetuksista piilotettu hintatsekin
+     väritys, listausten ulkoasuvalinnat ja itemityyppilistan "Price check" -sarake.
    - **Listaukset poe.ninjan arvon mukaan:** lista järjestetään halvimmasta alkaen poe.ninjan
      kursseilla (kuten arvio), ei trade-sivun järjestyksessä; arvion laskemat listaukset ovat siis
      ylimpinä. Ilman poe.ninja-hintoja järjestys on trade-sivun.

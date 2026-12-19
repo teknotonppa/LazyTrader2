@@ -7,7 +7,8 @@ import { listingItem, type ListingItem } from "../item/listing-item";
 import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers } from "../item/possible-mods";
-import { computed, h, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, h, nextTick, onUnmounted, ref, toRaw, watch } from "vue";
+import { cachedSearch, rememberSearch } from "../item/search-cache";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { modData } from "../mod-data";
@@ -172,10 +173,15 @@ const statsIgnored = computed(() => {
 const collapsed = ref(false);
 watch([collapsed, showCounted], () => nextTick(() => emit("layout")));
 
-const labelOf = (r: TradeRow) => found.value.rows.find((x) => x.key === r.key)?.label ?? r.key;
+/** A row's name, translated, with its numbers ("Elemental Resistance × 2, each"). */
+const rowName = (r: TradeRow) => t(r.label, r.labelVars);
+const labelOf = (r: TradeRow) => {
+  const row = found.value.rows.find((x) => x.key === r.key);
+  return row ? rowName(row) : r.key;
+};
 /** "counted in Evasion Rating", for a modifier searched through a total or a defence. */
 const countedIn = (r: TradeRow) =>
-  r.partOf?.length ? t("Counted in {totals}", { totals: r.partOf.map((k) => t(labelOf({ key: k } as TradeRow))).join(", ") }) : "";
+  r.partOf?.length ? t("Counted in {totals}", { totals: r.partOf.map((k) => labelOf({ key: k } as TradeRow)).join(", ") }) : "";
 /** Every tier of each of the item's modifiers (as in the item view), for the rows' hover text. */
 const modTiers = computed(() => currentModTiers(props.item, modData));
 /** A modifier row's hover text: what it's counted in, then every tier of its family. */
@@ -280,6 +286,8 @@ type SearchResults = {
   query: string;
   /** What the search asked for, as it was sent ("any Body Armour · # to maximum Life ≥ 80"…). */
   compared: string[];
+  /** The same search less than a minute ago, shown again without asking the trade site. */
+  cached?: boolean;
 };
 const results = ref<SearchResults | null>(null);
 /** The user saved their trade-site login: Instant Buyout prices get a Travel to Hideout button. */
@@ -301,6 +309,22 @@ function toggleItem(l: Listing) {
 }
 const loading = ref(false);
 const priceError = ref("");
+/** What the running search waits for: the search itself, or its listings. */
+const phase = ref<"search" | "fetch">("search");
+/** The trade site has taken over `SLOW_MS` for the running request. */
+const slow = ref(false);
+const SLOW_MS = 3000;
+/** A request to the trade site, with `slow` set while it takes long. */
+async function timed<T>(request: Promise<T>): Promise<T> {
+  slow.value = false;
+  const timer = setTimeout(() => (slow.value = true), SLOW_MS);
+  try {
+    return await request;
+  } finally {
+    clearTimeout(timer);
+    slow.value = false;
+  }
+}
 /** The ticks changed since the prices were searched. */
 const stale = computed(() => !!results.value && results.value.query !== JSON.stringify(currentQuery()));
 
@@ -312,8 +336,9 @@ async function fetchMore() {
   r.fetched += next.length;
   if (!next.length) return;
   loading.value = true;
+  phase.value = "fetch";
   try {
-    const raw = await invoke<any[]>("trade_fetch", { searchId: r.id, ids: next });
+    const raw = await timed(invoke<any[]>("trade_fetch", { searchId: r.id, ids: next }));
     // Another item's search started meanwhile: this reply is no longer wanted.
     if (results.value !== r) return;
     r.listings.push(
@@ -377,19 +402,19 @@ async function searchPrices(auto = false) {
   loosened.value = null;
   const run = ++searchRun;
   const canLoosen = auto && (opts.value.autoLoosen ?? true) && !found.value.unique;
-  if (!canLoosen) return runSearch(() => true);
+  if (!canLoosen) return runSearch(() => true, auto);
   loosening.value = true;
   try {
     const restore = saveFilters();
     const more = (total: number, step: number) => step < MAX_LOOSENING && total < FEW && !!nextLoosening();
-    await runSearch((total) => !more(total, 0));
+    await runSearch((total) => !more(total, 0), true);
     const dropped: string[] = [];
     while (run === searchRun && results.value && !priceError.value && more(results.value.total, dropped.length)) {
       const next = nextLoosening()!;
       next.drop();
       dropped.push(next.label);
       const step = dropped.length;
-      await runSearch((total) => !more(total, step));
+      await runSearch((total) => !more(total, step), true);
     }
     if (run === searchRun && dropped.length) loosened.value = { dropped, restore };
   } finally {
@@ -409,25 +434,46 @@ function undoLoosening() {
 /** Counts the searches: a newer one (another item) makes the replies of older ones obsolete. */
 const latest = latestSearch();
 
-/** One search, then its listings when `fetchIf` says so for the number of results. */
-async function runSearch(fetchIf: (total: number) => boolean) {
+/**
+ * One search, then its listings when `fetchIf` says so for the number of results. `reusable`: an
+ * item's first search, shown from the same search made less than a minute ago if there is one
+ * (the user's own Search prices always asks the trade site).
+ */
+async function runSearch(fetchIf: (total: number) => boolean, reusable = false) {
   const query = currentQuery();
   // As the search is sent: the ticks may change while it runs.
   const compared = comparedWith();
+  // The listings chosen in the options: 10 a request.
+  const wanted = opts.value.listings === 20 ? 20 : 10;
+  // The same search less than a minute ago (the same item checked again): at once, no request.
+  const key = JSON.stringify([props.league, wanted, query]);
+  const hit = reusable ? cachedSearch<Listing>(key) : undefined;
+  const reuse = hit && (hit.listings.length > 0 || hit.total === 0 || !fetchIf(hit.total)) ? hit : undefined;
   await latest(
-    () => invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query }),
+    async () => {
+      if (reuse) return { id: reuse.id, total: reuse.total, result: reuse.ids };
+      phase.value = "search";
+      return timed(invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query }));
+    },
     async (r) => {
     results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query), compared };
     // The reactive copy, the one results.value gives back: compared below.
     const res = results.value;
-    if (!fetchIf(r.total)) return;
-    // The listings chosen in the options: 10 a request.
-    const wanted = opts.value.listings === 20 ? 20 : 10;
-    // Your own listings are left out: one more request when they took room (3 at most).
-    for (let i = 0; i < 3 && results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value; i++) {
-      await fetchMore();
+    if (reuse) {
+      res.listings.push(...reuse.listings);
+      res.fetched = reuse.fetched;
+      res.cached = true;
+      return;
     }
-    res.listings.splice(wanted);
+    if (fetchIf(r.total)) {
+      // Your own listings are left out: one more request when they took room (3 at most).
+      for (let i = 0; i < 3 && results.value === res && res.listings.length < wanted && res.fetched < res.ids.length && !priceError.value; i++) {
+        await fetchMore();
+      }
+      res.listings.splice(wanted);
+    }
+    if (results.value === res && !priceError.value)
+      rememberSearch(key, { id: res.id, total: res.total, ids: [...res.ids], listings: toRaw(res.listings).map((l) => toRaw(l)), fetched: res.fetched });
     },
     { loading: (value) => { loading.value = value; }, error: (error) => { priceError.value = error ? errorText(error) : ""; } },
   );
@@ -556,7 +602,7 @@ function comparedWith(): string[] {
   for (const r of f.rows) {
     const p = picks.value[r.key];
     if (!p?.checked) continue;
-    const name = isComputed(r) ? t(r.label) : r.label.replace(/[+-]?\d+(?:[.,]\d+)?(?:\([^)]*\))?/g, "#");
+    const name = isComputed(r) ? rowName(r) : r.label.replace(/[+-]?\d+(?:[.,]\d+)?(?:\([^)]*\))?/g, "#");
     const bounds = r.flag ? "" : `${p.min !== undefined ? ` ≥ ${p.min}` : ""}${p.max !== undefined ? ` ≤ ${p.max}` : ""}`;
     out.push(name + bounds);
   }
@@ -595,7 +641,7 @@ function activeFilters(): Filter[] {
     out.push({ key: "level", label: t("Requires level {n} or less", { n: levelLimit.value }), drop: () => (maxRequiredLevel.value = false) });
   for (const row of found.value.rows) {
     if (!picks.value[row.key]?.checked) continue;
-    const label = isComputed(row) ? `${t(row.label)}: ${shownValue(row)}` : row.label;
+    const label = isComputed(row) ? `${rowName(row)}: ${shownValue(row)}` : row.label;
     out.push({ key: row.key, label, drop: () => toggle(row), rank: looseningRank(row) });
   }
   return out;
@@ -707,7 +753,7 @@ function openListing(l: Listing) {
       <span v-if="statsIgnored" class="chip ignored" :title="t('No modifier or stat is ticked: the search is for the base alone.')">{{ t("Stats ignored") }}</span>
       <label v-for="r in socketRows" :key="r.key" class="chip" :class="{ on: picks[r.key]?.checked }">
         <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
-        {{ t(r.label) }} ≥
+        {{ rowName(r) }} ≥
         <input class="level" type="number" min="0" :value="picks[r.key]?.min" @change="setBound(r, 'min', ($event.target as HTMLInputElement).value)" @click.stop />
       </label>
     </div>
@@ -723,7 +769,7 @@ function openListing(l: Listing) {
         <label class="line">
           <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
           <span class="text">
-            <template v-if="isComputed(r)">{{ t(r.label) }}: <strong>{{ shownValue(r) }}</strong></template>
+            <template v-if="isComputed(r)">{{ rowName(r) }}: <strong>{{ shownValue(r) }}</strong></template>
             <template v-else>{{ r.label }}</template>
             <span
               v-if="r.note === 'Q20'"
@@ -790,17 +836,19 @@ function openListing(l: Listing) {
 
     <footer class="actions">
       <button class="primary" :disabled="loading || loosening" @click="searchPrices()">
-        {{ loading || loosening ? t("Searching…") : t("Search prices") }} ({{ checkedCount }})
+        {{ loading || loosening ? t(phase === "fetch" ? "Fetching listings…" : "Searching…") : t("Search prices") }} ({{ checkedCount }})
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>
       <button @click="emit('back')">{{ t("Back to the mods") }}</button>
     </footer>
+    <p v-if="slow && (loading || loosening)" class="slow">{{ t("The trade site is answering slowly…") }}</p>
 
     <section v-if="results || priceError" class="prices">
       <p v-if="priceError" class="error">{{ priceError }}</p>
       <template v-if="results">
         <p class="total">
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
+          <span v-if="results.cached" class="cached" :title="t('The same search less than a minute ago: shown again without asking the trade site. Search prices to ask it again.')">· {{ t("saved") }}</span>
           <span v-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
         </p>
         <p
@@ -1066,4 +1114,6 @@ tr.dim { opacity: 0.45; }
 .listed-score { margin: 0.1rem 0 0.2rem; color: var(--verdict, #8fc8e8); font-weight: 600; }
 .listed .pts { color: #8fc8e8; font-size: 0.85em; margin-left: 0.4em; }
 .own-score { margin: 0.2rem 0 0.3rem; font-size: 0.95em; }
+.slow { margin: 0.3rem 0 0; font-size: 0.85em; color: #f0a65a; }
+.cached { opacity: 0.6; font-weight: normal; }
 </style>

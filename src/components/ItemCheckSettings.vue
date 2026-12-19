@@ -4,11 +4,11 @@
 // (the same rules as clicking a tier in the overlay).
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { applyChanges, getSettings, saveSettings, type Changes, type FrameSpot, type ListingLook, type ScoreLevel, type Settings } from "../settings";
+import { applyChanges, getSettings, saveSettings, type Changes, type FrameSpot, type ScoreLevel, type Settings } from "../settings";
 import { modData, readItem } from "../mod-data";
 import { frenchModText } from "../item/french";
 import { activeProfile, withProfile } from "../item/map-check";
-import { DEFAULT_SKIP, NO_RULES, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, listingLook, verdictColor, rangeLabel, ruleClasses, ruleFamilies, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
+import { DEFAULT_SKIP, NO_RULES, UNIQUE_TYPE, itemVerdict, scoreSkipped, scoreTypes, verdictColor, rangeLabel, ruleClasses, ruleFamilies, withRule, type ItemRules, type RuleMode, type RuleRanges } from "../item/item-rules";
 import TierMarks from "./TierMarks.vue";
 import { WEAPON_SLOTS, inactiveSlot, slotTitle } from "../item/gear-slots";
 import { language, t } from "../i18n";
@@ -249,7 +249,7 @@ onUnmounted(() => unlisten?.());
           <span>
             <span class="name">{{ t("Gear score") }}</span>
             <span class="help">{{
-              t("Every modifier's tiers are worth points: 100 for T1, 90 for T2, 80 for T3… The item's score is the sum of its modifiers' points, shown at the top of the item with a verdict, and on the price check's listings. Change a modifier's points in its \"pts\" box (the best tier's points, each lower tier 10% less; \"per tier\" to type them one by one, 0 to ignore it).")
+              t("Every modifier's tiers are worth points: 100 for T1, 90 for T2, 80 for T3… The item's score is the sum of its modifiers' points, shown at the top of the item with a verdict. Change a modifier's points in its \"pts\" box (the best tier's points, each lower tier 10% less; \"per tier\" to type them one by one, 0 to ignore it).")
             }}</span>
             <span class="endgame">{{ t(ENDGAME_WARNING) }}</span>
           </span>
@@ -265,38 +265,22 @@ onUnmounted(() => unlisten?.());
             <input type="text" inputmode="decimal" class="min" :value="l.min ?? ''" :placeholder="t('no min')" @change="setLevel(i, { min: numberOrNull(($event.target as HTMLInputElement).value) })" />
             <span class="to">{{ t("to") }}</span>
             <input type="text" inputmode="decimal" class="min" :value="l.max ?? ''" :placeholder="t('no max')" @change="setLevel(i, { max: numberOrNull(($event.target as HTMLInputElement).value) })" />
-            <select
-              v-if="settings.itemCheck?.tradeVerdicts !== false"
-              class="look"
-              :value="listingLook({ rank: i, of: levels.length, listing: l.listing })"
-              :title="t('How the price check shows listings with this verdict')"
-              @change="setLevel(i, { listing: ($event.target as HTMLSelectElement).value as ListingLook })"
-            >
-              <option value="highlight">{{ t("Listings highlighted") }}</option>
-              <option value="normal">{{ t("Listings normal") }}</option>
-              <option value="dim">{{ t("Listings dimmed") }}</option>
-            </select>
           </span>
         </div>
-        <label v-if="!!settings.itemCheck?.showScore" class="check sub">
-          <input type="checkbox" :checked="settings.itemCheck?.tradeVerdicts !== false" @change="saveScore({ tradeVerdicts: settings.itemCheck?.tradeVerdicts === false })" />
-          <span>{{ t("Colour the price check's listings by these verdicts (each verdict's listings highlighted, normal or dimmed, as chosen above)") }}</span>
-        </label>
         <details v-if="!!settings.itemCheck?.showScore" class="skip">
           <summary>
             {{ t("Item types left out") }}
-            <span class="help">{{ t("{a} from the gear score, {b} from the price check", { a: skipList('scoreSkip').length, b: skipList('tradeSkip').length }) }}</span>
+            <span class="help">{{ skipList('scoreSkip').length }}</span>
           </summary>
-          <p class="help">{{ t("A type left out of the gear score gets no score or verdict (flasks and charms would always look bad, for example); left out of the price check, its listings are neither scored nor coloured. Left out of both by default: uniques (hard to scale), charms, flasks and coins.") }}</p>
+          <p class="help">{{ t("A type left out of the gear score gets no score or verdict (flasks and charms would always look bad, for example). Left out by default: uniques (hard to scale), charms, flasks and coins.") }}</p>
           <table>
             <thead>
-              <tr><th></th><th>{{ t("Gear score") }}</th><th>{{ t("Price check") }}</th></tr>
+              <tr><th></th><th>{{ t("Gear score") }}</th></tr>
             </thead>
             <tbody>
               <tr v-for="type in skipTypes" :key="type" :class="{ unique: type === UNIQUE_TYPE }">
                 <td>{{ type === UNIQUE_TYPE ? t("Uniques (every type)") : type === "Coins" ? t("Coins (Prospero's Coin)") : type }}</td>
                 <td><input type="checkbox" :checked="!skipList('scoreSkip').includes(type)" :title="t('Counted in the gear score')" @change="toggleSkip('scoreSkip', type)" /></td>
-                <td><input type="checkbox" :checked="!skipList('tradeSkip').includes(type)" :title="t('Scored and coloured in the price check')" @change="toggleSkip('tradeSkip', type)" /></td>
               </tr>
             </tbody>
           </table>

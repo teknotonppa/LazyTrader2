@@ -46,10 +46,6 @@ async function update(change: Partial<Settings["trade"]>) {
   await saveSettings({ trade: change });
 }
 
-/** From / to: kept in order (from T4 to T2 becomes T2 to T4). */
-function setTierRange(from: number, to: number) {
-  update({ tickTierMin: Math.min(from, to), tickTier: Math.max(from, to) });
-}
 
 function setClose(event: Event) {
   closePercent.value = Number((event.target as HTMLInputElement).value);
@@ -162,7 +158,7 @@ onUnmounted(() => unlisten?.());
       <div class="row">
         <span class="name" :title="t('The elements sell alike. Chaos Resistance is always searched on its own.')">{{ t("Fire, cold and lightning resistances") }}</span>
         <select :value="trade().resistances ?? 'any'" @change="update({ resistances: ($event.target as HTMLSelectElement).value as ResistanceSearch })">
-          <option value="any" :title="t('Any element: searched as total Elemental Resistance (30% Lightning finds 30% Fire too)')">{{ t("Any element") }}</option>
+          <option value="any" :title="t('Any element: as many resistances as the item, each at least its weakest one (30% Lightning finds 30% Fire too)')">{{ t("Any element") }}</option>
           <option value="same">{{ t("The same elements as the item") }}</option>
         </select>
       </div>
@@ -173,27 +169,6 @@ onUnmounted(() => unlisten?.());
           <option value="all">{{ t("All of them") }}</option>
           <option value="none">{{ t("None: searched by its name only") }}</option>
         </select>
-      </div>
-      <div class="row">
-        <span class="name" :title="t('When the item has no modifier of these tiers. For example with 2 best tiers, an item with T4, T3 and T9 modifiers gets its T3 and T4 ones ticked.')">{{ t("Modifiers ticked at first (price check, Alt + F)") }}</span>
-        <span>T</span>
-        <select :value="trade().tickTierMin" @change="setTierRange(Number(($event.target as HTMLSelectElement).value), trade().tickTier)">
-          <option v-for="n in 10" :key="n" :value="n">{{ n }}</option>
-        </select>
-        <span>–</span>
-        <select :value="trade().tickTier" @change="setTierRange(trade().tickTierMin, Number(($event.target as HTMLSelectElement).value))">
-          <option v-for="n in 10" :key="n" :value="n">{{ n }}</option>
-        </select>
-        <span>{{ t("otherwise the item's") }}</span>
-        <input
-          class="count"
-          type="number"
-          min="0"
-          max="20"
-          :value="trade().bestTiers"
-          @change="update({ bestTiers: Math.max(0, Math.min(20, Math.round(Number(($event.target as HTMLInputElement).value) || 0))) })"
-        />
-        <span>{{ t("best tiers (0: none)") }}</span>
       </div>
       <p class="name next" :title="t('Only these total rows, never the modifiers themselves. Unticked: a total is ticked when one of its modifiers is.')">{{ t("Totals always ticked, whatever the tiers of their modifiers") }}</p>
       <div class="checks">

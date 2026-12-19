@@ -17,6 +17,7 @@ mod trade;
 mod trade_session;
 mod tray;
 mod upstream;
+mod user_agent;
 mod win;
 
 use serde::Serialize;
@@ -324,7 +325,8 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             log::init(&handle);
-            log::line(format!("LazyPoe2 {} started.", handle.package_info().version));
+            log::line(format!("{} {} started.", handle.package_info().name, handle.package_info().version));
+            user_agent::set(&handle.package_info().name, &handle.package_info().version.to_string());
             crash::install(&handle);
             tray::create(app)?;
             // Local version: its own name (tauri.local.json's productName) in the windows' titles.

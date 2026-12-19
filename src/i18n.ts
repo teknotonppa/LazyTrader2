@@ -143,7 +143,7 @@ const FR: Record<string, string> = {
   "Border": "Bordure",
   "Already used by the other colour": "Déjà utilisé par l'autre couleur",
   "Off": "Non",
-  "Every modifier's tiers are worth points: 100 for T1, 90 for T2, 80 for T3… The item's score is the sum of its modifiers' points, shown at the top of the item with a verdict, and on the price check's listings. Change a modifier's points in its \"pts\" box (the best tier's points, each lower tier 10% less; \"per tier\" to type them one by one, 0 to ignore it).": "Les tiers de chaque modificateur valent des points : 100 pour T1, 90 pour T2, 80 pour T3… Le score de l'objet est la somme des points de ses modificateurs, affiché en haut de l'objet avec un verdict, et sur les annonces du price check. Changez les points d'un modificateur dans sa case « pts » (les points du meilleur tier, chaque tier en dessous 10 % de moins ; « par tier » pour les taper un par un, 0 pour l'ignorer).",
+  "Every modifier's tiers are worth points: 100 for T1, 90 for T2, 80 for T3… The item's score is the sum of its modifiers' points, shown at the top of the item with a verdict. Change a modifier's points in its \"pts\" box (the best tier's points, each lower tier 10% less; \"per tier\" to type them one by one, 0 to ignore it).": "Les tiers de chaque modificateur valent des points : 100 pour T1, 90 pour T2, 80 pour T3… Le score de l'objet est la somme des points de ses modificateurs, affiché en haut de l'objet avec un verdict. Changez les points d'un modificateur dans sa case « pts » (les points du meilleur tier, chaque tier en dessous 10 % de moins ; « par tier » pour les taper un par un, 0 pour l'ignorer).",
   "Gear score: points of the best tier (T1), 100 when empty. Each lower tier gets 10% of them less.": "Score d'équipement : points du meilleur tier (T1), 100 si vide. Chaque tier en dessous en a 10 % de moins.",
   "Bad up to 300, Good from 300 to 420, Awesome from 420": "Mauvais jusqu'à 300, Bon de 300 à 420, Excellent dès 420",
   "Default values": "Valeurs par défaut",
@@ -169,7 +169,7 @@ const FR: Record<string, string> = {
   "Counted in the gear score": "Compté dans le score d'équipement",
   "Scored and coloured in the price check": "Noté et coloré dans le price check",
   "{n} not scored (types left out)": "{n} sans score (types exclus)",
-  "A type left out of the gear score gets no score or verdict (flasks and charms would always look bad, for example); left out of the price check, its listings are neither scored nor coloured. Left out of both by default: uniques (hard to scale), charms, flasks and coins.": "Un type exclu du score d'équipement n'a ni score ni verdict (les flacons et les charmes paraîtraient toujours mauvais, par exemple) ; exclu du price check, ses annonces ne sont ni notées ni colorées. Exclus des deux par défaut : les uniques (difficiles à noter), les charmes, les flacons et les pièces.",
+  "A type left out of the gear score gets no score or verdict (flasks and charms would always look bad, for example). Left out by default: uniques (hard to scale), charms, flasks and coins.": "Un type exclu du score d'équipement n'a ni score ni verdict (les flacons et les charmes paraîtraient toujours mauvais, par exemple). Exclus par défaut : les uniques (difficiles à noter), les charmes, les flacons et les pièces.",
   "⚠ An endgame feature: the scores are made for high-level items. While levelling, almost everything you find will show as \"Bad gear\", which doesn't mean it is: a low-level item has low tiers by nature and can be the best you can get. Turn the gear score off while levelling if it gets in your way.": "⚠ Une fonction de fin de jeu : les scores sont pensés pour les objets de haut niveau. Pendant le leveling, presque tout ce que vous trouverez sera marqué « mauvais équipement », ce qui ne veut pas dire qu'il l'est : un objet de bas niveau a des tiers bas par nature et peut être le meilleur que vous puissiez avoir. Désactivez le score pendant le leveling s'il vous gêne.",
   "Set {n} · main hand": "Set {n} · main droite",
   "Set {n} · off hand": "Set {n} · main gauche",
@@ -754,8 +754,8 @@ const FR: Record<string, string> = {
     "Bien moins cher que les autres et sans achat instantané : souvent pas une vraie offre, écarté de l'estimation",
   "Its value by poe.ninja's rates, as the estimate counts it": "Sa valeur aux taux de poe.ninja, comme l'estimation la compte",
   "Fire, cold and lightning resistances": "Résistances au feu, au froid et à la foudre",
-  "Any element: searched as total Elemental Resistance (30% Lightning finds 30% Fire too)":
-    "N'importe quel élément : cherchées en Résistance élémentaire totale (30 % foudre trouve aussi 30 % feu)",
+  "Any element: as many resistances as the item, each at least its weakest one (30% Lightning finds 30% Fire too)":
+    "N'importe quel élément : autant de résistances que l'objet, chacune au moins sa plus faible (30 % de foudre trouve aussi 30 % de feu)",
   "The same elements as the item": "Les mêmes éléments que l'objet",
   "The elements sell alike. Chaos Resistance is always searched on its own.":
     "Les éléments se vendent pareil. La résistance au chaos est toujours cherchée à part.",
@@ -802,6 +802,12 @@ const FR: Record<string, string> = {
   "total maximum Mana": "Mana maximal total",
   "total maximum Energy Shield": "Bouclier d'énergie maximal total",
   "total Elemental Resistance": "Résistance élémentaire totale",
+  "Elemental Resistance × {n}, each": "Résistance élémentaire × {n}, chacune",
+  "Fetching listings…": "Récupération des annonces…",
+  "The trade site is answering slowly…": "Le site d'échange répond lentement…",
+  "saved": "gardée",
+  "The same search less than a minute ago: shown again without asking the trade site. Search prices to ask it again.":
+    "La même recherche il y a moins d'une minute : affichée de nouveau sans interroger le site d'échange. Chercher les prix pour l'interroger de nouveau.",
   "Fire Resistance": "Résistance au feu",
   "Cold Resistance": "Résistance au froid",
   "Lightning Resistance": "Résistance à la foudre",

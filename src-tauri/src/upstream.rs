@@ -23,7 +23,7 @@ pub struct Upstream {
 #[tauri::command]
 pub async fn upstream_release() -> Result<Upstream, String> {
     let client = reqwest::Client::builder()
-        .user_agent(concat!("LazyTrader2/", env!("CARGO_PKG_VERSION")))
+        .user_agent(crate::user_agent::get())
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?;
