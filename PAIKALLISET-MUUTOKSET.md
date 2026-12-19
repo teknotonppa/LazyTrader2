@@ -62,6 +62,11 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      myös rarella, modit modeittain (ei totaleina); Levelling = requires level ≤ itemin taso, kaikki
      baset ja harvinaisuudet, ei ilvl- eikä vapaiden paikkojen rajausta. Oletus "Auto": Normal/Magic →
      Crafting base, muut → Sell (Options → Price check → Profile at first). Koskee myös Alt+T:tä.
+   - **Sell ja levutustavara:** jos item vaatii alle tason 65 (`LEVELLING_LEVEL` tiedostossa
+     `src/item/trade.ts`), Sell ruksaa "Requires level N or less". Syy: tällaisen itemin ostaja on
+     levuttaja, eikä hänelle kilpaile korkeamman tason tavara. Esim. 300 pDPS:n 2H-miekka (req 54) oli
+     ilman rajaa ~4 c (vertailussa tuhansia endgame-miekkoja), rajan kanssa ~20 c. Vähintään 65:n
+     itemeihin Sell ei rajaa tasoa, Crafting base ei koskaan.
    - **"Ei kannata myydä":** arvio alle rajan (Options → Price check, oletus 2 ex, 0 = pois) →
      keltainen huomautus.
    - **Löysennysnapit:** 0 tulosta → nappi jokaisesta päällä olevasta rajauksesta; painallus poistaa

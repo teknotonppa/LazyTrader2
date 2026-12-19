@@ -568,7 +568,8 @@ const FR: Record<string, string> = {
   Sell: "Vente",
   "Crafting base": "Base de craft",
   Levelling: "Leveling",
-  "Its price, to sell it: as the options say": "Son prix, pour le vendre : comme le disent les options",
+  "Its price, to sell it: as the options say; gear needing under level 65 against what the same level can wear":
+    "Son prix, pour le vendre : comme le disent les options ; un équipement demandant moins du niveau 65 face à ce que ce niveau peut porter",
   "The same base and rarity, item level or more, open slots, the modifiers themselves":
     "La même base et rareté, niveau d'objet ou plus, emplacements libres, les modificateurs eux-mêmes",
   "Gear to buy while levelling: any base or rarity, needing its level or less":

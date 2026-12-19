@@ -531,8 +531,17 @@ describe("profiles", () => {
   });
 
   it("gives the panel's filters at first", () => {
-    expect(startFilters(gloves, withProfile(OPTIONS, "sell"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: undefined });
+    expect(startFilters(gloves, withProfile(OPTIONS, "sell"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: 61 });
     expect(startFilters(gloves, withProfile(OPTIONS, "craft"))).toEqual({ minItemLevel: 71, maxRequiredLevel: undefined });
     expect(startFilters(sword, withProfile(OPTIONS, "level"))).toEqual({ minItemLevel: undefined, maxRequiredLevel: 37 });
+  });
+
+  it("Sell: needing under level 65, only gear the same level can wear; endgame gear any", () => {
+    const bow = parseItem(rareCrossbow)!;
+    expect(bow.requiredLevel).toBe(75);
+    expect(startFilters(bow, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBeUndefined();
+    expect(startFilters(bow, withProfile(OPTIONS, "level")).maxRequiredLevel).toBe(75);
+    expect(startFilters(parseItem(rareGloves.replace("Level 61", "Level 65"))!, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBeUndefined();
+    expect(startFilters(sword, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBe(37);
   });
 });

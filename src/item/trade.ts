@@ -62,8 +62,11 @@ export interface TradeOptions {
   openSlots?: "magic" | "all" | "none";
   /** "Item level N or more" at first: for Normal and Magic items (bases), any item, or never. */
   ilvlFilter?: "bases" | "always" | "never";
-  /** "Requires level N or less" (the item's) at first: for levelling gear. */
-  levelFilter?: boolean;
+  /**
+   * "Requires level N or less" (the item's) at first: when the item needs under `LEVELLING_LEVEL`
+   * (default: its buyers are levelling, and only gear they can wear competes with it), any item, or never.
+   */
+  levelFilter?: "levelling" | "always" | "never";
   /** The profile picked at first: "auto" (Crafting base for a Normal or Magic item, Sell otherwise) or one of them. */
   profile?: ProfileSetting;
 }
@@ -76,18 +79,23 @@ export interface TradeOptions {
 export type Profile = "sell" | "craft" | "level";
 export type ProfileSetting = "auto" | Profile;
 export const PROFILES: { id: Profile; label: string; help: string; options: Partial<TradeOptions> }[] = [
-  { id: "sell", label: "Sell", help: "Its price, to sell it: as the options say", options: {} },
+  {
+    id: "sell",
+    label: "Sell",
+    help: "Its price, to sell it: as the options say; gear needing under level 65 against what the same level can wear",
+    options: {},
+  },
   {
     id: "craft",
     label: "Crafting base",
     help: "The same base and rarity, item level or more, open slots, the modifiers themselves",
-    options: { sameBase: true, sameRarity: true, ilvlFilter: "always", openSlots: "all", totals: "mods" },
+    options: { sameBase: true, sameRarity: true, ilvlFilter: "always", openSlots: "all", totals: "mods", levelFilter: "never" },
   },
   {
     id: "level",
     label: "Levelling",
     help: "Gear to buy while levelling: any base or rarity, needing its level or less",
-    options: { sameBase: false, sameRarity: false, ilvlFilter: "never", openSlots: "none", levelFilter: true },
+    options: { sameBase: false, sameRarity: false, ilvlFilter: "never", openSlots: "none", levelFilter: "always" },
   },
 ];
 
@@ -103,14 +111,18 @@ export const withProfile = (options: TradeOptions, profile: Profile): TradeOptio
   ...PROFILES.find((p) => p.id === profile)!.options,
 });
 
+/** Under this level requirement an item is levelling gear: endgame (maps) starts about here. */
+export const LEVELLING_LEVEL = 65;
+
 /** The panel's own filters at first, from the options (a profile's included). */
 export function startFilters(item: ParsedItem, options: TradeOptions): { minItemLevel?: number; maxRequiredLevel?: number } {
   const base = item.rarity === "Normal" || item.rarity === "Magic";
   const ilvl = options.ilvlFilter ?? "bases";
+  const level = options.levelFilter ?? "levelling";
   const unique = item.rarity === "Unique";
   return {
     minItemLevel: !unique && item.itemLevel && (ilvl === "always" || (ilvl === "bases" && base)) ? item.itemLevel : undefined,
-    maxRequiredLevel: options.levelFilter && item.requiredLevel ? item.requiredLevel : undefined,
+    maxRequiredLevel: item.requiredLevel && (level === "always" || (level === "levelling" && item.requiredLevel < LEVELLING_LEVEL)) ? item.requiredLevel : undefined,
   };
 }
 
