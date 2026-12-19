@@ -188,6 +188,8 @@ export interface Settings {
   checkUpdates: boolean;
   /** Last update check, in seconds since 1970. */
   lastUpdateCheck: number;
+  /** LazyTrader 2: the admin's copy (set by hand), which looks each day for a new LazyPoe2. */
+  admin?: boolean;
   /** Donor name and code (hides the donate button). */
   supporter: { name: string; code: string } | null;
   /** The version whose "What's new" was seen ("" in settings from before it existed). */

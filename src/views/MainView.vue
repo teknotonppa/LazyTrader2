@@ -13,7 +13,9 @@ import WhatsNew from "../components/WhatsNew.vue";
 import HelpGuide from "../components/HelpGuide.vue";
 import HelpPage from "../components/HelpPage.vue";
 import { invoke } from "@tauri-apps/api/core";
-import { dailyUpdateCheck, updateState } from "../updates";
+import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
+import { APP_NAME } from "../app-name";
+import { upstreamNewer, upstreamState, watchUpstream } from "../upstream";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
 import { prices, refreshPrices } from "../prices";
 import { marketName } from "../item/market";
@@ -97,11 +99,13 @@ onMounted(async () => {
   try {
     settings.value = await getSettings();
     dailyUpdateCheck();
+    watchUpstream(settings.value.admin);
     refreshPrices(settings.value.prices);
     refreshModData();
     refreshSupporter();
     unlistenSettings = await listen<Settings>("settings-changed", ({ payload }) => {
       settings.value = payload;
+      watchUpstream(payload.admin);
       refreshSupporter();
       refreshPrices(payload.prices);
     });
@@ -146,7 +150,12 @@ onUnmounted(() => {
       <button @click="optionsOpen = true">{{ t("Options") }}</button>
     </div>
     <div v-if="updateState.available" class="update-banner">
-      {{ t("LazyPoe2 {version} is out: not installed here, it is merged into this version (PAIKALLISET-MUUTOKSET.md).", { version: updateState.available.version }) }}
+      {{ t("{app} {version} is available.", { app: APP_NAME, version: updateState.available.version }) }}
+      <button v-if="updateState.progress === null" @click="installUpdate">{{ t("Install and restart") }}</button>
+      <span v-else>{{ t("Downloading… {percent}%", { percent: updateState.progress }) }}</span>
+    </div>
+    <div v-if="settings?.admin && upstreamNewer()" class="update-banner upstream">
+      {{ t("Admin: LazyPoe2 {version} is out (this one is based on {base}): time to merge it in.", { version: upstreamState.latest!.version, base: upstreamState.latest!.base }) }}
     </div>
     <template v-if="optionsOpen">
       <h1 class="options-title">{{ t("Options") }}</h1>
@@ -212,6 +221,7 @@ onUnmounted(() => {
   display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.6rem; padding: 0.4rem 0.7rem;
   border: 1px solid #2fd6a6; border-radius: 4px; background: #10302a; color: #e8e2d0;
 }
+.update-banner.upstream { border-color: #d8b36a; background: #2e2614; }
 .update-banner button { background: #2fd6a6; color: #0f0d0a; border: none; padding: 0.2rem 0.7rem; cursor: pointer; }
 .error { color: #e07a5f; }
 .guide-folded { color: #a59d8a; margin-bottom: 0.6rem; }

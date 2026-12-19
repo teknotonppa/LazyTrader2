@@ -1,3 +1,31 @@
+# LazyTrader 2
+
+**LazyTrader 2** on [LazyPoe2](https://github.com/andyanthoine/LazyPoe2):n (tekijä andyanthoine,
+GPL-3.0) pohjalta tehty oma versio Path of Exile 2:n hintahakuun ja itemien tarkasteluun.
+Tekijän bugikorjaukset yhdistetään tähän sitä mukaa kuin niitä tulee.
+
+**Muutokset LazyPoe2:een** (tarkemmin [PAIKALLISET-MUUTOKSET.md](PAIKALLISET-MUUTOKSET.md)):
+hintahaun Top 5 -hinta ja listausten järjestys poe.ninjan kursseilla, haku valitaan itemin
+mukaan (myynti, crafting-pohja, levutus), tiiviimpi hintahakupaneeli, jewelit ja yksitieriset
+modit, elementtiresistanssit totalina, automaattinen löysennys, karsittu asetussivu, oma nimi
+ja ikoni sekä omat päivitykset.
+
+## Asennus
+
+1. Lataa uusin `LazyTrader2_x.y.z_x64-setup.exe` [Releases-sivulta](https://github.com/teknotonppa/LazyTrader2/releases/latest).
+2. Aja se. Windows voi varoittaa tuntemattomasta julkaisijasta ("Windows suojasi tietokonettasi"):
+   valitse **Lisätietoja → Suorita silti**. Ohjelmaa ei ole allekirjoitettu maksullisella
+   varmenteella. Myös virustorjunta voi varoittaa pikanäppäinten kuuntelusta.
+3. Päivitykset tulevat ohjelman sisältä: Options → About → Check for updates (tai kerran päivässä).
+
+Ohjelma ei lähetä tietojasi minnekään. Se ottaa yhteyttä vain pathofexile.com:iin
+(trade-haku), poe.ninjaan (hinnat) ja GitHubiin (mod-data ja päivitykset); ruudunluku tehdään
+koneella Windowsin omalla tekstintunnistuksella.
+
+---
+
+*Alla alkuperäisen LazyPoe2:n README.*
+
 <p align="center">
   <img src="src-tauri/icons/128x128.png" width="96" alt="LazyPoe2 icon">
 </p>

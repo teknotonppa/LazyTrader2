@@ -20,6 +20,8 @@
     "core:window:allow-set-always-on-top",
     "core:window:allow-close",
     "updater:allow-check",
+    "updater:allow-download-and-install",
+    "process:allow-restart",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
@@ -31,6 +33,12 @@
         },
         {
           "url": "https://github.com/andyanthoine/LazyPoe2/*"
+        },
+        {
+          "url": "https://github.com/teknotonppa/LazyTrader2"
+        },
+        {
+          "url": "https://github.com/teknotonppa/LazyTrader2/*"
         },
         {
           "url": "https://discord.gg/*"
@@ -55,6 +63,7 @@
     "allow-debug-line",
     "allow-price-leagues",
     "allow-price-overview",
+    "allow-upstream-release",
     "allow-trade-login-status",
     "allow-trade-exchange",
     "allow-trade-travel",

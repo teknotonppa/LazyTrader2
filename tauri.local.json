@@ -1,5 +1,6 @@
 {
   "productName": "LazyTrader 2",
+  "version": "1.0.0",
   "mainBinaryName": "lazytrader2",
   "identifier": "com.lazytrader2.app",
   "build": {
@@ -13,5 +14,13 @@
       "icons-lazytrader/128x128@2x.png",
       "icons-lazytrader/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlFNDVBQ0U2N0Q0M0M2QTMKUldTanhrTjk1cXhGbmxHTE9tS3FVYlN3MVVYbjV4YXpJNGpUVHdqOWVWR1RkWlJMSzQ3VGpBWUkK",
+      "endpoints": [
+        "https://github.com/teknotonppa/LazyTrader2/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

@@ -1,5 +1,6 @@
 // Public links of the project.
-export const REPO_URL = "https://github.com/andyanthoine/LazyPoe2";
+/** The project's page: LazyPoe2's, or the local version's own (.env.lazytrader). */
+export const REPO_URL: string = import.meta.env.VITE_REPO_URL || "https://github.com/andyanthoine/LazyPoe2";
 /** The LazyPoe2 Discord server: help, bug reports, ideas and new versions. */
 export const DISCORD_URL = "https://discord.gg/97XVhFRtr5";
 /** The author's account name in Path of Exile 2, to whisper or add as a friend. */

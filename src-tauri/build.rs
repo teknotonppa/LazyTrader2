@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "trade_login_clear",
     "price_leagues",
     "price_overview",
+    "upstream_release",
     "open_options",
     "open_help",
     "back_to_overlay",

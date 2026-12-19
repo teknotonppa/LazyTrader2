@@ -5,10 +5,11 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { checkForUpdate, updateState } from "../updates";
+import { checkForUpdate, installUpdate, updateState } from "../updates";
+import { checkUpstream, upstreamNewer, upstreamState } from "../upstream";
 import { AUTHOR_HANDLE, DISCORD_URL, DONATE_URL, REPO_URL as REPO } from "../links";
 import { t } from "../i18n";
-import { APP_NAME, LOCAL_NAME } from "../app-name";
+import { APP_NAME, BASE_VERSION, LOCAL_NAME } from "../app-name";
 import { debugReport, debugState, openDebugReport, setRecording, watchDebugState } from "../debug";
 
 /** Opens the donor code form at once (from the donate bar's "I have a code"). */
@@ -139,7 +140,7 @@ async function copyHandle() {
     <h2>{{ t("About") }}</h2>
     <p class="line">
       <strong>{{ APP_NAME }} {{ version }}</strong>
-      <span v-if="LOCAL_NAME" class="muted"> · {{ t("a local version of LazyPoe2 by andyanthoine") }}</span>
+      <span v-if="LOCAL_NAME" class="muted"> · {{ t("based on LazyPoe2 {base} by andyanthoine", { base: BASE_VERSION }) }}</span>
       <span class="muted">{{ t(" · free and open source (GPL-3.0) · it only reads the clipboard, Client.txt and public APIs") }}</span>
     </p>
 
@@ -152,7 +153,27 @@ async function copyHandle() {
         {{ t("Check once a day") }}
       </label>
       <span v-if="updateState.message" class="muted">{{ t(updateState.message) }}</span>
-      <button v-if="updateState.available" @click="openUrl(`${REPO}/releases`)">{{ t("What's in it") }} ↗</button>
+      <button v-if="updateState.available && updateState.progress === null" class="primary" @click="installUpdate">
+        {{ t("Install {version} and restart", { version: updateState.available.version }) }}
+      </button>
+      <span v-if="updateState.progress !== null" class="muted">{{ t("Downloading… {percent}%", { percent: updateState.progress }) }}</span>
+    </div>
+
+    <div v-if="settings.admin" class="admin">
+      <div class="row">
+        <strong>{{ t("Admin") }}</strong>
+        <button :disabled="upstreamState.checking" @click="checkUpstream">
+          {{ t(upstreamState.checking ? "Checking…" : "Check the newest LazyPoe2") }}
+        </button>
+        <span v-if="upstreamState.error" class="muted">{{ t("Couldn't check: {error}", { error: upstreamState.error }) }}</span>
+        <span v-else-if="upstreamState.latest" class="muted">
+          {{ upstreamNewer()
+            ? t("LazyPoe2 {version} is out (this one is based on {base}): time to merge it in.", { version: upstreamState.latest.version, base: upstreamState.latest.base })
+            : t("No newer LazyPoe2: this one is based on {base}, the newest.", { base: upstreamState.latest.base }) }}
+        </span>
+        <button v-if="upstreamState.latest" @click="openUrl('https://github.com/andyanthoine/LazyPoe2/releases')">{{ t("LazyPoe2's releases") }} ↗</button>
+      </div>
+      <pre v-if="upstreamState.latest && upstreamNewer() && upstreamState.latest.notes" class="notes">{{ upstreamState.latest.notes }}</pre>
     </div>
 
     <div class="row">
@@ -240,4 +261,6 @@ button.stop { background: #3a1512; border-color: #e0574a; color: #ff8a7e; }
 .unlock { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
 .unlock input { flex: 1; min-width: 12rem; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; padding: 0.25rem 0.5rem; }
 .message { color: #a59d8a; font-size: 0.9em; }
+.admin { border: 1px solid #6b5a2e; border-radius: 4px; padding: 0.3rem 0.6rem; margin: 0.4rem 0; }
+.admin .notes { white-space: pre-wrap; max-height: 12rem; overflow: auto; color: #c9c2ad; font: inherit; font-size: 0.85em; margin: 0.3rem 0 0; }
 </style>

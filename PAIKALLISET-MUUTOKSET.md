@@ -147,10 +147,18 @@ versioon on muutettu ja miksi.
   versiota eikä sen asetuksia. Näkyvä nimi: ikkunat ja ilmaisinalue (Rust lukee `productName`:n),
   otsikkopalkki ja About (`.env.lazytrader` → `src/app-name.ts`). Ilman `tauri.local.json`:ia
   (tekijän tapa kääntää) kaikki on ennallaan "LazyPoe2".
-- **Päivitykset vain ilmoitetaan, ei asenneta**: "Check for updates" kertoo tekijän uuden version,
-  mutta asennusnappia ei ole (`src/updates.ts`), eikä pääikkunalla ole edes lupaa ladata ja
-  asentaa päivitystä tai käynnistää itseään uudelleen (`src-tauri/capabilities/main.json`, testi
-  `src/permissions.test.ts` valvoo). Uusi versio yhdistetään tähän alla olevalla ohjeella.
+- **Omat päivitykset** (19.12.2026, versiosta 1.0.0): LazyTrader 2 päivittyy itse omista
+  julkaisuistaan (`https://github.com/teknotonppa/LazyTrader2`, `tauri.local.json`: osoite ja
+  julkinen avain). Se asentaa vain omalla avaimella allekirjoitetun version, joten tekijän
+  LazyPoe2-päivitys ei voi asentua siihen. Päivityskoodi on tekijän omaa, vain nimi vaihdettu.
+  Oma versionumerointi (`version` tiedostossa `tauri.local.json`); About näyttää myös, mihin
+  LazyPoe2-versioon tämä perustuu.
+- **Admin-osio** (vain ylläpitäjän koneella: `"admin": true` asetustiedostossa käsin): About-sivulla
+  "Check the newest LazyPoe2" ja ilmoitus pääikkunassa, kun tekijältä on tullut uusi LazyPoe2
+  yhdistettäväksi. Tarkistus käynnistyessä ja kerran vuorokaudessa; lukee tekijän julkisen
+  `latest.json`:in (`src-tauri/src/upstream.rs`, `src/upstream.ts`), ei asenna mitään.
+- **Linkit** (GitHub page, Send feedback, virheilmoitus) osoittavat omaan repoon
+  (`.env.lazytrader`); maininta alkuperäisestä tekijästä About-sivulla ja README:ssä.
 - **Oma ikoni** (silmä): lähdekuva `icons-lazytrader-src/` (alkuperäinen JPG ja siitä tehty
   läpinäkyvä 1024 px PNG), ikonisarja `src-tauri/icons-lazytrader/` (`npx tauri icon`),
   otsikkopalkin kuva `src/assets/lazytrader-icon.png`. Tekijän `icons/` ennallaan.
@@ -184,10 +192,19 @@ npx tauri build --config tauri.local.json
 - Lahjoituskoodit eivät toimi omassa käännöksessä (avain ei ole repossa); sillä ei ole väliä,
   koska palkki on piilotettu koodissa.
 
+## Julkaisu kavereille
+
+1. Nosta `version` tiedostossa `tauri.local.json` (1.0.0 → 1.0.1 …).
+2. Kirjoita muutokset suomeksi tiedostoon `JULKAISU.md` (näkyy päivitysilmoituksessa).
+3. Commitoi ja sulje LazyTrader 2 (Quit).
+4. `scripts\julkaise.ps1`: testit, allekirjoitettu käännös, `latest.json`, koodi GitHubiin
+   (`github`-remote, haara `paikallinen` → `main`) ja GitHub-julkaisu. Avain:
+   `%USERPROFILE%\.tauri\lazytrader2-updater.key` (ei repossa).
+
 ## Uuden version haku tekijältä
 
-Omat muutokset ovat haarassa `paikallinen`. LazyTrader 2 kertoo About-sivulla (Check for updates),
-kun tekijältä on tullut uusi LazyPoe2.
+Omat muutokset ovat haarassa `paikallinen`. Ylläpitäjän LazyTrader 2 (admin) kertoo, kun
+tekijältä on tullut uusi LazyPoe2.
 
 1. `git fetch origin`
 2. **Tarkista muutokset ennen kääntämistä**: `git log -p 90ac06e..origin/main` – erityisesti
@@ -197,7 +214,7 @@ kun tekijältä on tullut uusi LazyPoe2.
    Ristiriidoissa: tekijän bugikorjaukset mukaan, omat ratkaisut pidetään, kun ne tekevät saman.
    Ristiriidat todennäköisimmin tiedostoissa `src/item/trade.ts` ja `src/components/TradePanel.vue`.
 4. Testit (`npm test` PowerShellissä, `cargo test` kansiossa `src-tauri`), käännös, kokeilu pelissä.
-5. Kun toimii: `git checkout paikallinen` ja `git merge paivitys-<versio>`.
+5. Kun toimii: `git checkout paikallinen` ja `git merge paivitys-<versio>`; sitten julkaisu yllä.
 
 ## Varmuuskopio
 

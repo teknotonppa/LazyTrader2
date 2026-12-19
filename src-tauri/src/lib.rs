@@ -16,6 +16,7 @@ mod supporter;
 mod trade;
 mod trade_session;
 mod tray;
+mod upstream;
 mod win;
 
 use serde::Serialize;
@@ -295,6 +296,7 @@ pub fn run() {
             trade_session::trade_login_clear,
             prices::price_leagues,
             prices::price_overview,
+            upstream::upstream_release,
             tray::open_options,
             tray::open_help,
             tray::back_to_overlay,

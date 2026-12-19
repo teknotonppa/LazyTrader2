@@ -512,6 +512,9 @@ pub struct Settings {
     pub check_updates: bool,
     /// Last update check, in seconds since 1970.
     pub last_update_check: u64,
+    /// LazyTrader 2: the admin's copy (set by hand in settings.json), which looks each day for
+    /// a new LazyPoe2 to merge in.
+    pub admin: bool,
     /// Name or e-mail used for a donation, and the code received for it (hides the donate button).
     pub supporter: Option<SupporterCode>,
     /// The version whose "What's new" the user has seen. Empty in settings from before it existed
@@ -553,6 +556,7 @@ impl Default for Settings {
             options_hidden: Vec::new(),
             check_updates: true,
             last_update_check: 0,
+            admin: false,
             supporter: None,
             last_seen_version: String::new(),
         }
