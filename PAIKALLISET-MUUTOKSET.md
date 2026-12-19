@@ -71,6 +71,11 @@ lähdekoodista. Tähän tiedostoon on kirjattu, mitä paikalliseen versioon on m
      modit ovat level 1 (yksi tier), joten item level ei vaikuta siihen, mitä niihin voi rollata.
      Yleissääntö (`itemLevelMatters`, `src/item/possible-mods.ts`): ilvl-siru näkyy vain, jos jokin
      basen modi vaatii basen omaa leveliä korkeamman item levelin.
+   - **Asetussivu karsittu (Options → Price check, 19.12.):** näkyvissä vain usein muutettavat
+     (Listings, Listed, Modifier values searched, Not worth listing under), yksi rivi kukin; muut
+     kokoon taitetun "Advanced"-osion alla, radionapit pudotusvalikkoina. Pitkät selitykset
+     tooltipeissä (vie hiiri otsikon päälle). Tilinimi ja POESESSID omana kokoon taitettuna osionaan
+     "Account and hideout travel".
    - **Yksitieriset modit omasta arvostaan:** tier-pohja ("any roll of the same tier") ei koske modia,
      jolla on basella vain yksi tier (kaikki jewel-modit): siinä "saman tierin alaraja" olisi mikä
      tahansa rolli, ja täydellinen 6(4-6) % haettaisiin ≥ 4:llä. Tierien määrä mod-datasta

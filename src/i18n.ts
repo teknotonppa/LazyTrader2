@@ -669,6 +669,21 @@ const FR: Record<string, string> = {
   "Language and window": "Langue et fenêtre",
   "Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search; then open it on the trade site. Alt + T opens the search straight in your browser. Both search in the league chosen at the top of the options.":
     "Price check : appuyez sur Alt + F sur un objet en jeu (ou cliquez sur la loupe en haut de l'overlay) et cochez, dans l'overlay, ce qu'il faut chercher ; puis ouvrez la recherche sur le site d'échange. Alt + T ouvre directement la recherche dans votre navigateur. Les deux cherchent dans la ligue choisie en haut des options.",
+  "Alt + F: the price check in the overlay. Alt + T: the search on the trade site, in your browser.":
+    "Alt + F : le price check dans l'overlay. Alt + T : la recherche sur le site d'échange, dans votre navigateur.",
+  Advanced: "Avancé",
+  "Account and hideout travel": "Compte et voyage au repaire",
+  "Any item of the same kind": "Tout objet du même type",
+  "Only the same base": "Seulement la même base",
+  "Any roll of the same tier": "Tout jet du même tier",
+  "A share of the item's value": "Une part de la valeur de l'objet",
+  "The item's value": "La valeur de l'objet",
+  "By total": "Par total",
+  "By modifier": "Par modificateur",
+  "Both (fewest results)": "Les deux (moins de résultats)",
+  "Any element": "Tout élément",
+  "The rolled ones": "Celles dont la valeur est tirée",
+  "otherwise the item's": "sinon les",
   "Items searched": "Objets cherchés",
   "Any item of the same kind (any body armour, any ring…): more results, a better idea of the price":
     "Tout objet du même type (toute armure, tout anneau…) : plus de résultats, une meilleure idée du prix",

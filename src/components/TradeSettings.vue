@@ -3,7 +3,17 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, saveSettings, type Settings } from "../settings";
-import { DEFAULT_TRADE_OPTIONS, LISTED_WITHIN, SALE_TYPES, type AlwaysTick, type ListedWithin } from "../item/trade";
+import {
+  DEFAULT_TRADE_OPTIONS,
+  LISTED_WITHIN,
+  SALE_TYPES,
+  type AlwaysTick,
+  type ListedWithin,
+  type ResistanceSearch,
+  type StartTicks,
+  type TotalsMode,
+  type UniqueTicks,
+} from "../item/trade";
 import type { SaleType } from "../settings";
 import { t } from "../i18n";
 import TradeLoginSettings from "./TradeLoginSettings.vue";
@@ -47,6 +57,14 @@ function setClose(event: Event) {
   update({ minPercent: closePercent.value });
 }
 
+/** How modifier values are searched: the item's value, a share of it, or the tier's floor. */
+type ValueMode = "exact" | "close" | "tier";
+const valueMode = (): ValueMode => (trade().tierFloor ? "tier" : trade().minPercent < 100 ? "close" : "exact");
+function setValueMode(mode: ValueMode) {
+  if (mode === "tier") update({ tierFloor: true });
+  else update({ tierFloor: false, minPercent: mode === "close" ? closePercent.value : 100 });
+}
+
 let unlisten: UnlistenFn | undefined;
 onMounted(async () => {
   settings.value = await getSettings();
@@ -59,81 +77,46 @@ onUnmounted(() => unlisten?.());
 <template>
   <section v-if="settings" class="trade-settings">
     <h2>{{ t("Price check") }}</h2>
-    <p class="help">
-      {{ t("Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search; then open it on the trade site. Alt + T opens the search straight in your browser. Both search in the league chosen at the top of the options.") }}
+    <p
+      class="help"
+      :title="t('Price check: press Alt + F on an item in game (or click the magnifier at the top of the overlay) and tick, in the overlay, what to search; then open it on the trade site. Alt + T opens the search straight in your browser. Both search in the league chosen at the top of the options.')"
+    >
+      {{ t("Alt + F: the price check in the overlay. Alt + T: the search on the trade site, in your browser.") }}
     </p>
 
-    <p class="help">{{ t("The search is picked by the item. Rare and Unique: to sell it, with the settings below; needing under level 65, only against what the same level can wear. Normal and Magic from item level 65: a crafting base (the same base and rarity, item level or more, open slots, the modifiers themselves). Normal and Magic under it: levelling gear (any base or rarity, needing its level or less). Change the ticks in the price check at any time.") }}</p>
-
-    <p class="name next">{{ t("Items searched") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-base" :checked="!trade().sameBase" @change="update({ sameBase: false })" />
-      {{ t("Any item of the same kind (any body armour, any ring…): more results, a better idea of the price") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-base" :checked="trade().sameBase" @change="update({ sameBase: true })" />
-      {{ t("Only the same base (Adorned Coat…)") }}
-    </label>
-
-    <p class="name next">{{ t("Modifier values searched") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-values" :checked="!trade().tierFloor && trade().minPercent >= 100" @change="update({ minPercent: 100, tierFloor: false })" />
-      {{ t("At least the item's exact value") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-values" :checked="!trade().tierFloor && trade().minPercent < 100" @change="update({ minPercent: closePercent, tierFloor: false })" />
-      {{ t("Close to it: from a share of the item's value") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-values" :checked="!!trade().tierFloor" @change="update({ tierFloor: true })" />
-      {{ t("Any roll of the same tier: from the bottom of the modifier's tier") }}
-    </label>
-    <label v-if="!trade().tierFloor && trade().minPercent < 100" class="slider">
-      <span class="name">{{ t("From") }}</span>
-      <input type="range" min="50" max="99" step="1" :value="trade().minPercent" @change="setClose" @input="closePercent = Number(($event.target as HTMLInputElement).value)" />
-      <span class="value">{{ t("{percent}% of it", { percent: closePercent }) }}</span>
-    </label>
-    <p class="help">{{
-      trade().tierFloor
-        ? t("For example, +97(80-99) to maximum Life is searched from 80. Totals from their modifiers' tiers; defences, DPS and uniques as with the item's exact value.")
-        : t("For example, +100 to maximum Life is searched from {value}. Small values (under 10) are always searched as they are.", { value: trade().minPercent >= 100 ? 100 : closePercent })
-    }}</p>
-
-    <div class="row next">
-      <span class="name">{{ t("Listings") }}</span>
+    <div class="row">
+      <span class="name" :title="t('As on the trade site. Instant Buyout: items you can buy right away, without whispering the seller.')">{{ t("Listings") }}</span>
       <select :value="trade().saleType" @change="update({ saleType: ($event.target as HTMLSelectElement).value as SaleType })">
         <option v-for="s in SALE_TYPES" :key="s.id" :value="s.id">{{ t(s.label) }}</option>
       </select>
     </div>
-    <p class="help">{{ t("As on the trade site. Instant Buyout: items you can buy right away, without whispering the seller.") }}</p>
-
-    <div class="row next">
-      <span class="name">{{ t("Listed") }}</span>
+    <div class="row">
+      <span class="name" :title="t('Old listings are often overpriced and don\'t sell: leaving them out gives a truer price.')">{{ t("Listed") }}</span>
       <select :value="trade().listedWithin ?? ''" @change="update({ listedWithin: ($event.target as HTMLSelectElement).value as ListedWithin })">
         <option v-for="l in LISTED_WITHIN" :key="l.id" :value="l.id">{{ t(l.label) }}</option>
       </select>
     </div>
-    <p class="help">{{ t("Old listings are often overpriced and don't sell: leaving them out gives a truer price.") }}</p>
-
-    <div class="row next">
-      <span class="name">{{ t("Prices shown in the overlay") }}</span>
-      <select :value="trade().listings" @change="update({ listings: Number(($event.target as HTMLSelectElement).value) })">
-        <option :value="10">{{ t("The 10 cheapest (recommended)") }}</option>
-        <option :value="20">{{ t("The 20 cheapest") }}</option>
+    <div class="row">
+      <span class="name">{{ t("Modifier values searched") }}</span>
+      <select :value="valueMode()" @change="setValueMode(($event.target as HTMLSelectElement).value as ValueMode)">
+        <option value="tier" :title="t('Any roll of the same tier: from the bottom of the modifier\'s tier')">{{ t("Any roll of the same tier") }}</option>
+        <option value="close" :title="t('Close to it: from a share of the item\'s value')">{{ t("A share of the item's value") }}</option>
+        <option value="exact" :title="t('At least the item\'s exact value')">{{ t("The item's value") }}</option>
       </select>
+      <template v-if="valueMode() === 'close'">
+        <input type="range" min="50" max="99" step="1" :value="trade().minPercent" @change="setClose" @input="closePercent = Number(($event.target as HTMLInputElement).value)" />
+        <span class="value">{{ t("{percent}% of it", { percent: closePercent }) }}</span>
+      </template>
     </div>
-    <p class="help">{{ t("Each price check is one search on the trade site, plus one request per 10 prices. The site limits how many it accepts: LazyPoe2 keeps within its limits and says when to wait. For more, open the search on the trade site.") }}</p>
-
-    <label class="check next">
-      <input type="checkbox" :checked="trade().autoLoosen ?? true" @change="update({ autoLoosen: ($event.target as HTMLInputElement).checked })" />
-      {{ t("Under 3 results, search again without the least telling filters") }}
-    </label>
-    <p class="help">{{ t("Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the worst modifier; never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.") }}</p>
-
-    <div class="row next">
-      <span class="name">{{ t("Not worth listing under") }}</span>
+    <p class="help indent">{{
+      valueMode() === "tier"
+        ? t("For example, +97(80-99) to maximum Life is searched from 80. Totals from their modifiers' tiers; defences, DPS and uniques as with the item's exact value.")
+        : t("For example, +100 to maximum Life is searched from {value}. Small values (under 10) are always searched as they are.", { value: valueMode() === "exact" ? 100 : closePercent })
+    }}</p>
+    <div class="row">
+      <span class="name" :title="t('When the estimate is under it, the price check says so: sell it to a vendor instead. 0: never. Needs the poe.ninja prices (Options → Prices).')">{{ t("Not worth listing under") }}</span>
       <input
-        class="worth"
+        class="count"
         type="number"
         min="0"
         step="0.5"
@@ -142,112 +125,117 @@ onUnmounted(() => unlisten?.());
       />
       <span>{{ t("Exalted Orbs") }}</span>
     </div>
-    <p class="help">{{ t("When the estimate is under it, the price check says so: sell it to a vendor instead. 0: never. Needs the poe.ninja prices (Options → Prices).") }}</p>
 
-    <p class="name next">{{ t("Rows ticked at first") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-start" :checked="(trade().startTicks ?? 'settings') === 'settings'" @change="update({ startTicks: 'settings' })" />
-      {{ t("As the settings below say (tiers, totals, uniques)") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-start" :checked="trade().startTicks === 'all'" @change="update({ startTicks: 'all' })" />
-      {{ t("All of them") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-start" :checked="trade().startTicks === 'none'" @change="update({ startTicks: 'none' })" />
-      {{ t("None of them") }}
-    </label>
-    <p class="help">{{ t("All or None overrides every price check setting below: tiers, totals, always-ticked totals and uniques are then ignored. Base only still searches the base alone.") }}</p>
+    <details class="advanced">
+      <summary>{{ t("Advanced") }}</summary>
+      <p class="help">{{ t("The search is picked by the item. Rare and Unique: to sell it, with the settings below; needing under level 65, only against what the same level can wear. Normal and Magic from item level 65: a crafting base (the same base and rarity, item level or more, open slots, the modifiers themselves). Normal and Magic under it: levelling gear (any base or rarity, needing its level or less). Change the ticks in the price check at any time.") }}</p>
 
-    <p class="name next">{{ t("Totals, defences and DPS are searched") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-totals" :checked="(trade().totals ?? 'total') === 'total'" @change="update({ totals: 'total' })" />
-      {{ t("By total: life, resistances, Evasion, DPS… as the trade site adds them up (any item with as much, however it gets it)") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-totals" :checked="trade().totals === 'mods'" @change="update({ totals: 'mods' })" />
-      {{ t("By modifier: the same modifiers as the item") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-totals" :checked="trade().totals === 'both'" @change="update({ totals: 'both' })" />
-      {{ t("Both: the total and the modifiers (fewest results)") }}
-    </label>
+      <div class="row">
+        <span class="name">{{ t("Items searched") }}</span>
+        <select :value="trade().sameBase ? 'base' : 'kind'" @change="update({ sameBase: ($event.target as HTMLSelectElement).value === 'base' })">
+          <option value="kind" :title="t('Any item of the same kind (any body armour, any ring…): more results, a better idea of the price')">{{ t("Any item of the same kind") }}</option>
+          <option value="base" :title="t('Only the same base (Adorned Coat…)')">{{ t("Only the same base") }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name" :title="t('Each price check is one search on the trade site, plus one request per 10 prices. The site limits how many it accepts: LazyPoe2 keeps within its limits and says when to wait. For more, open the search on the trade site.')">{{ t("Prices shown in the overlay") }}</span>
+        <select :value="trade().listings" @change="update({ listings: Number(($event.target as HTMLSelectElement).value) })">
+          <option :value="10">{{ t("The 10 cheapest (recommended)") }}</option>
+          <option :value="20">{{ t("The 20 cheapest") }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name" :title="t('All or None overrides every price check setting below: tiers, totals, always-ticked totals and uniques are then ignored. Base only still searches the base alone.')">{{ t("Rows ticked at first") }}</span>
+        <select :value="trade().startTicks ?? 'settings'" @change="update({ startTicks: ($event.target as HTMLSelectElement).value as StartTicks })">
+          <option value="settings">{{ t("As the settings below say (tiers, totals, uniques)") }}</option>
+          <option value="all">{{ t("All of them") }}</option>
+          <option value="none">{{ t("None of them") }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name">{{ t("Totals, defences and DPS are searched") }}</span>
+        <select :value="trade().totals ?? 'total'" @change="update({ totals: ($event.target as HTMLSelectElement).value as TotalsMode })">
+          <option value="total" :title="t('By total: life, resistances, Evasion, DPS… as the trade site adds them up (any item with as much, however it gets it)')">{{ t("By total") }}</option>
+          <option value="mods" :title="t('By modifier: the same modifiers as the item')">{{ t("By modifier") }}</option>
+          <option value="both" :title="t('Both: the total and the modifiers (fewest results)')">{{ t("Both (fewest results)") }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name" :title="t('The elements sell alike. Chaos Resistance is always searched on its own.')">{{ t("Fire, cold and lightning resistances") }}</span>
+        <select :value="trade().resistances ?? 'any'" @change="update({ resistances: ($event.target as HTMLSelectElement).value as ResistanceSearch })">
+          <option value="any" :title="t('Any element: searched as total Elemental Resistance (30% Lightning finds 30% Fire too)')">{{ t("Any element") }}</option>
+          <option value="same">{{ t("The same elements as the item") }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name">{{ t("A unique's lines ticked at first") }}</span>
+        <select :value="trade().uniqueTicks ?? 'rolled'" @change="update({ uniqueTicks: ($event.target as HTMLSelectElement).value as UniqueTicks })">
+          <option value="rolled" :title="t('Those whose value was rolled, e.g. 295(200-300)% increased Armour (the others are the same on every copy)')">{{ t("The rolled ones") }}</option>
+          <option value="all">{{ t("All of them") }}</option>
+          <option value="none">{{ t("None: searched by its name only") }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name" :title="t('When the item has no modifier of these tiers. For example with 2 best tiers, an item with T4, T3 and T9 modifiers gets its T3 and T4 ones ticked.')">{{ t("Modifiers ticked at first (price check, Alt + F)") }}</span>
+        <span>T</span>
+        <select :value="trade().tickTierMin" @change="setTierRange(Number(($event.target as HTMLSelectElement).value), trade().tickTier)">
+          <option v-for="n in 10" :key="n" :value="n">{{ n }}</option>
+        </select>
+        <span>–</span>
+        <select :value="trade().tickTier" @change="setTierRange(trade().tickTierMin, Number(($event.target as HTMLSelectElement).value))">
+          <option v-for="n in 10" :key="n" :value="n">{{ n }}</option>
+        </select>
+        <span>{{ t("otherwise the item's") }}</span>
+        <input
+          class="count"
+          type="number"
+          min="0"
+          max="20"
+          :value="trade().bestTiers"
+          @change="update({ bestTiers: Math.max(0, Math.min(20, Math.round(Number(($event.target as HTMLInputElement).value) || 0))) })"
+        />
+        <span>{{ t("best tiers (0: none)") }}</span>
+      </div>
+      <p class="name next" :title="t('Only these total rows, never the modifiers themselves. Unticked: a total is ticked when one of its modifiers is.')">{{ t("Totals always ticked, whatever the tiers of their modifiers") }}</p>
+      <div class="checks">
+        <label v-for="a in ALWAYS" :key="a.kind" class="check">
+          <input type="checkbox" :checked="(trade().alwaysTick ?? []).includes(a.kind)" @change="setAlways(a.kind, ($event.target as HTMLInputElement).checked)" />
+          {{ t(a.label) }}
+        </label>
+      </div>
+      <label class="check next" :title="t('Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the worst modifier; never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.')">
+        <input type="checkbox" :checked="trade().autoLoosen ?? true" @change="update({ autoLoosen: ($event.target as HTMLInputElement).checked })" />
+        {{ t("Under 3 results, search again without the least telling filters") }}
+      </label>
+    </details>
 
-    <p class="name next">{{ t("Fire, cold and lightning resistances") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-res" :checked="(trade().resistances ?? 'any') === 'any'" @change="update({ resistances: 'any' })" />
-      {{ t("Any element: searched as total Elemental Resistance (30% Lightning finds 30% Fire too)") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-res" :checked="trade().resistances === 'same'" @change="update({ resistances: 'same' })" />
-      {{ t("The same elements as the item") }}
-    </label>
-    <p class="help">{{ t("The elements sell alike. Chaos Resistance is always searched on its own.") }}</p>
-
-    <p class="name next">{{ t("Totals always ticked, whatever the tiers of their modifiers") }}</p>
-    <label v-for="a in ALWAYS" :key="a.kind" class="check">
-      <input type="checkbox" :checked="(trade().alwaysTick ?? []).includes(a.kind)" @change="setAlways(a.kind, ($event.target as HTMLInputElement).checked)" />
-      {{ t(a.label) }}
-    </label>
-    <p class="help">{{ t("Only these total rows, never the modifiers themselves. Unticked: a total is ticked when one of its modifiers is.") }}</p>
-
-    <p class="name next">{{ t("A unique's lines ticked at first") }}</p>
-    <label class="check">
-      <input type="radio" name="trade-unique" :checked="(trade().uniqueTicks ?? 'rolled') === 'rolled'" @change="update({ uniqueTicks: 'rolled' })" />
-      {{ t("Those whose value was rolled, e.g. 295(200-300)% increased Armour (the others are the same on every copy)") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-unique" :checked="trade().uniqueTicks === 'all'" @change="update({ uniqueTicks: 'all' })" />
-      {{ t("All of them") }}
-    </label>
-    <label class="check">
-      <input type="radio" name="trade-unique" :checked="trade().uniqueTicks === 'none'" @change="update({ uniqueTicks: 'none' })" />
-      {{ t("None: searched by its name only") }}
-    </label>
-
-    <p class="name next">{{ t("Modifiers ticked at first (price check, Alt + F)") }}</p>
-    <div class="row">
-      <span class="name">{{ t("Tier") }}</span>
-      <span>{{ t("from") }}</span>
-      <select :value="trade().tickTierMin" @change="setTierRange(Number(($event.target as HTMLSelectElement).value), trade().tickTier)">
-        <option v-for="n in 10" :key="n" :value="n">T{{ n }}</option>
-      </select>
-      <span>{{ t("to") }}</span>
-      <select :value="trade().tickTier" @change="setTierRange(trade().tickTierMin, Number(($event.target as HTMLSelectElement).value))">
-        <option v-for="n in 10" :key="n" :value="n">T{{ n }}</option>
-      </select>
-    </div>
-    <div class="row">
-      <span class="name">{{ t("Otherwise") }}</span>
-      <span>{{ t("the item's") }}</span>
-      <input
-        class="count"
-        type="number"
-        min="0"
-        max="20"
-        :value="trade().bestTiers"
-        @change="update({ bestTiers: Math.max(0, Math.min(20, Math.round(Number(($event.target as HTMLInputElement).value) || 0))) })"
-      />
-      <span>{{ t("best tiers (0: none)") }}</span>
-    </div>
-    <p class="help">{{ t("When the item has no modifier of these tiers. For example with 2 best tiers, an item with T4, T3 and T9 modifiers gets its T3 and T4 ones ticked.") }}</p>
-
-    <TradeLoginSettings />
+    <details class="advanced">
+      <summary>{{ t("Account and hideout travel") }}</summary>
+      <TradeLoginSettings />
+    </details>
   </section>
 </template>
 
 <style scoped>
-.worth { width: 4.5em; }
 .trade-settings { margin-top: 1.2rem; }
 h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
 .name { color: #e8e2d0; margin: 0.3rem 0; }
+.row .name { flex: 0 0 15rem; margin: 0; }
 .next { margin-top: 0.8rem; }
 .check { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: #c9c2ad; margin: 0.25rem 0; }
-.slider { display: grid; grid-template-columns: 4rem 1fr 6rem; align-items: center; gap: 0.6rem; max-width: 32rem; margin: 0.3rem 0 0 1.6rem; }
-.slider input { accent-color: #2fd6a6; }
-.value { color: #c9c2ad; text-align: right; }
-.row { display: flex; align-items: center; gap: 0.8rem; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0 1rem; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.35rem 0; color: #c9c2ad; }
+.row input[type="range"] { accent-color: #2fd6a6; width: 9rem; }
+.value { color: #c9c2ad; }
 .count { width: 3.5rem; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; font: inherit; }
 select { background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; }
 .help { color: #8a8170; font-size: 0.85em; margin: 0.2rem 0 0.6rem; }
+.help.indent { margin-left: 15.6rem; }
+.advanced { margin-top: 0.6rem; border-top: 1px solid #2a251d; padding-top: 0.5rem; }
+.advanced + .advanced { margin-top: 0.4rem; }
+.advanced[open] { padding-bottom: 0.4rem; }
+.advanced summary { cursor: pointer; color: #a59e8a; font-size: 0.9em; }
+.advanced summary:hover { color: #2fd6a6; }
+.advanced[open] summary { margin-bottom: 0.4rem; }
+.name[title], .help[title] { cursor: help; }
 </style>
