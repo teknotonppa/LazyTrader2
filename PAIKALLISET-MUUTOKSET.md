@@ -18,6 +18,17 @@ versioon on muutettu ja miksi.
     arvot, Allocates-rivit, tierit hover-tekstissä, gear score listauksissa ja uuden itemin haun
     etusija (vanha vastaus hylätään). **Ei otettu:** tekijän rarity-valikko ja -asetus
     (`rarityFilter`) – meillä profiili valitsee harvinaisuuden (siru "Only Magic items").
+- **20.12.2026: tekijän 0.3.28 yhdistetty** (20 committia, `origin/main` 650fb29). Tarkistettu:
+  ei uusia verkko-osoitteita ohjelmalle (poe2db-linkit ovat vain datatiedostojen lähdeviitteitä,
+  niitä hakevat ylläpitäjän skriptit), ei telemetriaa. Uusi riippuvuus `clipboard-win` vain
+  chat-komennon leikepöydän palautukseen (chat-komennot pois päältä). Ruudunluvun automaattinen
+  uudelleenluku poistettu (GGG:n sääntö: yksi painallus per luku), `screen_read_follow` jää käyttämättä.
+  Pääikkuna sulkeutuu, kun klikataan sen ulkopuolelle tai palataan peliin, eikä näy tehtäväpalkissa.
+  - TradePanelista otettiin: Instant Buyout päätellään haun myyntitavasta (ei whisperistä),
+    hinnattomat listaukset jätetään pois ("N without a price"), liigan vaihto hakee uudestaan,
+    haku perutaan paneelin sulkeutuessa. **Ei otettu:** "Listing currency filters" -osio
+    (vain englanniksi, aina näkyvissä); apufunktiot `listing-currency-filter.ts` ovat repossa.
+  - mod-data.json: tekijän uudempi data + meidän `physicalRunes`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

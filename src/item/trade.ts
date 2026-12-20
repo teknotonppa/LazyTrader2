@@ -7,6 +7,7 @@ import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./pars
 import { findBaseName, itemLevelMatters, tierCount, type ModData, type PhysicalRune, type TradeStatIds } from "./possible-mods";
 import { ELEMENTS, elementalDps, physicalDpsWith, weaponDps, type Element, type Range, type WeaponDps } from "./weapon";
 import type { SaleType } from "../settings";
+import { gemQuery } from "./gem-trade";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
 
@@ -934,6 +935,7 @@ export const sameRarityAtFirst = (rarity: TradeRows["rarity"]) => rarity === "no
 
 /** The trade site search for the ticked rows. */
 export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions, item: ParsedItem): object {
+  if(item.gem)return gemQuery(item,SALE_TYPES.some(s=>s.id===options.saleType)?options.saleType:DEFAULT_TRADE_OPTIONS.saleType);
   const filters: object[] = [];
   const either: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};

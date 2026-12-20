@@ -36,7 +36,7 @@ export interface PricedListing {
   currency: string;
   account: string;
   /** Instant Buyout: bought at once, so its price is a real one. */
-  instant: boolean;
+  instant?: boolean;
   /** The user's own listing: shown among the others, never counted. */
   own?: boolean;
 }
@@ -77,7 +77,7 @@ export function estimatePrice(listings: PricedListing[], rates: Rates): Estimate
   const all: { i: number; v: number; instant: boolean; seller: string }[] = [];
   listings.forEach((l, i) => {
     const rate = currencyValue(l.currency, rates);
-    if (rate !== undefined && l.amount > 0 && !l.own) all.push({ i, v: l.amount * rate, instant: l.instant, seller: l.account.toLowerCase() });
+    if (rate !== undefined && l.amount > 0 && !l.own) all.push({ i, v: l.amount * rate, instant: !!l.instant, seller: l.account.toLowerCase() });
   });
   // A seller counts once, with his cheapest listing (the one the price check shows for him).
   const cheapestOf = new Map<string, number>();

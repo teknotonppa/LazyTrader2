@@ -103,6 +103,14 @@ watch(
 );
 /** A search for the options, from a line of the overlay (a new object each time, so it runs again). */
 const optionsSearch = ref<{ text: string } | null>(null);
+function dismissMainView() {
+  // Clear the return route first: closing must never reopen an overlay.
+  openedFrom = null;
+  optionsOpen.value = false;
+  helpOpen.value = false;
+  enterCode.value = false;
+  optionsSearch.value = null;
+}
 onMounted(async () => {
   watchDebugState();
   try {
@@ -148,6 +156,7 @@ onUnmounted(() => {
 <template>
   <div class="window">
   <TitleBar
+    @closing="dismissMainView"
     :options-open="optionsOpen"
     :help-open="helpOpen"
     @toggle-options="optionsOpen = !optionsOpen; enterCode = false"

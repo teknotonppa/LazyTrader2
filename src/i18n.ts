@@ -17,6 +17,20 @@ export function applyLanguage(setting: LanguageSetting | undefined) {
 }
 
 const FR: Record<string, string> = {
+  "Total unavailable: one or more prices are missing.": "Total indisponible : un ou plusieurs prix manquent.",
+  "Guaranteed modifiers ({n})": "Modificateurs garantis ({n})",
+  "A Crafted modifier is already present.": "Un modificateur d'artisanat est déjà présent.",
+  "This replacement is not modelled; check the game's crafting restrictions.": "Ce remplacement n'est pas modélisé ; vérifiez les restrictions d'artisanat du jeu.",
+  "Improves the quality of a martial weapon": "Améliore la qualité d'une arme martiale",
+  "Improves the quality of an armour": "Améliore la qualité d'une armure",
+  "Improves the quality of a wand, staff or sceptre": "Améliore la qualité d'une baguette, d'un bâton ou d'un sceptre",
+  "Improves the quality of a flask": "Améliore la qualité d'un flacon",
+  "Quality currency cannot raise this item above 20% quality.": "Les devises de qualité ne peuvent pas porter cet objet au-delà de 20 % de qualité.",
+  "Improves quality up to 20%.": "Améliore la qualité jusqu'à 20 %.",
+  "The amount per use depends on the item level; it does not add or remove affixes.": "La quantité par utilisation dépend du niveau de l'objet ; aucun affixe n'est ajouté ou retiré.",
+  "Replaces a random modifier on a Rare item with a guaranteed modifier": "Remplace un modificateur aléatoire d'un objet rare par un modificateur garanti",
+  "Replaces a random modifier on a Rare basic jewel with a guaranteed Crafted modifier": "Remplace un modificateur aléatoire d'un joyau de base rare par un modificateur d'artisanat garanti",
+  "This currency can't be used on this item.": "Cette devise ne peut pas être utilisée sur cet objet.",
   // ---- Title bar, main window, donate bar
   Options: "Options",
   Back: "Retour",
@@ -681,6 +695,9 @@ const FR: Record<string, string> = {
   "Trade site": "Site d'échange",
   "{n} results": "{n} résultats",
   "ticks changed: search again": "coches modifiées : relancez la recherche",
+  "{n} without a price": "{n} sans prix",
+  "Listings with no usable price are left out.": "Les annonces sans prix utilisable sont écartées.",
+  "This listing has no travel ticket. Open it on the official trade site.": "Cette annonce n'a pas de ticket de voyage. Ouvrez-la sur le site d'échange officiel.",
   "Open on the trade site, to see the item or travel to the seller's hideout": "Ouvrir sur le site d'échange, pour voir l'objet ou aller au repaire du vendeur",
   "Open on the trade site, to see the item and whisper the seller": "Ouvrir sur le site d'échange, pour voir l'objet et contacter le vendeur",
   More: "Plus",
