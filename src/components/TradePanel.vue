@@ -891,8 +891,8 @@ function openListing(l: Listing) {
           <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
           <span class="text">
             <template v-if="isComputed(r)">{{ rowName(r) }}: <strong>{{ shownValue(r) }}</strong></template>
-            <span v-if="r.detail?.length" class="detail">({{ dpsDetail(r) }})</span>
             <template v-else>{{ r.label }}</template>
+            <span v-if="r.detail?.length" class="detail">({{ dpsDetail(r) }})</span>
             <span
               v-if="r.note === 'Q20'"
               class="note q20"

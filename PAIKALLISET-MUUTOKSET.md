@@ -255,6 +255,9 @@ versioon on muutettu ja miksi.
    -vertailu käyttää sitä kokonais-DPS:nä). Muuten Total DPS -rivin perässä erittely, esim.
    "(383 phys + 161 fire)" (fyysinen kuten rivillä näkyy, runet ja laatu mukana; elementit
    eriteltyinä, kun kopio kertoo ne, muuten "elemental"; chaos erikseen).
+   - 1.0.5: korjattu 1.0.4:n virhe, jossa erittelyn `<span v-if>` oli rivin nimen `v-if`/`v-else`
+     -parin välissä: `v-else` parittui erittelyyn, ja laskettujen rivien nimi näkyi kahdesti
+     ("Armour: 298Armour"). Vue ei varoita tästä (templaatti on kelvollinen).
 
 ## Oma nimi ja päivitykset (19.12.2026)
 
