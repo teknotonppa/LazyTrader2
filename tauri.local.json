@@ -1,6 +1,6 @@
 {
   "productName": "LazyTrader 2",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "mainBinaryName": "lazytrader2",
   "identifier": "com.lazytrader2.app",
   "build": {

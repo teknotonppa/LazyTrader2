@@ -1,3 +1,3 @@
-LazyTrader 2 1.0.5
+LazyTrader 2 1.0.6
 
-- Korjattu 1.0.4:n virhe: hintatsekin riveillä nimi näkyi kahteen kertaan (esim. "Armour: 298Armour").
+- Uniquen hintatsekissä näkyy nyt myös "Any roll" -hinta: halvin kopio rolleista riippumatta (esim. "Any roll: cheapest 5 ex · 312 listed"). Näet hinnan alarajan ja sen, paljonko oman kopiosi rollit nostavat hintaa.
