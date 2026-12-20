@@ -259,6 +259,13 @@ versioon on muutettu ja miksi.
      -parin välissä: `v-else` parittui erittelyyn, ja laskettujen rivien nimi näkyi kahdesti
      ("Armour: 298Armour"). Vue ei varoita tästä (templaatti on kelvollinen).
 
+8. **Uniquen "Any roll" -hinta (20.12.2026)**: uniquen hintatsekissä oman haun jälkeen toinen haku
+   pelkällä nimellä (sama myyntitapa ja ikä, ei rolleja, ei tasorajoja), 10 halvinta listausta;
+   rivi "Any roll: cheapest X · N listed" arvion alla (poe.ninjan arvoilla, epäilyttävät pois kuten
+   päähaussa). Kertoo hinnan alarajan, johon omat rollit lisäävät. Kerran esinettä kohden, ei
+   jos päähaku oli jo pelkällä nimellä; virhe (esim. pyyntöraja) jättää rivin pois. Kaksi
+   pyyntöä lisää kauppasivulle uniquea kohden.
+
 ## Oma nimi ja päivitykset (19.12.2026)
 
 - **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).

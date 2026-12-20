@@ -409,24 +409,7 @@ async function fetchMore() {
     const raw = await timed(invoke<any[]>("trade_fetch", { searchId: r.id, ids: next }));
     // Another item's search started meanwhile: this reply is no longer wanted.
     if (results.value !== r) return;
-    r.listings.push(
-      ...raw.filter((x) => x).map((x) => ({
-        id: x.id,
-        own: isOwn(x.listing?.account?.name ?? "") || undefined,
-        amount: x.listing?.price?.amount ?? 0,
-        currency: x.listing?.price?.currency ?? "",
-        seller: (x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
-        account: x.listing?.account?.name ?? "",
-        // Instant Buyout listings have no whisper: the trade site offers Travel to Hideout instead.
-        instant: !x.listing?.whisper,
-        // Only with the user's login: the ticket the trade site's Travel to Hideout button sends.
-        hideoutToken: x.listing?.hideout_token,
-        indexed: x.listing?.indexed ?? "",
-        ilvl: x.item?.ilvl,
-        corrupted: x.item?.corrupted,
-        item: listingItem(x.item),
-      })),
-    );
+    r.listings.push(...raw.filter((x) => x).map(toListing));
   } catch (e) {
     if (results.value === r) priceError.value = errorText(e);
   } finally {
@@ -434,6 +417,67 @@ async function fetchMore() {
     nextTick(() => emit("layout"));
   }
 }
+
+/** A listing as the trade site's fetch gives it. */
+function toListing(x: any): Listing {
+  return {
+    id: x.id,
+    own: isOwn(x.listing?.account?.name ?? "") || undefined,
+    amount: x.listing?.price?.amount ?? 0,
+    currency: x.listing?.price?.currency ?? "",
+    seller: (x.listing?.account?.name ?? "").replace(/#\d+$/, ""),
+    account: x.listing?.account?.name ?? "",
+    // Instant Buyout listings have no whisper: the trade site offers Travel to Hideout instead.
+    instant: !x.listing?.whisper,
+    // Only with the user's login: the ticket the trade site's Travel to Hideout button sends.
+    hideoutToken: x.listing?.hideout_token,
+    indexed: x.listing?.indexed ?? "",
+    ilvl: x.item?.ilvl,
+    corrupted: x.item?.corrupted,
+    item: listingItem(x.item),
+  };
+}
+
+/**
+ * A unique's listings whatever its rolls (LazyTrader 2): its cheapest copies, the floor its rolls
+ * add to. Searched once per item, after its own search, by name with the options' sale type and
+ * age; none when that search was already by name alone.
+ */
+const anyRoll = ref<{ total: number; listings: Listing[] } | null>(null);
+/** Bumped by each new item: an any-roll search still running for the one before is dropped. */
+let anyRollRun = 0;
+async function searchAnyRoll(run: number) {
+  if (!found.value.unique || run !== anyRollRun) return;
+  const options = { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value, minItemLevel: undefined, maxRequiredLevel: undefined };
+  const query = tradeQuery(shown.value, presetPicks(shown.value, "base", options), options, props.item);
+  if (results.value && JSON.stringify(query) === results.value.query) return;
+  const key = JSON.stringify([props.league, "any-roll", query]);
+  const hit = cachedSearch<Listing>(key);
+  if (hit) {
+    anyRoll.value = { total: hit.total, listings: hit.listings };
+    return;
+  }
+  try {
+    const r = await invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query });
+    if (run !== anyRollRun) return;
+    const ids = (r.result ?? []).slice(0, 10);
+    const raw = ids.length ? await invoke<any[]>("trade_fetch", { searchId: r.id, ids }) : [];
+    if (run !== anyRollRun) return;
+    const listings = raw.filter((x) => x).map(toListing);
+    anyRoll.value = { total: r.total, listings };
+    rememberSearch(key, { id: r.id, total: r.total, ids: r.result ?? [], listings, fetched: ids.length });
+    nextTick(() => emit("layout"));
+  } catch (e) {
+    // A help line, not the price check itself: a failure (rate limit…) leaves it out.
+    debugLog(`any roll search: ${e}`);
+  }
+}
+/** The any-roll listings' estimate, by poe.ninja's values like the main one. */
+const anyRollEstimate = computed(() => {
+  const s = prices.snapshot;
+  if (!anyRoll.value || !s || s.league !== props.league) return undefined;
+  return estimatePrice(anyRoll.value.listings, s);
+});
 
 /** The search loosened by itself (first search of an item): what it did without, and how to undo it. */
 const loosened = ref<{ dropped: string[]; restore: () => void } | null>(null);
@@ -558,10 +602,13 @@ async function runSearch(fetchIf: (total: number) => boolean, reusable = false) 
 function searchAnew() {
   results.value = null;
   loosened.value = null;
+  anyRoll.value = null;
   searchRun++;
+  const run = ++anyRollRun;
   loosening.value = false;
   collapsed.value = false;
-  searchPrices(true);
+  // A unique's any-roll prices after its own search, not alongside it (the trade site's rate limits).
+  searchPrices(true).then(() => searchAnyRoll(run));
 }
 watch(found, searchAnew, { immediate: true });
 
@@ -1015,6 +1062,14 @@ function openListing(l: Listing) {
           <span v-if="oldestCounted" class="range">· {{ t("oldest {age}", { age: oldestCounted }) }}</span>
           <span v-if="trust" class="trust" :class="trust.level" :title="trustTitle">· {{ t(TRUST_LABELS[trust.level]) }}</span>
         </p>
+        <p
+          v-if="anyRollEstimate"
+          class="any-roll"
+          :title="t('This unique whatever its rolls (by name only, the same sale type and age): the price its rolls add to.')"
+        >
+          {{ t("Any roll:") }} {{ t("cheapest") }} <strong><Money :value="anyRollEstimate.low" /></strong>
+          <span class="range">· {{ t("{n} listed", { n: anyRoll!.total }) }}</span>
+        </p>
         <p v-if="ownRank" class="own-rank">
           {{ t("Your listing:") }} <strong>{{ ownRank.listing.amount }}</strong>
           <img v-if="currencyIcon(ownRank.listing.currency)" class="cur" :src="currencyIcon(ownRank.listing.currency)" :alt="currencyName(ownRank.listing.currency)" /><template v-else> {{ currencyName(ownRank.listing.currency) }}</template>
@@ -1283,6 +1338,7 @@ tr.dim { opacity: 0.45; }
 .prices tr.own td { background: rgba(111, 214, 192, 0.1); }
 .prices .you { color: #6fd6c0; }
 .own-rank { margin: 0.15rem 0; font-size: 0.9em; }
+.any-roll { margin: 0.15rem 0; font-size: 0.9em; color: #c8c1ad; cursor: help; }
 .own-rank .cur { height: 1em; vertical-align: -0.15em; margin-left: 0.15em; }
 .own-rank .behind { color: #f0a65a; }
 .rates { opacity: 0.75; font-weight: normal; margin-left: 0.2em; }
