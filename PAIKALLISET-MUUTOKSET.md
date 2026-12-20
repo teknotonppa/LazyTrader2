@@ -277,6 +277,40 @@ versioon on muutettu ja miksi.
    jos päähaku oli jo pelkällä nimellä; virhe (esim. pyyntöraja) jättää rivin pois. Kaksi
    pyyntöä lisää kauppasivulle uniquea kohden.
 
+9. **Trial-avaimien hinta (20.12.2026)**: Inscribed Ultimatum (Trial of Chaos) ja Barya (Djinn Barya,
+   Test of … Barya; Trial of the Sekhemas) eivät ole poe.ninjassa eivätkä pörssissä, vaan
+   kauppasivun tavallisessa haussa. `isTrialKey` (parser.ts) tunnistaa ne luokasta tai nimestä;
+   parser lukee `Area Level` ja `Number of Trials`. Hintahaku: tyyppi + rivi "Area Level" (misc-
+   filtteri `area_level`, min = oma taso, ei prosenttialennusta), ei harvinaisuus- eikä
+   korruptiorajausta. Trialien määrälle ei ole kauppasivulla filtteriä: listausriveillä näkyy
+   "10 trials · niv. 80" (taso vain, jos eri kuin oma). Esinenäkymässä ei affiksirivejä,
+   "Simple copy" -varoitusta eikä valuuttapalkkia, vaan "Area Level 73 · 7 trials".
+   `canPriceCheck` (gem-trade.ts) hyväksyy trial-avaimet, ja overlay avaa niille hintahaun suoraan
+   (OverlayView: `priceFirst`), koska craftattavaa ei ole.
+
+10. **Overlay ei enää leikkaudu (20.12.2026)**: ikkunan korkeus sovitettiin vain, kun komponentti
+    lähetti layout-tapahtuman; myöhään ilmestyvä sisältö (esim. "The trade site is answering
+    slowly…" 3 s jälkeen) jäi ikkunan alle ja alareuna leikkautui. OverlayView seuraa nyt paneelin
+    lapsielementtien kokoa (`ResizeObserver`, uudet lapset `MutationObserver`illa) ja sovittaa
+    ikkunan, kun luonnollinen korkeus eroaa ikkunasta. Ei raahauksen aikana eikä 1 s sisällä
+    käyttäjän omasta koon muutoksesta (zoom seuraa silloin leveyttä).
+
+11. **Numerolaatikot (20.12.2026)**: `src/components/NumberBox.vue` hintahaun riveillä (min/max) ja
+    siruissa (Item level, Requires level, Sockets): selaimen pikkuruiset spin-napit korvattu
+    isommilla ▲▼-napeilla (eivät vie näppäimistöä peliltä), ja ensimmäinen klikkaus valitsee koko
+    numeron, joten kirjoitettu luku korvaa vanhan ("25" → klikkaa, kirjoita "80").
+    Enter laatikossa hyväksyy luvun, antaa näppäimistön takaisin pelille ja tekee haun.
+
+12. **Kirjoittaminen ei sulje overlayta (20.12.2026)**: klikkaus peliin, kun overlay-laatikossa
+    kirjoitetaan (tai 0,5 s sen jälkeen), vain lopettaa kirjoittamisen: overlay pysyy auki, kunnes
+    kursori palaa siihen tai seuraava klikkaus ulkopuolelle sulkee sen. `overlay.rs`:
+    `OverlayState.typing`/`typing_ended` (`overlay_keyboard` asettaa), `watch_cursor` `kept_open`;
+    `OverlayView.onBlur` ei sulje, jos kirjoitettiin.
+
+13. **Any roll -rivin valuuttakuvake (20.12.2026)**: oli täysikokoinen (kokoraja vain arvion ja
+    listausten kuvakkeilla); nyt kaikki `.prices`-osion `.money`-kuvakkeet tekstin kokoisia.
+   Testit: `src/item/trial-key.test.ts`.
+
 ## Oma nimi ja päivitykset (19.12.2026)
 
 - **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).
@@ -347,7 +381,7 @@ Omat muutokset ovat haarassa `paikallinen`. Ylläpitäjän LazyTrader 2 (admin) 
 tekijältä on tullut uusi LazyPoe2.
 
 1. `git fetch origin`
-2. **Tarkista muutokset ennen kääntämistä**: `git log -p 90ac06e..origin/main` – erityisesti
+2. **Tarkista muutokset ennen kääntämistä**: `git log -p 650fb29..origin/main` – erityisesti
    `src-tauri/`, `package.json`, `Cargo.toml`, `tauri.conf.json`, `capabilities/` ja
    `.github/workflows/`. Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
 3. Kokeiluhaara: `git checkout -b paivitys-<versio> paikallinen` ja `git merge origin/main`.

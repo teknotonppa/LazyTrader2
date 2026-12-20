@@ -7,7 +7,7 @@ import { compareEffects, compareTotals, groupEffects } from "../item/compare-eff
 import { gameName, itemModText, language, t } from "../i18n";
 import type { ItemSection } from "../settings";
 import { chaosChances, familyChances, familyKey, formatChance, mergeChances, tierShares, type Chances } from "../item/chances";
-import { affixSlots, canBeRare, isSimpleCopy, type ParsedItem } from "../item/parser";
+import { affixSlots, canBeRare, isSimpleCopy, isTrialKey, type ParsedItem } from "../item/parser";
 import { weaponDps } from "../item/weapon";
 import { betterBases, type ArmourBase, type WeaponBase } from "../item/bases";
 import { TOOLTIP_HIGHLIGHT } from "../tooltip";
@@ -427,6 +427,11 @@ const withTiers = (kind: "prefix" | "suffix") =>
     .map((mod, i) => ({ mod, index: i, tiers: modTiers.value[i], removedBy: removable.value.get(i), fracture: fracturable.value.get(i) }))
     .filter(({ mod }) => mod.kind === kind);
 
+/** A trial key (Inscribed Ultimatum, Barya): nothing to craft, its area level and trials instead (LazyTrader 2). */
+const trialKey = computed(() => isTrialKey(props.item));
+/** The currency bar and what it shows: not for a trial key. */
+const crafting = computed(() => props.currencyBar && !trialKey.value);
+
 /** A unique's implicit and unique modifiers (shown in place of the empty prefixes and suffixes). */
 const uniqueMods = computed(() =>
   props.item.rarity === "Unique" ? props.item.mods.filter((m) => m.kind === "implicit" || m.kind === "unique") : [],
@@ -816,17 +821,21 @@ onUnmounted(() => headObserver.disconnect());
       {{ t("Unidentified: its modifiers stay hidden until you identify it, so the free slots below aren't real.") }}
     </p>
     <p v-else-if="isSimpleCopy(item)" class="warn">{{ t("Simple copy: affix types and tiers are missing.") }}</p>
+    <p v-else-if="trialKey" class="trial">
+      <template v-if="item.areaLevel">{{ t("Area Level") }} <b>{{ item.areaLevel }}</b></template
+      ><template v-if="item.trials"> · {{ t("{n} trials", { n: item.trials }) }}</template>
+    </p>
     <p v-else-if="!possible" class="warn">{{ t("Unknown base type: possible mods unavailable.") }}</p>
     <p v-else-if="noneApplies && showPossibleMods" class="info none-applies">
       {{ t("None of your ticked currencies can be used on this item.") }}
     </p>
 
     <!-- Bar closed: just the ticked currencies the lists follow (open the bar to change them). -->
-    <p v-if="!currencyBar && picked.length" class="picked-line">
+    <p v-if="!currencyBar && !trialKey && picked.length" class="picked-line">
       {{ t("Ticked currencies:") }}
       <img v-for="p in picked" :key="p.currency.id" :src="iconOf(p.currency.id)" :alt="t(gameName(p.currency.name))" :title="t(gameName(p.currency.name))" />
     </p>
-    <div v-for="p in currencyBar ? picked : []" :key="p.currency.id" class="currency-info">
+    <div v-for="p in crafting ? picked : []" :key="p.currency.id" class="currency-info">
       <div class="currency-head">
         <img v-for="m in p.outcome.materials ?? []" :key="m.name" :src="m.icon" alt="" :title="gameName(m.name)" />
         <img v-if="!p.outcome.materials" :src="iconOf(p.currency.id)" alt="" />
@@ -879,7 +888,7 @@ onUnmounted(() => headObserver.disconnect());
       <p v-if="!p.outcome.error && p.outcome.info" class="info">{{ t(p.outcome.info) }}</p>
     </div>
 
-    <UtilityCrafts v-if="props.currencyBar" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
+    <UtilityCrafts v-if="crafting" :item="item" :item-class="itemClass" :base-name="possible?.baseName" :units="props.priceUnits" />
 
     <!-- A unique has no prefixes or suffixes to craft: its own modifiers instead. -->
     <div v-if="uniqueMods.length" class="group unique-mods">
@@ -890,7 +899,7 @@ onUnmounted(() => headObserver.disconnect());
         </li>
       </ul>
     </div>
-    <div v-else class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
+    <div v-else-if="!trialKey" class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
     <div v-for="group in groups" :key="group.label" class="group">
       <h3>
         {{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}
@@ -1018,7 +1027,7 @@ onUnmounted(() => headObserver.disconnect());
       {{ t("Data: {source} {version}.", { source: data.source, version: data.version }) }}
     </p>
   </section>
-  <aside v-if="currencyBar" class="currency-bar">
+  <aside v-if="crafting" class="currency-bar">
     <div v-for="(column, i) in barColumns" :key="i" class="bar-column">
     <button
       v-for="c in column"
@@ -1121,6 +1130,7 @@ h2.hint { width: fit-content; text-decoration: underline dotted #6b604c; text-un
 .of { color: #6b604c; }
 .meta { color: #a59d8a; margin: 0.15em 0 0.4em; }
 .warn { color: #e07a5f; margin: 0.2em 0; }
+.trial { margin: 0.3em 0; color: #d8c48a; }
 .dps { margin: 0 0 0.4em; color: #a59d8a; }
 .dps-total { color: #e8e2d0; font-weight: 600; }
 .dps b { font-weight: 600; }

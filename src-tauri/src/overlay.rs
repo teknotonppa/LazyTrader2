@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -57,6 +57,10 @@ pub struct OverlayState {
     /// Pinned by the user: stays open until closed with its close button.
     pinned: AtomicBool,
     visible: AtomicBool,
+    /// The overlay has the keyboard (a box being typed in), and when it last gave it back
+    /// (LazyTrader 2): a click in the game then only ends the typing, it doesn't close the overlay.
+    typing: AtomicBool,
+    typing_ended: Mutex<Option<Instant>>,
 }
 
 impl Default for OverlayState {
@@ -70,6 +74,8 @@ impl Default for OverlayState {
             generation: AtomicU64::new(0),
             pinned: AtomicBool::new(false),
             visible: AtomicBool::new(false),
+            typing: AtomicBool::new(false),
+            typing_ended: Mutex::new(None),
         }
     }
 }
@@ -345,8 +351,13 @@ pub fn remember_overlay_position(app: AppHandle, window: WebviewWindow) -> Resul
 /// so what the user types goes to it, not to the game. Left (on: false): the game gets the
 /// keyboard back and the overlay goes back to never taking it.
 #[tauri::command]
-pub fn overlay_keyboard(window: WebviewWindow, on: bool) -> Result<(), String> {
+pub fn overlay_keyboard(app: AppHandle, window: WebviewWindow, on: bool) -> Result<(), String> {
     use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+    let state = app.state::<OverlayState>();
+    state.typing.store(on, Ordering::SeqCst);
+    if !on {
+        *state.typing_ended.lock().unwrap() = Some(Instant::now());
+    }
     let hwnd = HWND(overlay_hwnd(&window).ok_or("no overlay handle")? as _);
     // SAFETY: a live window handle of this app, and the game's (or none).
     unsafe {
@@ -464,6 +475,13 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
     // The overlay's place and size: when the app refits it (a currency picked, a list shorter),
     // the cursor may end up outside it without having moved.
     let mut last_rect = win::window_rect(overlay);
+    // A click in the game that only ended the typing in a box: kept open until the cursor comes
+    // back to the overlay or the next click outside it (LazyTrader 2).
+    let mut kept_open = false;
+    let typing_now = || {
+        state.typing.load(Ordering::SeqCst)
+            || state.typing_ended.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(500))
+    };
     let reason;
 
     loop {
@@ -499,8 +517,15 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
         let clicked = down && !was_down;
         was_down = down;
         if clicked && !inside {
+            if typing_now() {
+                kept_open = true;
+                continue;
+            }
             reason = "click outside";
             break;
+        }
+        if inside {
+            kept_open = false;
         }
         if clicked {
             drag_from_inside = true;
@@ -515,7 +540,7 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
         }
         // Released by the copy (Alt, the shortcut's key) but still held: counted as held.
         let held = keep_open.iter().any(|&k| crate::hotkeys::key_held(k)) || opener_held() || crate::mod_check_repeating();
-        if fg == overlay || inside || anchor.sticky || held {
+        if fg == overlay || inside || anchor.sticky || held || kept_open {
             continue; // Interacting with the overlay, opened to stay, or a keep-open key held.
         }
         let distance = (((cx - origin.0).pow(2) + (cy - origin.1).pow(2)) as f64).sqrt();

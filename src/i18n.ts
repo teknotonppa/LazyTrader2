@@ -696,6 +696,10 @@ const FR: Record<string, string> = {
   "{n} results": "{n} résultats",
   "ticks changed: search again": "coches modifiées : relancez la recherche",
   "{n} without a price": "{n} sans prix",
+  "{n} trials": "{n} épreuves",
+  "Area Level": "Niveau de zone",
+  "Only keys of this area level or higher. The number of trials can't be searched on the trade site: it is shown with each listing.":
+    "Seulement les clés de ce niveau de zone ou plus. Le nombre d'épreuves ne peut pas être recherché sur le site d'échange : il est affiché avec chaque annonce.",
   "Listings with no usable price are left out.": "Les annonces sans prix utilisable sont écartées.",
   "This listing has no travel ticket. Open it on the official trade site.": "Cette annonce n'a pas de ticket de voyage. Ouvrez-la sur le site d'échange officiel.",
   "Open on the trade site, to see the item or travel to the seller's hideout": "Ouvrir sur le site d'échange, pour voir l'objet ou aller au repaire du vendeur",

@@ -84,6 +84,9 @@ export interface ParsedItem {
   stackSize?: number;
   /** Rune sockets ("Sockets: S S"), filled or not. */
   sockets?: number;
+  /** Trial keys (Inscribed Ultimatum, Barya): the trial's area level and its number of trials. */
+  areaLevel?: number;
+  trials?: number;
 }
 
 export const SECTION_SEPARATOR = "--------";
@@ -241,6 +244,11 @@ function parseSection(section: string[], item: ParsedItem, labels: Labels): void
     if (sockets) item.sockets = sockets[1].trim().split(/\s+/).filter(Boolean).length;
     const quality = labels.quality.exec(line);
     if (quality) item.quality = Number(quality[1]);
+    // French labels not seen in a copy yet, read loosely.
+    const area = /^(?:Area Level|Niveau de (?:la )?zone)\s*:\s*(\d+)/.exec(line);
+    if (area) item.areaLevel = Number(area[1]);
+    const trials = /^(?:Number of Trials|Nombre d['’][ée]preuves)\s*:\s*(\d+)/.exec(line);
+    if (trials) item.trials = Number(trials[1]);
     const catalyst = /^(?:Quality|Qualit[ée])\s*\(([^)]+)\)\s*:\s*\+(\d+)%/.exec(line);
     if (catalyst) { item.qualityType = catalyst[1]; item.quality = Number(catalyst[2]); }
     const augment = /^(?:Sockets|Ch[âa]sses)\s*:\s*(.*?)\s*$/.exec(line);
@@ -315,8 +323,16 @@ function stripSuffix(line: string, suffix: string): string {
  * headers) is never flagged.
  */
 export function isSimpleCopy(item: ParsedItem): boolean {
-  // An unidentified item has no modifier to read: that isn't a simple copy.
-  return !item.isAdvancedCopy && !item.unidentified && item.rarity !== "Normal";
+  // An unidentified item has no modifier to read: that isn't a simple copy. Nor is currency.
+  return !item.isAdvancedCopy && !item.unidentified && item.rarity !== "Normal" && item.rarity !== "Currency";
+}
+
+/**
+ * A trial key (LazyTrader 2): an Inscribed Ultimatum (Trial of Chaos) or a Barya (Trial of the
+ * Sekhemas). No modifiers to craft; priced by its type and area level on the trade site.
+ */
+export function isTrialKey(item: ParsedItem): boolean {
+  return ["Inscribed Ultimatum", "Trial Coins"].includes(item.itemClass) || /^(?:Inscribed Ultimatum|.+ Barya)$/.test(item.baseType);
 }
 
 export interface AffixSlots {

@@ -15,7 +15,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { modData } from "../mod-data";
 import { t } from "../i18n";
-import type { ParsedItem } from "../item/parser";
+import { isTrialKey, type ParsedItem } from "../item/parser";
 import {
   DEFAULT_TRADE_OPTIONS,
   FEW,
@@ -46,6 +46,7 @@ import { age, currencyIcon, currencyName, errorText } from "../item/listing";
 import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
 import { formatPrice, priceLabel, prices, PRICE_UNITS } from "../prices";
 import { saveSettings } from "../settings";
+import NumberBox from "./NumberBox.vue";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -212,7 +213,7 @@ watch(
 );
 
 /** The order of the rows, by group. */
-const GROUPS: RowGroup[] = ["weapon", "defence", "socket", "total", "implicit", "prefix", "suffix", "open", "unique", "skill", "rune"];
+const GROUPS: RowGroup[] = ["trial", "weapon", "defence", "socket", "total", "implicit", "prefix", "suffix", "open", "unique", "skill", "rune"];
 /** Shown with a modifier, in place of its group's heading. */
 const KINDS: Partial<Record<RowGroup, string>> = { implicit: "implicit", prefix: "prefix", suffix: "suffix", rune: "rune" };
 /** Modifiers already counted in a total or a DPS (unticked): hidden unless shown. */
@@ -249,6 +250,7 @@ const modTiers = computed(() => currentModTiers(props.item, modData));
 /** A modifier row's hover text: what it's counted in, then every tier of its family. */
 function rowTitle(r: TradeRow): string {
   if (r.group === "open") return t("Only items with at least this many empty slots: a free slot can still be crafted, a full item can't.");
+  if (r.group === "trial") return t("Only keys of this area level or higher. The number of trials can't be searched on the trade site: it is shown with each listing.");
   const m = /^m(\d+)l/.exec(r.key);
   const index = m ? Number(m[1]) : -1;
   const tiers = index >= 0 ? tiersTooltip(props.item, modTiers.value[index], props.item.mods[index]?.tier) : "";
@@ -262,14 +264,14 @@ function dpsDetail(r: TradeRow): string {
   return parts.map((p) => `${Math.round(p.value)} ${t(p.label)}`).join(" + ");
 }
 /** A total or a defence shows its value; a modifier line already has it. */
-const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "open" || r.group === "socket";
+const isComputed = (r: TradeRow) => r.group === "trial" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "open" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
 
 /** Slider bounds: the tier's roll range, or half the value up to the value. */
 function bounds(r: TradeRow): [number, number] | null {
   // Open slots and sockets: a few at most, typed in the boxes. A negative roll with its range
   // ("-13(-15--10)%"): a slider too; a "reduced" line: none.
-  if (r.flag || r.group === "open" || r.group === "socket" || (r.value <= 0 && !(r.negative && r.range))) return null;
+  if (r.flag || r.group === "open" || r.group === "socket" || r.group === "trial" || (r.value <= 0 && !(r.negative && r.range))) return null;
   const min = picks.value[r.key]?.min ?? r.value;
   if (r.range) return [Math.min(r.range[0], r.value, min), Math.max(r.range[1], r.value)];
   return [Math.min(Math.floor(r.value / 2), min), Math.ceil(r.value)];
@@ -860,6 +862,15 @@ async function travel(l: Listing) {
  * One listing on the trade site: the trade site can't open a single listing, so the search is
  * opened limited to its seller (their item first, with its Travel to Hideout or whisper button).
  */
+/** A trial key's listing (LazyTrader 2): its number of trials, and its area level when not the item's own. */
+function trialNote(l: Listing): string {
+  if (!isTrialKey(props.item)) return "";
+  const prop = (re: RegExp) => Number(l.item?.properties.map((p) => re.exec(p)?.[1]).find(Boolean) ?? 0);
+  const trials = prop(/^Number of Trials: (\d+)/);
+  const area = prop(/^Area Level: (\d+)/);
+  return [trials ? t("{n} trials", { n: trials }) : "", area && area !== props.item.areaLevel ? t("lvl {n}", { n: area }) : ""].filter(Boolean).join(" · ");
+}
+
 function openListing(l: Listing) {
   const query = currentQuery() as { query: { filters?: Record<string, any> } };
   const filters = (query.query.filters ??= {});
@@ -911,7 +922,7 @@ function openListing(l: Listing) {
       >
         <input v-model="minItemLevel" type="checkbox" />
         {{ t("Item level") }} ≥
-        <input class="level" type="number" min="1" max="100" :value="ilvlLimit" @change="setIlvlLimit(($event.target as HTMLInputElement).value)" @click.stop />
+        <NumberBox class="level" :min="1" :max="100" :value="ilvlLimit" @change="setIlvlLimit" @enter="searchPrices()" />
       </label>
       <label
         v-if="item.requiredLevel"
@@ -925,13 +936,13 @@ function openListing(l: Listing) {
       <label v-if="item.requiredLevel" class="chip" :class="{ on: maxRequiredLevel }" :title="t('Only items your character can use at the same level: for levelling gear.')">
         <input v-model="maxRequiredLevel" type="checkbox" />
         {{ t("Requires level") }} ≤
-        <input class="level" type="number" min="1" max="100" :value="levelLimit" @change="setLevelLimit(($event.target as HTMLInputElement).value)" @click.stop />
+        <NumberBox class="level" :min="1" :max="100" :value="levelLimit" @change="setLevelLimit" @enter="searchPrices()" />
       </label>
       <span v-if="statsIgnored" class="chip ignored" :title="t('No modifier or stat is ticked: the search is for the base alone.')">{{ t("Stats ignored") }}</span>
       <label v-for="r in socketRows" :key="r.key" class="chip" :class="{ on: picks[r.key]?.checked }">
         <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
         {{ rowName(r) }} ≥
-        <input class="level" type="number" min="0" :value="picks[r.key]?.min" @change="setBound(r, 'min', ($event.target as HTMLInputElement).value)" @click.stop />
+        <NumberBox class="level" :min="0" :value="picks[r.key]?.min" :from="r.value" @change="(v) => setBound(r, 'min', v)" @enter="searchPrices()" />
       </label>
     </div>
 
@@ -964,24 +975,24 @@ function openListing(l: Listing) {
           </span>
           <span v-if="r.tier" class="tier">T{{ r.tier }}</span>
           <template v-if="!r.flag">
-            <input
+            <NumberBox
               class="min"
-              type="number"
               :step="step(r)"
               :value="picks[r.key]?.min"
+              :from="r.value"
               :title="t('Lowest value searched')"
-              @change="setBound(r, 'min', ($event.target as HTMLInputElement).value)"
-              @click.stop
+              @change="(v) => setBound(r, 'min', v)"
+              @enter="searchPrices()"
             />
-            <input
+            <NumberBox
               class="min"
-              type="number"
               :step="step(r)"
               :value="picks[r.key]?.max"
+              :from="picks[r.key]?.min ?? r.value"
               :placeholder="t('max')"
               :title="t('Highest value searched')"
-              @change="setBound(r, 'max', ($event.target as HTMLInputElement).value)"
-              @click.stop
+              @change="(v) => setBound(r, 'max', v)"
+              @enter="searchPrices()"
             />
           </template>
         </label>
@@ -1114,7 +1125,7 @@ function openListing(l: Listing) {
             </td>
             <td class="age" :class="ageClass(l.indexed)" :title="ageTitle(l.indexed)">{{ age(l.indexed) }}</td>
             <td class="seller" :title="l.own ? t('Your own listing: not counted in the Top {n}', { n: COUNTED }) : l.seller">
-              <span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span><template v-if="l.own"><b class="you">{{ t("You") }}</b></template><template v-else>{{ l.seller }}</template>
+              <span v-if="trialNote(l)" class="trials">{{ trialNote(l) }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span><template v-if="l.own"><b class="you">{{ t("You") }}</b></template><template v-else>{{ l.seller }}</template>
             </td>
             <td class="more">
               <span v-if="more.length" :title="moreTitle({ l, more })">×{{ more.length + 1 }}</span>
@@ -1201,7 +1212,7 @@ function openListing(l: Listing) {
 .chip.on { border-color: #2fd6a6; color: #e8e2d0; background: #1f2a24; }
 .chip.ignored { border-color: #6b5a2e; color: #d8b36a; cursor: help; }
 .chip input[type="checkbox"] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
-.chip .level { width: 3.2em; padding: 0 0.2rem; background: #1d1913; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; font: inherit; }
+.chip .level { width: 4.3em; background: #1d1913; }
 .group + .group { border-top: 1px solid #2a251d; margin-top: 0.15rem; padding-top: 0.15rem; }
 .kind { margin-left: 0.35rem; font-size: 0.72em; color: #6f6857; font-variant: small-caps; }
 .fold { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
@@ -1232,9 +1243,7 @@ button.chip { font-family: inherit; cursor: pointer; }
 .now { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; white-space: nowrap; }
 .tier + .tier { margin-left: -0.25rem; }
 .tier { font-size: 0.75em; color: #d8b36a; border: 1px solid #5a4a2a; border-radius: 3px; padding: 0 0.25rem; }
-.min {
-  width: 3.9rem; background: #17140f; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 3px; padding: 0.1rem 0.25rem; font: inherit; font-size: 0.85em; text-align: right;
-}
+.min { width: 5rem; font-size: 0.85em; }
 /* A thin bar in the user's colour (Options → Overlay), filled up to the handle. */
 .slider {
   --bar: var(--price-bars, #4f8f7b);
@@ -1266,13 +1275,14 @@ button.chip { font-family: inherit; cursor: pointer; }
 .unknown { color: #8a8170; font-size: 0.75em; margin: 0.3rem 0 0; }
 .actions { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
 .actions .primary { flex: 1; background: #1f3a2f; color: #2fd6a6; border-color: #2fd6a6; font-weight: 600; }
-.min::placeholder { color: #5a5446; }
 .prices { margin-top: 0.4rem; border-top: 1px solid #3a342a; padding-top: 0.3rem; }
 .prices .total { margin: 0 0 0.2rem; color: #c9c2ad; font-size: 0.85em; }
 .prices .stale { color: #d8b36a; }
 .prices .estimate { margin: 0 0 0.3rem; color: #c9c2ad; font-size: 0.9em; cursor: help; }
 .prices .estimate strong { color: #2fd6a6; font-size: 1.1em; }
 .prices .estimate .range { color: #8a8170; font-size: 0.9em; }
+/* Every price icon text-sized (the any-roll line's too); the estimate's a bit bigger. */
+.prices :deep(.money img) { width: 1.15em; height: 1.15em; vertical-align: middle; margin-left: 0.1rem; }
 .prices .estimate :deep(.money img) { width: 1.35em; height: 1.35em; vertical-align: middle; margin-left: 0.1rem; }
 .prices .estimate .range :deep(.money img) { width: 1.15em; height: 1.15em; }
 .prices .trust { font-size: 0.9em; }
@@ -1305,6 +1315,7 @@ button.chip { font-family: inherit; cursor: pointer; }
 .prices .value { color: #8a8170; white-space: nowrap; font-size: 0.9em; }
 .prices .value :deep(.money img) { width: 1.15em; height: 1.15em; vertical-align: middle; margin-left: 0.1rem; }
 .prices .age { color: #8a8170; white-space: nowrap; }
+.prices .trials { margin-right: 0.35rem; color: #d8c48a; }
 .prices .seller { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a59e8a; }
 .prices .instant { margin-right: 0.2rem; }
 .prices .more { padding: 0; width: 1.6rem; color: #d8b36a; font-size: 0.85em; white-space: nowrap; cursor: help; }

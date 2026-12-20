@@ -3,7 +3,7 @@
 // Only a link: the browser runs the search, so LazyPoe2 sends no request to the trade site itself.
 
 import { statKey } from "./french";
-import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./parser";
+import { affixSlots, isSimpleCopy, isTrialKey, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, itemLevelMatters, tierCount, type ModData, type PhysicalRune, type TradeStatIds } from "./possible-mods";
 import { ELEMENTS, elementalDps, physicalDpsWith, weaponDps, type Element, type Range, type WeaponDps } from "./weapon";
 import type { SaleType } from "../settings";
@@ -240,7 +240,7 @@ const CATEGORIES: Record<string, string> = {
   TowerAugmentation: "map.tablet",
 };
 
-export type RowGroup = "weapon" | "defence" | "total" | "implicit" | "prefix" | "suffix" | "open" | "socket" | "unique" | "skill" | "rune";
+export type RowGroup = "weapon" | "defence" | "total" | "implicit" | "prefix" | "suffix" | "open" | "socket" | "unique" | "skill" | "rune" | "trial";
 
 /** One thing the search can ask for. */
 export interface TradeRow {
@@ -250,9 +250,9 @@ export interface TradeRow {
   group: RowGroup;
   /** What is shown: the modifier line as copied, or a total ("Evasion Rating", "total maximum Life"). */
   label: string;
-  /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…") or an equipment filter ("ev", "pdps"…). */
+  /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…"), an equipment filter ("ev", "pdps"…) or a misc one ("area_level"). */
   /** alts: the same text's other stat ids, searched with id as one ("at least one of them"). */
-  target: { kind: "stat"; id: string; alts?: string[] } | { kind: "equipment"; id: string };
+  target: { kind: "stat"; id: string; alts?: string[] } | { kind: "equipment"; id: string } | { kind: "misc"; id: string };
   /** The item's value (negative for a "reduced" line searched as "increased"). */
   value: number;
   /** Negative as written on the item ("-13% to Cold Resistance"): searched as a minimum. */
@@ -515,6 +515,14 @@ export function lineResistances(line: string, data: ModData): { resistance: Resi
 
 /** The item as rows to tick, nothing ticked yet (see `preTick`). */
 export function tradeRows(item: ParsedItem, data: ModData, options: { resistances?: ResistanceSearch } = {}): TradeRows {
+  // A trial key: its type, and its area level (higher, better rewards). The number of trials
+  // has no filter on the trade site: it shows in the listings.
+  if (isTrialKey(item)) {
+    const rows: TradeRow[] = item.areaLevel
+      ? [{ key: "a-area", group: "trial", label: "Area Level", target: { kind: "misc", id: "area_level" }, value: item.areaLevel }]
+      : [];
+    return { rows, unknown: [], base: item.baseType, unique: false, itemLevelMatters: false };
+  }
   const base = findBaseName(item, data) ?? tradeBaseName(item.baseType, data) ?? item.baseType;
   const tags = data.bases[base]?.tags ?? [];
   const isArmour = tags.includes("armour");
@@ -770,7 +778,7 @@ const MEASURED: RowGroup[] = ["weapon", "defence", "total"];
  * and modifiers rolled in whole numbers, else 0.1 under 10 (attack speed, crit, "5.49%" rolls).
  */
 export function inputStep(r: TradeRow): number {
-  if (Math.abs(r.value) >= 10 || r.group === "open" || r.group === "socket") return 1;
+  if (Math.abs(r.value) >= 10 || r.group === "open" || r.group === "socket" || r.group === "trial") return 1;
   return !MEASURED.includes(r.group) && [r.value, ...(r.range ?? [])].every(Number.isInteger) ? 1 : 0.1;
 }
 
@@ -882,6 +890,8 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
         // priced by its modifiers: asking for a free slot would leave out most items like it.
         const open = options.openSlots ?? "magic";
         checked = preset === "exact" || open === "all" || (open === "magic" && found.rarity === "magic");
+      } else if (r.group === "trial") {
+        checked = true;
       } else if (r.group === "skill" && r.target.id.includes("|")) {
         checked = true;
       } else if (r.group === "implicit") {
@@ -899,6 +909,11 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     }
     if (r.flag) {
       picks[r.key] = { checked };
+      continue;
+    }
+    // A trial key's area level: its own or higher, never lowered by the percent.
+    if (r.group === "trial") {
+      picks[r.key] = { checked, min: r.value };
       continue;
     }
     const min = byFloor && r.floor !== undefined && r.value > 0 ? minimum(r.floor, 100) : minimum(r.value, percent, r.negative);
@@ -939,6 +954,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   const filters: object[] = [];
   const either: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};
+  const misc: Record<string, { min?: number; max?: number }> = {};
   for (const r of found.rows) {
     const p = picks[r.key];
     if (!p?.checked) continue;
@@ -946,6 +962,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (p.min !== undefined && Number.isFinite(p.min)) value.min = p.min;
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
     if (r.target.kind === "equipment") equipment[r.target.id] = value;
+    else if (r.target.kind === "misc") misc[r.target.id] = value;
     else if (r.count)
       either.push({ type: "count", value: { min: r.count.n }, filters: r.count.ids.map((id) => ({ id, value, disabled: false })) });
     else if (r.target.alts)
@@ -958,7 +975,9 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   const byCategory = !found.unique && !options.sameBase && !!found.category;
   const sameRarity = !!found.rarity && (options.sameRarity ?? sameRarityAtFirst(found.rarity));
   const rarity = found.unique ? "unique" : sameRarity ? found.rarity : "nonunique";
-  const typeFilters: Record<string, unknown> = { rarity: { option: rarity } };
+  // Currency (trial keys…) has no rarity nor corruption to search by.
+  const currency = item.rarity === "Currency";
+  const typeFilters: Record<string, unknown> = currency ? {} : { rarity: { option: rarity } };
   if (byCategory) typeFilters.category = { option: found.category };
   if (options.minItemLevel) typeFilters.ilvl = { min: options.minItemLevel };
   const listed = LISTED_WITHIN.some((l) => l.id === options.listedWithin) ? options.listedWithin : "";
@@ -969,7 +988,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     filters: {
       type_filters: { filters: typeFilters },
       // Corruption changes what an item can still become: search the same state.
-      misc_filters: { filters: { corrupted: { option: item.corrupted ? "true" : "false" } } },
+      misc_filters: { filters: { ...(currency ? {} : { corrupted: { option: item.corrupted ? "true" : "false" } }), ...misc } },
       ...(options.maxRequiredLevel ? { req_filters: { filters: { lvl: { max: options.maxRequiredLevel } } } } : {}),
       ...(Object.keys(equipment).length ? { equipment_filters: { filters: equipment } } : {}),
       ...(listed ? { trade_filters: { filters: { indexed: { option: listed } } } } : {}),

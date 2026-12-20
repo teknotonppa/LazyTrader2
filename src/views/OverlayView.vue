@@ -16,7 +16,7 @@ import { inList, matchNames, matchScreen, noteAnchor, unpricedRewards, type Scre
 import { screenFamilies } from "../item/screen-families";
 import MarketView from "../components/MarketView.vue";
 import { exchangeUrl, marketName } from "../item/market";
-import type { ParsedItem } from "../item/parser";
+import { isTrialKey, type ParsedItem } from "../item/parser";
 import { canPriceCheck } from "../item/gem-trade";
 import { readItem } from "../mod-data";
 import { applyLanguage, t } from "../i18n";
@@ -169,6 +169,8 @@ async function show(keepColumns = false, ocrSession?: number) {
 }
 
 let saveTimer: number | undefined;
+/** When the user last resized the window: the content follows their size, not the other way. */
+let userResizeAt = 0;
 /**
  * The window was resized. By the user (from its edges, pinned or not): the text follows the
  * width, and the size is saved once they stop. Not pinned, the height then fits the content again.
@@ -176,6 +178,7 @@ let saveTimer: number | undefined;
 function onResize() {
   // Only the user resizes a shown overlay: a hidden one (at startup…) is never saved.
   if (!shown.value || (!detached.value && performance.now() < autoResizeUntil)) return;
+  userResizeAt = performance.now();
   zoom.value = window.innerWidth / contentWidth();
   window.clearTimeout(saveTimer);
   const ticket = lifetime.ticket();
@@ -278,6 +281,28 @@ async function onLayout() {
   await invoke("fit_overlay_height", { contentHeight: naturalHeight() });
 }
 
+/**
+ * The content's height changed by itself, with no layout event (LazyTrader 2): a line shown late
+ * ("The trade site is answering slowly…"), a section filled in… The window fits it again, or its
+ * bottom would be cut off. The panel is capped at the window's height, so its children are
+ * watched, not the panel itself.
+ */
+let contentFrame = 0;
+const contentObserver = new ResizeObserver(() => {
+  cancelAnimationFrame(contentFrame);
+  contentFrame = requestAnimationFrame(() => {
+    if (!shown.value || !item.value || dragging.value || performance.now() - userResizeAt < 1000) return;
+    if (Math.abs(naturalHeight() - window.innerHeight) < 2) return;
+    onLayout();
+  });
+});
+/** Children come and go (the price check in place of the mods…): each one is watched. */
+const childObserver = new MutationObserver(() => observeContent());
+function observeContent() {
+  contentObserver.disconnect();
+  for (const child of Array.from(panel.value?.children ?? [])) contentObserver.observe(child);
+}
+
 /** A tooltip taller than the window: grow it (down to the game's height), then back. */
 async function onTooltipSpace(event: Event) {
   if (!shown.value || detached.value || !item.value) return;
@@ -318,9 +343,12 @@ function onFocusOut(e: FocusEvent) {
 // Clicking back into the game closes the overlay, unless it is pinned.
 const onBlur = () => {
   if (typing) {
-    // Focus taken by the game while typing (a click in it): the overlay goes back to not taking it.
+    // Focus taken by the game while typing (a click in it): the overlay goes back to not taking
+    // it, and stays open (LazyTrader 2): that click only ended the typing.
     typing = false;
+    releasedAt = performance.now();
     invoke("overlay_keyboard", { on: false }).catch(() => {});
+    return;
   }
   if (performance.now() - releasedAt < 500) return;
   if (!pinned.value) hide();
@@ -354,6 +382,10 @@ const unlisteners: UnlistenFn[] = [];
 onMounted(async () => {
   watchDebugState();
   document.documentElement.classList.add("overlay");
+  if (panel.value) {
+    observeContent();
+    childObserver.observe(panel.value, { childList: true });
+  }
   window.addEventListener("blur", onBlur);
   window.addEventListener("focusin", onFocusIn);
   // Back from the options or help opened with the gear or "?": the same item, as it was.
@@ -416,7 +448,9 @@ onMounted(async () => {
         if (item.value) lastItem.value = item.value;
         itemText.value = payload.text;
         error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
-        tradeMode.value = payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value);
+        // A trial key has nothing to craft: its price check at once (LazyTrader 2).
+        const priceFirst = payload.trade === "panel" || (!!item.value && isTrialKey(item.value) && payload.trade !== "compare");
+        tradeMode.value = priceFirst && !!item.value && (tradeable.value || !!market.value);
         // A waystone or tablet copied with the mod check: the map check first.
         mapView.value = isMap.value && payload.trade !== "panel" && payload.trade !== "site";
         compareNow.value = payload.trade === "compare";
@@ -437,6 +471,9 @@ onMounted(async () => {
 });
 onUnmounted(() => {
   invalidateWindowWork();
+  childObserver.disconnect();
+  contentObserver.disconnect();
+  cancelAnimationFrame(contentFrame);
   unlisteners.forEach((unlisten) => unlisten());
   window.removeEventListener("blur", onBlur);
   window.removeEventListener("focusin", onFocusIn);

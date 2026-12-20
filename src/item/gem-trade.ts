@@ -1,4 +1,4 @@
-import type { ParsedItem } from "./parser";
+import { isTrialKey, type ParsedItem } from "./parser";
 /** Official trade2 filter IDs were read from /api/trade2/data/filters. */
 export function gemQuery(item:ParsedItem,status:string="securable"):object{
  const misc:Record<string,unknown>={corrupted:{option:item.corrupted?"true":"false"}};
@@ -9,5 +9,6 @@ export function gemQuery(item:ParsedItem,status:string="securable"):object{
  }},sort:{price:"asc"}};
 }
 export function canPriceCheck(item:ParsedItem):boolean{
- return !item.unidentified && (!!item.gem || ["Normal","Magic","Rare","Unique"].includes(item.rarity));
+ // Trial keys (Inscribed Ultimatum, Barya: Currency rarity) too, by their area level (LazyTrader 2).
+ return !item.unidentified && (!!item.gem || isTrialKey(item) || ["Normal","Magic","Rare","Unique"].includes(item.rarity));
 }
