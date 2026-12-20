@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, withRunes, inputStep, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
+import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, withRunes, inputStep, alwaysTicked, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
 /** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
 const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, tierFloor: false };
@@ -718,15 +718,22 @@ describe("withRunes", () => {
   const greater = found.runes!.options.find((r) => r.name === "Greater Iron Rune")!;
   const withGreater = withRunes(found, item, { rune: greater, count: 2 });
 
-  it("raises the physical and total DPS, the item's own value as now", () => {
+  it("raises the physical DPS, the item's own value as now", () => {
     const pdps = withGreater.rows.find((r) => r.key === "w-pdps")!;
     expect(pdps.value).toBeCloseTo(340.42, 1);
     expect(pdps.now).toBeCloseTo(242.5);
     expect(pdps.runes).toBe("2× Greater Iron Rune");
     expect(pdps.note).toBe("Q20");
-    const dps = withGreater.rows.find((r) => r.key === "w-dps")!;
-    expect(dps.value).toBeCloseTo(340.42, 1);
-    expect(dps.now).toBeCloseTo(242.5);
+  });
+
+  it("raises the total DPS by the physical part only", () => {
+    const bow = parseItem(rareCrossbow)!;
+    const bowFound = tradeRows(bow, data);
+    const rune = bowFound.runes!.options.find((r) => r.name === "Greater Iron Rune")!;
+    const dps = withRunes(bowFound, bow, { rune, count: 2 }).rows.find((r) => r.key === "w-dps")!;
+    // 109.275 × 1.36 at 20% quality, and the elemental 44.95 as it is.
+    expect(dps.value).toBeCloseTo(109.275 * 1.36 * 1.2 + 44.95, 1);
+    expect(dps.now).toBeCloseTo(154.225);
   });
 
   it("names the Artificer's Orbs a weapon without sockets needs", () => {
@@ -780,5 +787,27 @@ describe("inputStep", () => {
     expect(inputStep(row("weapon", 1.25))).toBe(0.1);
     expect(inputStep(row("weapon", 5))).toBe(0.1);
     expect(inputStep(row("weapon", 313.1))).toBe(1);
+  });
+});
+
+describe("DPS rows", () => {
+  it("shows no Total DPS on a weapon with physical damage only: the physical DPS stands for it", () => {
+    const rows = tradeRows(parseItem(rareLongsword.replace(/\r/g, ""))!, data).rows;
+    expect(rows.some((r) => r.key === "w-dps")).toBe(false);
+    const pdps = rows.find((r) => r.key === "w-pdps")!;
+    expect(pdps.alsoTotal).toBe(true);
+    expect(alwaysTicked(pdps, ["dps"])).toBe(true);
+  });
+
+  it("breaks the Total DPS down by element", () => {
+    const rows = tradeRows(parseItem(rareCrossbow)!, data).rows;
+    const total = rows.find((r) => r.key === "w-dps")!;
+    // Fire 9-9 and lightning 2-38 at 1.55 attacks per second.
+    expect(total.detail).toEqual([
+      { label: "fire", value: 13.95 },
+      { label: "lightning", value: 31 },
+    ]);
+    expect(rows.find((r) => r.key === "w-pdps")!.alsoTotal).toBeUndefined();
+    expect(alwaysTicked(rows.find((r) => r.key === "w-pdps")!, ["dps"])).toBe(false);
   });
 });

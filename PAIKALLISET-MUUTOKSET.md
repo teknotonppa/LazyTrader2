@@ -249,6 +249,13 @@ versioon on muutettu ja miksi.
      ensimmäinen push GitHubiin vain käyttäjän luvalla.
    - Kehitystila (`scripts\dev.ps1`, `npm run dev`) ei lue `.env.lazytrader`:ia: se lataa tekijän dataa.
 
+7. **DPS-rivit selkeämmiksi (20.12.2026)**: aseella, jossa on vain fyysistä vahinkoa, ei näytetä
+   Total DPS -riviä (sama luku kuin Physical DPS näytti kahdelta pDPS-lukemalta); Physical DPS
+   edustaa sitä (`alsoTotal`: asetus "aina rastita Total DPS" rastittaa sen, ja "my gear"
+   -vertailu käyttää sitä kokonais-DPS:nä). Muuten Total DPS -rivin perässä erittely, esim.
+   "(383 phys + 161 fire)" (fyysinen kuten rivillä näkyy, runet ja laatu mukana; elementit
+   eriteltyinä, kun kopio kertoo ne, muuten "elemental"; chaos erikseen).
+
 ## Oma nimi ja päivitykset (19.12.2026)
 
 - **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).

@@ -253,6 +253,12 @@ function rowTitle(r: TradeRow): string {
   return [countedIn(r), tiers].filter(Boolean).join("\n\n");
 }
 
+/** The Total DPS by kind: "383 phys + 161 fire" (the physical DPS as shown, runes and quality counted). */
+function dpsDetail(r: TradeRow): string {
+  const pdps = shown.value.rows.find((x) => x.key === "w-pdps");
+  const parts = [...(pdps ? [{ label: "phys", value: pdps.value }] : []), ...(r.detail ?? [])];
+  return parts.map((p) => `${Math.round(p.value)} ${t(p.label)}`).join(" + ");
+}
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "open" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
@@ -885,6 +891,7 @@ function openListing(l: Listing) {
           <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
           <span class="text">
             <template v-if="isComputed(r)">{{ rowName(r) }}: <strong>{{ shownValue(r) }}</strong></template>
+            <span v-if="r.detail?.length" class="detail">({{ dpsDetail(r) }})</span>
             <template v-else>{{ r.label }}</template>
             <span
               v-if="r.note === 'Q20'"
@@ -1149,6 +1156,7 @@ function openListing(l: Listing) {
 .row:not(.on) .text { color: #a59e8a; }
 .note { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; border: 1px solid #3a342a; border-radius: 3px; padding: 0 0.2rem; }
 .note.q20 { color: #d9b45a; border-color: #6b5a2e; cursor: help; white-space: nowrap; }
+.detail { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; white-space: nowrap; }
 .note.runes { color: #8fc7e8; border-color: #2e566b; cursor: help; white-space: nowrap; }
 .chips.runes { align-items: center; margin: 0.1rem 0 0.4rem; }
 .runes-label { font-size: 0.85em; color: #8a8170; }

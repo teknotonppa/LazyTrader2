@@ -55,8 +55,11 @@ function resistancesOf(item: ParsedItem, data: ModData): Map<Resistance, number>
 export function compareTotals(here: ParsedItem, mine: ParsedItem, data: ModData): CompareRow[] {
   const round = (n: number) => Math.round(n * 10) / 10;
   const row = (id: string, label: string, a: number, b: number): CompareRow => ({ id, label, here: round(a), mine: round(b), diff: round(a - b) });
+  // A weapon with physical damage only has no Total DPS row: its physical DPS is the total too.
   const pick = (item: ParsedItem) =>
-    tradeRows(item, data).rows.filter((r) => /^(?:weapon|defence|total)$/.test(r.group) && !/_resistance$/.test(r.target.id));
+    tradeRows(item, data)
+      .rows.filter((r) => /^(?:weapon|defence|total)$/.test(r.group) && !/_resistance$/.test(r.target.id))
+      .flatMap((r) => (r.alsoTotal ? [r, { ...r, key: "w-dps", label: "Total DPS", target: { kind: "equipment" as const, id: "dps" } }] : [r]));
   const [a, b] = [pick(here), pick(mine)];
   const rows = [...new Set([...a, ...b].map((r) => r.target.id))].map((id) => {
     const [x, y] = [a, b].map((list) => list.find((r) => r.target.id === id));

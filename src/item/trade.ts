@@ -5,7 +5,7 @@
 import { statKey } from "./french";
 import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, itemLevelMatters, tierCount, type ModData, type PhysicalRune, type TradeStatIds } from "./possible-mods";
-import { ELEMENTS, physicalDpsWith, weaponDps, type Element, type Range, type WeaponDps } from "./weapon";
+import { ELEMENTS, elementalDps, physicalDpsWith, weaponDps, type Element, type Range, type WeaponDps } from "./weapon";
 import type { SaleType } from "../settings";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
@@ -161,7 +161,8 @@ export function alwaysTicked(r: TradeRow, kinds: readonly AlwaysTick[]): boolean
     if (/_(?:strength|dexterity|intelligence)$/.test(r.target.id)) return kinds.includes("attributes");
     return false;
   }
-  if (r.group === "weapon") return kinds.includes(r.target.id as AlwaysTick);
+  // A physical DPS standing for the total (no other damage, no Total DPS row) goes with "dps" too.
+  if (r.group === "weapon") return kinds.includes(r.target.id as AlwaysTick) || (!!r.alsoTotal && kinds.includes("dps"));
   return false;
 }
 
@@ -275,6 +276,10 @@ export interface TradeRow {
   now?: number;
   /** With runes picked (`withRunes`): "2× Greater Iron Rune", the value counting them; `now` is the item's as it is. */
   runes?: string;
+  /** Total DPS (LazyTrader 2): its other damage by kind ("fire" 161), shown after the physical DPS. */
+  detail?: { label: string; value: number }[];
+  /** Physical DPS of a weapon with no other damage: the total as well, no Total DPS row (LazyTrader 2). */
+  alsoTotal?: boolean;
   /** No value to compare ("You are Immune to Bleeding"): searched as present or not. */
   flag?: boolean;
 }
@@ -601,16 +606,30 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     const physical = [...dmg(/^(?:#% increased physical damage|adds # to # physical damage)$/), ...speed];
     const elemental = [...dmg(/^adds # to # (?:fire|cold|lightning) damage$/), ...speed];
     const q20 = dps.physicalAtQ20 !== undefined;
-    const add = (id: string, label: string, value: number, parts: StatLine[], now?: number) => {
-      if (value <= 0) return;
+    const add = (id: string, label: string, value: number, parts: StatLine[], now?: number): TradeRow | undefined => {
+      if (value <= 0) return undefined;
       const row: TradeRow = { key: `w-${id}`, group: "weapon", label, target: { kind: "equipment", id }, value: round(value) };
       if (now !== undefined) Object.assign(row, { note: "Q20", now: round(now) });
       linkTo(row, parts);
       rows.push(row);
+      return row;
     };
-    add("pdps", "Physical DPS", dps.physicalAtQ20 ?? dps.physical, physical, q20 ? dps.physical : undefined);
+    const pdps = add("pdps", "Physical DPS", dps.physicalAtQ20 ?? dps.physical, physical, q20 ? dps.physical : undefined);
     add("edps", "Elemental DPS", dps.elemental, elemental);
-    add("dps", "Total DPS", dps.total - dps.physical + (dps.physicalAtQ20 ?? dps.physical), [...new Set([...physical, ...elemental])], q20 ? dps.total : undefined);
+    // Physical damage only (LazyTrader 2): the total would be the same number again, a second
+    // "physical DPS" to the eye. The physical DPS stands for it (`alsoTotal`).
+    if (dps.total - dps.physical <= 0) {
+      if (pdps) pdps.alsoTotal = true;
+    } else {
+      const total = add("dps", "Total DPS", dps.total - dps.physical + (dps.physicalAtQ20 ?? dps.physical), [...new Set([...physical, ...elemental])], q20 ? dps.total : undefined);
+      // What it adds to the physical DPS, by element when the copy tells them apart.
+      const byElement = elementalDps(item, addedElemental(item, data));
+      const parts = byElement
+        ? ELEMENTS.filter((e) => byElement[e]).map((e) => ({ label: e as string, value: round(byElement[e]!) }))
+        : dps.elemental > 0 ? [{ label: "elemental", value: round(dps.elemental) }] : [];
+      if (dps.chaos > 0) parts.push({ label: "chaos", value: round(dps.chaos) });
+      if (total) total.detail = parts;
+    }
     // The weapon's own speed, base and modifiers together: unticked at first (the DPS has it already),
     // for builds that need a speed. Not linked to the attack speed modifier, so it never ticks it.
     const aps = item.weapon?.attacksPerSecond;
