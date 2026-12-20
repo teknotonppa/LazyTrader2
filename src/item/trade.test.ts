@@ -667,6 +667,14 @@ describe("rune slots", () => {
     expect(found.runes?.increasedNow).toBe(130);
   });
 
+  it("counts two same Iron Runes shown on one line as two", () => {
+    // 2 × Greater Iron (18%) or Iron + Perfect (16 + 20): one line of 36%, two runes.
+    const full = sword.replace("Item Level: 69\n", "Item Level: 69\n--------\n36% increased Physical Damage (rune)\n");
+    expect(tradeRows(parseItem(full)!, data).runes).toBeUndefined();
+    const one = sword.replace("Item Level: 69\n", "Item Level: 69\n--------\n18% increased Physical Damage (rune)\n");
+    expect(tradeRows(parseItem(one)!, data).runes).toMatchObject({ empty: 1, added: 0, increasedNow: 130 });
+  });
+
   it("counts a reduced physical damage line as negative", () => {
     const text = sword.replace("Gain 24(19-28) Life per enemy killed", "Gain 24(19-28) Life per enemy killed\n{ Suffix Modifier \"of Test\" (Tier: 1) }\n10% reduced Physical Damage");
     expect(tradeRows(parseItem(text)!, data).runes?.increasedNow).toBe(102);
@@ -686,9 +694,19 @@ describe("rune slots", () => {
     expect(tradeRows(parseItem(unidentified)!, data).runes).toBeUndefined();
   });
 
-  it("offers none on a corrupted weapon, one without sockets, armour, or without rune data", () => {
+  it("adds the sockets an Artificer's Orb can give: two on a two-handed weapon, one on a one-handed one", () => {
+    const noSockets = sword.replace("Sockets: S S\n--------\n", "");
+    expect(tradeRows(parseItem(noSockets)!, data).runes).toMatchObject({ empty: 0, added: 2 });
+    expect(tradeRows(parseItem(sword.replace("Sockets: S S", "Sockets: S"))!, data).runes).toMatchObject({ empty: 1, added: 1 });
+    expect(tradeRows(parseItem(sword)!, data).runes).toMatchObject({ empty: 2, added: 0 });
+    const oneHanded = noSockets.replace("Item Class: Two Hand Swords", "Item Class: One Hand Swords").replace("Regalia Longsword", "Falchion");
+    expect(tradeRows(parseItem(oneHanded)!, data).runes).toMatchObject({ empty: 0, added: 1 });
+  });
+
+  it("offers none on a corrupted weapon, a full one, armour, or without rune data", () => {
     expect(tradeRows(parseItem(sword.trimEnd() + "\n--------\nCorrupted")!, data).runes).toBeUndefined();
-    expect(tradeRows(parseItem(sword.replace("Sockets: S S\n--------\n", ""))!, data).runes).toBeUndefined();
+    const full = sword.replace("Item Level: 69\n", "Item Level: 69\n--------\n+10 to Strength (rune)\n+10 to Dexterity (rune)\n");
+    expect(tradeRows(parseItem(full)!, data).runes).toBeUndefined();
     expect(tradeRows(parseItem(rareGloves)!, data).runes).toBeUndefined();
     expect(tradeRows(parseItem(sword)!, { ...data, physicalRunes: undefined }).runes).toBeUndefined();
   });
@@ -709,6 +727,14 @@ describe("withRunes", () => {
     const dps = withGreater.rows.find((r) => r.key === "w-dps")!;
     expect(dps.value).toBeCloseTo(340.42, 1);
     expect(dps.now).toBeCloseTo(242.5);
+  });
+
+  it("names the Artificer's Orbs a weapon without sockets needs", () => {
+    const bare = parseItem(rareLongsword.replace(/\r/g, "").replace("Sockets: S S\n--------\n", ""))!;
+    const bareFound = tradeRows(bare, data);
+    const pdps = withRunes(bareFound, bare, { rune: greater, count: 2 }).rows.find((r) => r.key === "w-pdps")!;
+    expect(pdps.runes).toBe("2× Greater Iron Rune + 2× Artificer's Orb");
+    expect(pdps.value).toBeCloseTo(340.42, 1);
   });
 
   it("leaves the rows as they are without a choice", () => {

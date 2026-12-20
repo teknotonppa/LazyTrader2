@@ -207,8 +207,13 @@ versioon on muutettu ja miksi.
    eikä nollaa rasteja, uusi esine palauttaa Nonen. Presetit ja loosening-haun peruminen pitävät
    rune-arvot. Runejen prosentit RePoE:sta (`physicalRunes` mod-datassa, `npm run data`; ladattu
    tekijän mod-data ei sisällä kenttää, joten paketin arvot pysyvät seuraavaan käännökseen asti).
-   Tyhjät socketit = socketit − rune-rivit (kaksi samaa runea yhdellä rivillä lasketaan yhdeksi,
-   kaksirivinen rune kahdeksi). Vain rare- ja unique-aseille (normal/magic hinnoitellaan
+   Tyhjät socketit = socketit − runet. Peli näyttää saman statin runet yhtenä summarivinä: Iron
+   Runet lasketaan rivin arvosta (yksi 14–20 %, kaksi 28–40 %, esim. 36 % = kaksi); muut rivit
+   yhtenä runena (kaksi samaa resistanssirunea näyttää yhdeltä, kaksirivinen rune kahdelta).
+   DPS-rivin merkintä lyhyt ("+2× Greater Iron"), koko teksti hover-tekstissä. Puuttuvat socketit basen maksimiin asti (kaksikätiset aseet ja
+   body armour 2, muut 1; `maxSockets`, Maxrollin crafting-opas 12/2026) lasketaan mukaan
+   Artificer's Orbeina: valinta esim. "2× Greater Iron" + "+ 2× Artificer's Orb" ja sen hinta.
+   Vain rare- ja unique-aseille (normal/magic hinnoitellaan
    crafting-baseina). Ei korruptoiduille, mirrored-/sanctified-esineille, tavalliselle
    Ctrl+C-kopiolle eikä tunnistamattomille (aseen oma increased-prosentti ei näy niistä).
    Suunnitelma: `docs/lazytrader/rune-dps-esikatselu.md`.

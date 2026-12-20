@@ -151,6 +151,15 @@ function runeMins() {
     picks.value[key] = { ...p, min, max: p.max !== undefined && p.max < min ? undefined : p.max };
   }
 }
+/** Runes tried: the empty sockets and those an Artificer's Orb can add. */
+const runeCount = computed(() => (found.value.runes ? found.value.runes.empty + found.value.runes.added : 0));
+/** An Artificer's Orb's price ("0.2 ex each"), or "". */
+const artificerPrice = computed(() => {
+  const price = priceLabel("Artificer's Orb", props.priceUnits ?? []);
+  return price ? t("{price} each", { price }) : "";
+});
+/** "2× Greater Iron" for "2× Greater Iron Rune + 2× Artificer's Orb": the row's note, the rest in its hover text. */
+const shortRunes = (label: string) => label.split(" + ")[0].replace(/ Rune$/, "");
 /** "Greater Iron" for "Greater Iron Rune". */
 const shortRune = (name: string) => name.replace(/ Rune$/, "");
 /** One rune's price in the chosen units ("0.4 ex each"), or "". */
@@ -886,7 +895,7 @@ function openListing(l: Listing) {
               v-if="r.runes"
               class="note runes"
               :title="t('Searched with {runes} in the empty sockets. The item as it is: {now}.', { runes: r.runes, now: Math.round((r.now ?? 0) * 10) / 10 })"
-            >{{ t("with {runes}", { runes: r.runes }) }}</span>
+            >+{{ shortRunes(r.runes) }}</span>
             <span v-if="(r.note === 'Q20' || r.runes) && r.now !== undefined" class="now">{{ t("now {value}", { value: Math.round(r.now * 10) / 10 }) }}</span>
             <span v-if="KINDS[r.group]" class="kind">{{ t(KINDS[r.group]!) }}</span>
           </span>
@@ -935,11 +944,15 @@ function openListing(l: Listing) {
           class="chip"
           :class="{ on: runeChoice?.rune.name === rune.name }"
           :title="runeTitle(rune)"
-          @click="chooseRunes({ rune, count: found.runes!.empty })"
+          @click="chooseRunes({ rune, count: runeCount })"
         >
-          {{ found.runes.empty }}× {{ shortRune(rune.name) }}
+          {{ runeCount }}× {{ shortRune(rune.name) }}
           <span v-if="runePrice(rune)" class="price">{{ runePrice(rune) }}</span>
         </button>
+        <span v-if="found.runes.added" class="artificer" :title="t('The sockets missing up to the most this base can have: one Artificer\'s Orb each.')">
+          {{ t("+ {n}× Artificer's Orb", { n: found.runes.added }) }}
+          <span v-if="artificerPrice" class="price">{{ artificerPrice }}</span>
+        </span>
       </div>
     </div>
 
@@ -1141,6 +1154,8 @@ function openListing(l: Listing) {
 .runes-label { font-size: 0.85em; color: #8a8170; }
 button.chip { font-family: inherit; cursor: pointer; }
 .chip .price { margin-left: 0.3rem; font-size: 0.8em; color: #8a8170; }
+.artificer { font-size: 0.8em; color: #a59e8a; cursor: help; }
+.artificer .price { margin-left: 0.3rem; color: #8a8170; }
 .now { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; white-space: nowrap; }
 .tier + .tier { margin-left: -0.25rem; }
 .tier { font-size: 0.75em; color: #d8b36a; border: 1px solid #5a4a2a; border-radius: 3px; padding: 0 0.25rem; }

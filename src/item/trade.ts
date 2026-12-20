@@ -304,10 +304,36 @@ export interface TradeRows {
 }
 
 export interface RuneSlots {
+  /** Empty sockets now. */
   empty: number;
+  /** Sockets an Artificer's Orb can still add (`maxSockets`): runes fill `empty + added`. */
+  added: number;
   /** The weapon's own local "#% increased Physical Damage" (modifiers and runes already in it). */
   increasedNow: number;
   options: PhysicalRune[];
+}
+
+/**
+ * The most rune sockets Artificer's Orbs give a base: two on body armour and two-handed weapons,
+ * one on anything else (Maxroll's PoE2 crafting overview, checked December 2026).
+ */
+export function maxSockets(tags: string[]): number {
+  return tags.includes("two_hand_weapon") || tags.includes("body_armour") ? 2 : 1;
+}
+
+/**
+ * Runes on one copied rune line: the game shows the same stat of several runes as one line, their
+ * sum. Iron Runes are told apart by it (one gives 14–20%, two 28–40%: "36% increased Physical
+ * Damage" is two); any other line counts as one rune.
+ */
+function runesOnLine(line: string, data: ModData): number {
+  const iron = data.physicalRunes ?? [];
+  const value = lineValue(line).value;
+  if (!iron.length || value === undefined || englishStat(line, data) !== "#% increased physical damage") return 1;
+  const low = Math.min(...iron.map((r) => r.increased));
+  const high = Math.max(...iron.map((r) => r.increased));
+  for (let n = 1; n <= 4; n++) if (value >= low * n && value <= high * n) return n;
+  return 1;
 }
 
 /** The runes tried in a weapon's empty sockets. */
@@ -599,16 +625,20 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   // once, a rune with two lines twice). Not from a simple copy or an unidentified item: without
   // their modifiers, the weapon's own increased physical damage is unknown. Rare and unique
   // weapons only: a Normal or Magic one is priced as a crafting base, runes come after.
+  // Sockets missing up to the base's most: one Artificer's Orb each.
   let runes: RuneSlots | undefined;
-  const emptySockets = (item.sockets ?? 0) - item.runes.length;
+  const sockets = item.sockets ?? 0;
+  const filled = item.runes.reduce((n, line) => n + runesOnLine(line, data), 0);
+  const emptySockets = Math.max(0, sockets - filled);
+  const addedSockets = Math.max(0, maxSockets(tags) - sockets);
   const changeable =
     (item.rarity === "Rare" || unique) && !item.corrupted && !item.mirrored && !item.sanctified && !item.unidentified && !isSimpleCopy(item);
-  if (dps && dps.physical > 0 && emptySockets > 0 && data.physicalRunes?.length && changeable) {
+  if (dps && dps.physical > 0 && emptySockets + addedSockets > 0 && data.physicalRunes?.length && changeable) {
     // A "reduced" line is kept as a negative value.
     const increasedNow = lines
       .filter((x) => x.group !== "implicit" && /^#% (?:increased|reduced) physical damage$/.test(x.english))
       .reduce((sum, x) => sum + x.value, 0);
-    runes = { empty: emptySockets, increasedNow, options: data.physicalRunes };
+    runes = { empty: emptySockets, added: addedSockets, increasedNow, options: data.physicalRunes };
   }
 
   // Armour pieces: the defence values (at 20% quality, as the trade site counts them), from the
@@ -730,7 +760,8 @@ export function withRunes(found: TradeRows, item: ParsedItem, choice: RuneChoice
   const now = weaponDps(item);
   const next = physicalDpsWith(item, found.runes.increasedNow, choice.rune.increased * choice.count);
   if (!now || !next) return found;
-  const label = `${choice.count}× ${choice.rune.name}`;
+  const added = found.runes.added ? ` + ${found.runes.added}× Artificer's Orb` : "";
+  const label = `${choice.count}× ${choice.rune.name}${added}`;
   const atQ20 = (d: WeaponDps) => d.physicalAtQ20 ?? d.physical;
   const rows = found.rows.map((r) => {
     if (r.key === "w-pdps") return { ...r, value: round(atQ20(next)), runes: label, now: round(now.physical) };
