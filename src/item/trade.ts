@@ -4,8 +4,8 @@
 
 import { statKey } from "./french";
 import { affixSlots, isSimpleCopy, type Defences, type ParsedItem } from "./parser";
-import { findBaseName, itemLevelMatters, tierCount, type ModData, type TradeStatIds } from "./possible-mods";
-import { ELEMENTS, weaponDps, type Element, type Range } from "./weapon";
+import { findBaseName, itemLevelMatters, tierCount, type ModData, type PhysicalRune, type TradeStatIds } from "./possible-mods";
+import { ELEMENTS, physicalDpsWith, weaponDps, type Element, type Range, type WeaponDps } from "./weapon";
 import type { SaleType } from "../settings";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
@@ -102,6 +102,8 @@ export function profileFor(item: ParsedItem, ilvlMatters = true): Profile {
 export const withProfile = (options: TradeOptions, profile: Profile): TradeOptions => ({
   ...options,
   ...PROFILES[profile],
+  // The Levelling switch off (LazyTrader 2): no level limit at first, whatever the profile.
+  ...(options.levelFilter === "never" ? { levelFilter: "never" as const } : {}),
 });
 
 /** Under this level requirement an item is levelling gear: endgame (maps) starts about here. */
@@ -271,6 +273,8 @@ export interface TradeRow {
   note?: string;
   /** With "Q20": the value on the item as it is now (less quality). */
   now?: number;
+  /** With runes picked (`withRunes`): "2× Greater Iron Rune", the value counting them; `now` is the item's as it is. */
+  runes?: string;
   /** No value to compare ("You are Immune to Bleeding"): searched as present or not. */
   flag?: boolean;
 }
@@ -295,6 +299,21 @@ export interface TradeRows {
   rarity?: "normal" | "magic" | "rare";
   /** The item level decides what can roll on the base (not on jewels): worth searching by. */
   itemLevelMatters: boolean;
+  /** A weapon's empty rune sockets and the Iron Runes to try in them (LazyTrader 2). */
+  runes?: RuneSlots;
+}
+
+export interface RuneSlots {
+  empty: number;
+  /** The weapon's own local "#% increased Physical Damage" (modifiers and runes already in it). */
+  increasedNow: number;
+  options: PhysicalRune[];
+}
+
+/** The runes tried in a weapon's empty sockets. */
+export interface RuneChoice {
+  rune: PhysicalRune;
+  count: number;
 }
 
 // --- Values ------------------------------------------------------------------------------------
@@ -575,6 +594,23 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     if (crit) rows.push({ key: "w-crit", group: "weapon", label: "Critical Hit Chance", target: { kind: "equipment", id: "crit" }, value: round(crit) });
   }
 
+  // Empty rune sockets of a weapon with physical damage: Iron Runes to try (LazyTrader 2). The
+  // copy doesn't tell filled sockets apart: one rune line each (two same runes on one line count
+  // once, a rune with two lines twice). Not from a simple copy or an unidentified item: without
+  // their modifiers, the weapon's own increased physical damage is unknown. Rare and unique
+  // weapons only: a Normal or Magic one is priced as a crafting base, runes come after.
+  let runes: RuneSlots | undefined;
+  const emptySockets = (item.sockets ?? 0) - item.runes.length;
+  const changeable =
+    (item.rarity === "Rare" || unique) && !item.corrupted && !item.mirrored && !item.sanctified && !item.unidentified && !isSimpleCopy(item);
+  if (dps && dps.physical > 0 && emptySockets > 0 && data.physicalRunes?.length && changeable) {
+    // A "reduced" line is kept as a negative value.
+    const increasedNow = lines
+      .filter((x) => x.group !== "implicit" && /^#% (?:increased|reduced) physical damage$/.test(x.english))
+      .reduce((sum, x) => sum + x.value, 0);
+    runes = { empty: emptySockets, increasedNow, options: data.physicalRunes };
+  }
+
   // Armour pieces: the defence values (at 20% quality, as the trade site counts them), from the
   // item's local defence modifiers.
   if (isArmour && item.defences) {
@@ -673,7 +709,35 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       });
     }
   }
-  return { rows, unknown, base, category: CATEGORIES[data.bases[base]?.itemClass ?? ""], unique, rarity, itemLevelMatters: itemLevelMatters(item, data) };
+  return { rows, unknown, base, category: CATEGORIES[data.bases[base]?.itemClass ?? ""], unique, rarity, itemLevelMatters: itemLevelMatters(item, data), runes };
+}
+
+/** Rows of measured values (DPS, defences, totals): their decimals are real, unlike a modifier's whole-number roll. */
+const MEASURED: RowGroup[] = ["weapon", "defence", "total"];
+
+/**
+ * The step of a row's value boxes and slider (LazyTrader 2): 1 for counts (open slots, sockets)
+ * and modifiers rolled in whole numbers, else 0.1 under 10 (attack speed, crit, "5.49%" rolls).
+ */
+export function inputStep(r: TradeRow): number {
+  if (Math.abs(r.value) >= 10 || r.group === "open" || r.group === "socket") return 1;
+  return !MEASURED.includes(r.group) && [r.value, ...(r.range ?? [])].every(Number.isInteger) ? 1 : 0.1;
+}
+
+/** The rows with `choice` in the weapon's empty sockets: its physical and total DPS raised (LazyTrader 2). */
+export function withRunes(found: TradeRows, item: ParsedItem, choice: RuneChoice | undefined): TradeRows {
+  if (!choice || !found.runes) return found;
+  const now = weaponDps(item);
+  const next = physicalDpsWith(item, found.runes.increasedNow, choice.rune.increased * choice.count);
+  if (!now || !next) return found;
+  const label = `${choice.count}× ${choice.rune.name}`;
+  const atQ20 = (d: WeaponDps) => d.physicalAtQ20 ?? d.physical;
+  const rows = found.rows.map((r) => {
+    if (r.key === "w-pdps") return { ...r, value: round(atQ20(next)), runes: label, now: round(now.physical) };
+    if (r.key === "w-dps") return { ...r, value: round(next.total - next.physical + atQ20(next)), runes: label, now: round(now.total) };
+    return r;
+  });
+  return { ...found, rows };
 }
 
 // --- Picks ------------------------------------------------------------------------------------

@@ -62,6 +62,15 @@ export interface BaseDef {
   props: BaseProps;
 }
 
+/** A rune adding local increased Physical Damage to a martial weapon (the Iron Runes), from RePoE. */
+export interface PhysicalRune {
+  name: string;
+  /** "#% increased Physical Damage" of one rune. */
+  increased: number;
+  /** The rune's required level (0: none). */
+  level: number;
+}
+
 export interface ModData {
   source: string;
   version: string;
@@ -88,6 +97,8 @@ export interface ModData {
   exchange?: Record<string, string>;
   /** The equipment bases the trade site knows (some before RePoE does). */
   tradeBases?: string[];
+  /** Iron Runes, weakest first: what a weapon's empty sockets could get (LazyTrader 2). */
+  physicalRunes?: PhysicalRune[];
 }
 
 /** Trade stat ids of one stat text, without their "explicit.stat_" / "implicit.stat_" prefix. */

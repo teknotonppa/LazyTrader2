@@ -453,11 +453,14 @@ pub struct TradeSettings {
     pub min_worth: f64,
     /// The first search finds under 3 items: searched again without the least telling filters (2 more searches at most).
     pub auto_loosen: bool,
+    /// The price check's Levelling switch (LazyTrader 2): "levelling" (on: items needing under
+    /// level 65 get a "requires level" limit at first) or "never" (off: endgame, no limit at first).
+    pub level_filter: String,
 }
 
 impl Default for TradeSettings {
     fn default() -> Self {
-        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "total".into(), unique_ticks: "rolled".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), tier_floor: true, listed_within: String::new(), resistances: "any".into(), min_worth: 2.0, auto_loosen: true }
+        Self { same_base: false, min_percent: 100, sale_type: "securable".into(), tick_tier_min: 1, tick_tier: 2, best_tiers: 2, listings: 10, totals: "total".into(), unique_ticks: "rolled".into(), always_tick: Vec::new(), start_ticks: "settings".into(), account: String::new(), tier_floor: true, listed_within: String::new(), resistances: "any".into(), min_worth: 2.0, auto_loosen: true, level_filter: "levelling".into() }
     }
 }
 

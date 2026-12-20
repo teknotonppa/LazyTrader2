@@ -200,6 +200,29 @@ versioon on muutettu ja miksi.
    - Korjattu jo ennestään kaatunut testi "searches a rune's local stats…": fixturet ovat tällä koneella
      CRLF-muodossa (git core.autocrlf), testi etsi pelkkää `\n`:ää.
 
+4. **Iron Rune -esikatselu hintatsekissä (20.12.2026)**: aseella, jossa on tyhjiä rune-socketteja,
+   DPS-rivien alla valinta "Runes: None · 2× Lesser Iron · … · 2× Perfect Iron" ja jokaisen
+   kappalehinta poe.ninjasta. Valinta laskee Physical DPS- ja Total DPS -rivit uudestaan
+   (merkintä "with 2× … · now N") ja haku käyttää niitä; oletus None, valinta ei käynnistä hakua
+   eikä nollaa rasteja, uusi esine palauttaa Nonen. Presetit ja loosening-haun peruminen pitävät
+   rune-arvot. Runejen prosentit RePoE:sta (`physicalRunes` mod-datassa, `npm run data`; ladattu
+   tekijän mod-data ei sisällä kenttää, joten paketin arvot pysyvät seuraavaan käännökseen asti).
+   Tyhjät socketit = socketit − rune-rivit (kaksi samaa runea yhdellä rivillä lasketaan yhdeksi,
+   kaksirivinen rune kahdeksi). Vain rare- ja unique-aseille (normal/magic hinnoitellaan
+   crafting-baseina). Ei korruptoiduille, mirrored-/sanctified-esineille, tavalliselle
+   Ctrl+C-kopiolle eikä tunnistamattomille (aseen oma increased-prosentti ei näy niistä).
+   Suunnitelma: `docs/lazytrader/rune-dps-esikatselu.md`.
+
+5. **Levelling-kytkin ja kokonaislukuaskeleet hintatsekissä (20.12.2026)**:
+   - Sirurivillä "Levelling"-kytkin (tallentuu asetukseen `trade.levelFilter`, Rustissa
+     `level_filter`, oletus `"levelling"`). Päällä kuten ennen: alle tason 65 vaativille esineille
+     "Requires level ≤" -raja alussa. Pois (`"never"`): rajaa ei laiteta millekään esineelle, ei
+     myöskään Levelling-profiilin (normal/magic, ilvl < 65) kautta; sirusta voi yhä laittaa käsin.
+     Kytkimen vaihto päivittää myös auki olevan esineen rajan, ei käynnistä hakua.
+   - Min/max-kenttien ja liukusäätimen askel (`inputStep`): avoimet slotit, socketit ja
+     kokonaislukuina rullaavat modit 1, ennen 0,1 kaikille alle 10:n arvoille. Desimaalimodit,
+     APS, crit ja muut mitatut arvot alle 10: 0,1; 10:stä ylöspäin 1 kuten ennen.
+
 ## Oma nimi ja päivitykset (19.12.2026)
 
 - **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).

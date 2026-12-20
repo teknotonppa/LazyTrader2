@@ -1,0 +1,28 @@
+Item Class: Two Hand Swords
+Rarity: Rare
+Dragon Thirst
+Regalia Longsword
+--------
+Physical Damage: 148-240 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.25
+--------
+Requires: Level 58, 54 Str, 38 Dex
+--------
+Sockets: S S
+--------
+Item Level: 69
+--------
+{ Implicit Modifier }
+Purifies on Killing Blow (implicit)
+--------
+{ Prefix Modifier "Tyrannical" (Tier: 3) — Damage, Physical, Attack }
+112(110-134)% increased Physical Damage
+{ Prefix Modifier "Glinting" (Tier: 7) — Damage, Physical, Attack }
+Adds 7(5-8) to 9(9-13) Physical Damage
+{ Prefix Modifier "Ranger's" (Tier: 3) — Attack }
++141(124-149) to Accuracy Rating
+{ Suffix Modifier "of Crushing" (Tier: 3) }
+Causes 58(51-60)% increased Stun Buildup
+{ Suffix Modifier "of Feasting" (Tier: 5) — Life }
+Gain 24(19-28) Life per enemy killed

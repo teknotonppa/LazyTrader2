@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
+import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, withRunes, inputStep, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
 /** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
 const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, tierFloor: false };
@@ -13,6 +13,7 @@ import uniqueHelmet from "./fixtures/unique-helmet.txt?raw";
 import rareGloves from "./fixtures/rare-gloves.txt?raw";
 import rareBoots from "./fixtures/rare-boots.txt?raw";
 import rareCrossbow from "./fixtures/rare-crossbow.txt?raw";
+import rareLongsword from "./fixtures/rare-longsword.txt?raw";
 import magicSword from "./fixtures/magic-sword.txt?raw";
 import normalFlask from "./fixtures/normal-flask.txt?raw";
 
@@ -635,5 +636,123 @@ describe("profiles", () => {
     expect(startFilters(bow, withProfile(OPTIONS, "level")).maxRequiredLevel).toBe(75);
     expect(startFilters(parseItem(rareGloves.replace("Level 61", "Level 65"))!, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBeUndefined();
     expect(startFilters(sword, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBe(47); // 37 + 10
+  });
+});
+
+describe("Iron Rune data", () => {
+  it("has the four Iron Runes from RePoE, weakest first", () => {
+    expect(data.physicalRunes).toEqual([
+      { name: "Lesser Iron Rune", increased: 14, level: 0 },
+      { name: "Iron Rune", increased: 16, level: 15 },
+      { name: "Greater Iron Rune", increased: 18, level: 30 },
+      { name: "Perfect Iron Rune", increased: 20, level: 50 },
+    ]);
+  });
+});
+
+describe("rune slots", () => {
+  const sword = rareLongsword.replace(/\r/g, "");
+
+  it("offers Iron Runes for a weapon's empty sockets", () => {
+    const found = tradeRows(parseItem(sword)!, data);
+    expect(found.runes?.empty).toBe(2);
+    expect(found.runes?.increasedNow).toBe(112);
+    expect(found.runes?.options.map((r) => r.name)).toEqual(["Lesser Iron Rune", "Iron Rune", "Greater Iron Rune", "Perfect Iron Rune"]);
+  });
+
+  it("counts a filled socket, and its rune's increased physical damage", () => {
+    const text = sword.replace("Item Level: 69\n", "Item Level: 69\n--------\n18% increased Physical Damage (rune)\n");
+    const found = tradeRows(parseItem(text)!, data);
+    expect(found.runes?.empty).toBe(1);
+    expect(found.runes?.increasedNow).toBe(130);
+  });
+
+  it("counts a reduced physical damage line as negative", () => {
+    const text = sword.replace("Gain 24(19-28) Life per enemy killed", "Gain 24(19-28) Life per enemy killed\n{ Suffix Modifier \"of Test\" (Tier: 1) }\n10% reduced Physical Damage");
+    expect(tradeRows(parseItem(text)!, data).runes?.increasedNow).toBe(102);
+  });
+
+  it("offers none on a Normal or Magic weapon: priced as a crafting base", () => {
+    const magic = sword.replace("Rarity: Rare\nDragon Thirst\nRegalia Longsword", "Rarity: Magic\nTyrannical Regalia Longsword of Feasting");
+    expect(parseItem(magic)!.rarity).toBe("Magic");
+    expect(tradeRows(parseItem(magic)!, data).runes).toBeUndefined();
+  });
+
+  it("offers none from a simple copy or an unidentified weapon: their increased damage is unknown", () => {
+    const simple = sword.split("\n").filter((l) => !l.startsWith("{")).join("\n");
+    expect(tradeRows(parseItem(simple)!, data).runes).toBeUndefined();
+    const unidentified = sword.slice(0, sword.indexOf("--------\n{ Implicit")) + "--------\nUnidentified";
+    expect(parseItem(unidentified)!.unidentified).toBe(true);
+    expect(tradeRows(parseItem(unidentified)!, data).runes).toBeUndefined();
+  });
+
+  it("offers none on a corrupted weapon, one without sockets, armour, or without rune data", () => {
+    expect(tradeRows(parseItem(sword.trimEnd() + "\n--------\nCorrupted")!, data).runes).toBeUndefined();
+    expect(tradeRows(parseItem(sword.replace("Sockets: S S\n--------\n", ""))!, data).runes).toBeUndefined();
+    expect(tradeRows(parseItem(rareGloves)!, data).runes).toBeUndefined();
+    expect(tradeRows(parseItem(sword)!, { ...data, physicalRunes: undefined }).runes).toBeUndefined();
+  });
+});
+
+describe("withRunes", () => {
+  const item = parseItem(rareLongsword.replace(/\r/g, ""))!;
+  const found = tradeRows(item, data);
+  const greater = found.runes!.options.find((r) => r.name === "Greater Iron Rune")!;
+  const withGreater = withRunes(found, item, { rune: greater, count: 2 });
+
+  it("raises the physical and total DPS, the item's own value as now", () => {
+    const pdps = withGreater.rows.find((r) => r.key === "w-pdps")!;
+    expect(pdps.value).toBeCloseTo(340.42, 1);
+    expect(pdps.now).toBeCloseTo(242.5);
+    expect(pdps.runes).toBe("2× Greater Iron Rune");
+    expect(pdps.note).toBe("Q20");
+    const dps = withGreater.rows.find((r) => r.key === "w-dps")!;
+    expect(dps.value).toBeCloseTo(340.42, 1);
+    expect(dps.now).toBeCloseTo(242.5);
+  });
+
+  it("leaves the rows as they are without a choice", () => {
+    expect(withRunes(found, item, undefined)).toBe(found);
+  });
+
+  it("searches the DPS counting the runes", () => {
+    const picks = presetPicks(withGreater, "exact", OPTIONS);
+    expect(picks["w-pdps"].min).toBe(340);
+    expect(JSON.stringify(tradeQuery(withGreater, picks, OPTIONS, item))).toContain('"pdps":{"min":340}');
+  });
+});
+
+describe("Levelling switch", () => {
+  const sword = parseItem(rareLongsword.replace(/\r/g, ""))!; // requires level 58
+  const off = { ...OPTIONS, levelFilter: "never" as const };
+
+  it("puts no level limit on any item when off, levelling profile included", () => {
+    expect(startFilters(sword, withProfile(OPTIONS, "sell")).maxRequiredLevel).toBe(64);
+    expect(startFilters(sword, withProfile(off, "sell")).maxRequiredLevel).toBeUndefined();
+    expect(startFilters(sword, withProfile(off, "level")).maxRequiredLevel).toBeUndefined();
+  });
+
+  it("leaves the profiles as they are when on", () => {
+    expect(withProfile(OPTIONS, "level").levelFilter).toBe("always");
+    expect(withProfile(OPTIONS, "sell")).toEqual(OPTIONS);
+  });
+});
+
+describe("inputStep", () => {
+  const row = (group: TradeRow["group"], value: number, range?: [number, number]): TradeRow =>
+    ({ key: "x", group, label: "", target: { kind: "equipment", id: "x" }, value, ...(range ? { range } : {}) }) as TradeRow;
+
+  it("steps open slots, sockets and whole-number rolls by 1", () => {
+    expect(inputStep(row("open", 1))).toBe(1);
+    expect(inputStep(row("socket", 2))).toBe(1);
+    expect(inputStep(row("suffix", 3, [1, 3]))).toBe(1);
+    expect(inputStep(row("prefix", 3))).toBe(1);
+  });
+
+  it("keeps 0.1 under 10 for decimal rolls and measured values, 1 from 10", () => {
+    expect(inputStep(row("suffix", 5.49, [5, 5.9]))).toBe(0.1);
+    expect(inputStep(row("weapon", 1.25))).toBe(0.1);
+    expect(inputStep(row("weapon", 5))).toBe(0.1);
+    expect(inputStep(row("weapon", 313.1))).toBe(1);
   });
 });

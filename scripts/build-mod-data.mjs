@@ -517,6 +517,23 @@ try {
   console.warn(`Mod weights not updated (${e.message}); ${weights ? "keeping the previous ones" : "none available"}.`);
 }
 
+// Iron Runes (LazyTrader 2): the runes whose Martial Weapon stat is local increased Physical
+// Damage, for the price check's "with runes" DPS. Names from base_items (same metadata ids).
+const augments = JSON.parse(await load("augments.min.json"));
+const physicalRunes = Object.entries(augments)
+  .map(([id, a]) => {
+    const c = a.categories?.["Martial Weapon"];
+    if (!c?.stats?.some((s) => s.id === "local_physical_damage_+%")) return null;
+    // The number from its own line, should the rune have other stats too.
+    const text = (c.stat_text ?? []).map(cleanMarkup).find((t) => /% increased Physical Damage$/.test(t)) ?? "";
+    const increased = Number(/(\d+)% increased/.exec(text)?.[1]);
+    const name = baseItems[id]?.name;
+    return name && increased ? { name, increased, level: a.required_level ?? 0 } : null;
+  })
+  .filter(Boolean)
+  .sort((a, b) => a.increased - b.increased);
+if (physicalRunes.length < 2) throw new Error(`augments: only ${physicalRunes.length} Iron Runes found, export changed?`);
+
 const data = {
   // Bump when the shape of this file changes: installed apps only take files of their own schema.
   schema: 2,
@@ -536,6 +553,7 @@ const data = {
   trade,
   exchange,
   tradeBases,
+  physicalRunes,
 };
 await mkdir(dirname(OUTPUT), { recursive: true });
 // Write then rename, so a running dev server never reads a half-written file.
@@ -543,6 +561,6 @@ await writeFile(`${OUTPUT}.tmp`, JSON.stringify(data));
 await rename(`${OUTPUT}.tmp`, OUTPUT);
 console.log(
   `PoE2 ${version}: ${Object.keys(bases).length} bases, ${usedMods.length} mods, ${usedCorruptions.length} corruptions, ` +
-    `${usedDesecrated.length} desecrated mods, ${usedBloodforged.length} bloodforged mods, ${essences.length} essences, ${Object.keys(omens).length} omens, ` +
+    `${usedDesecrated.length} desecrated mods, ${usedBloodforged.length} bloodforged mods, ${essences.length} essences, ${physicalRunes.length} Iron Runes, ${Object.keys(omens).length} omens, ` +
     `${Object.keys(icons).length} icons, ${Object.keys(trade).length} trade stats -> ${OUTPUT}`,
 );

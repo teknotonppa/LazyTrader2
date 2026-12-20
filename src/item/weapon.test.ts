@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import crossbow from "./fixtures/rare-crossbow.txt?raw";
 import sword from "./fixtures/magic-sword.txt?raw";
 import gloves from "./fixtures/rare-gloves.txt?raw";
+import longsword from "./fixtures/rare-longsword.txt?raw";
 import { parseItem } from "./parser";
-import { weaponDps } from "./weapon";
+import { physicalDpsWith, weaponDps } from "./weapon";
 
 describe("weapon DPS", () => {
   it("adds up physical and elemental hits times attack speed", () => {
@@ -42,5 +43,35 @@ describe("weapon DPS", () => {
 
   it("is absent for armour", () => {
     expect(weaponDps(parseItem(gloves)!)).toBeUndefined();
+  });
+});
+
+describe("physical DPS with runes", () => {
+  it("adds the runes' increased physical damage to the weapon's own", () => {
+    const item = parseItem(longsword)!;
+    expect(weaponDps(item)!.physical).toBeCloseTo(242.5);
+    const dps = physicalDpsWith(item, 112, 36)!;
+    // 242.5 × (100 + 112 + 36) / (100 + 112); quality 0 → ×1.2 at 20%.
+    expect(dps.physical).toBeCloseTo(283.68, 1);
+    expect(dps.physicalAtQ20).toBeCloseTo(340.42, 1);
+    expect(dps.total).toBeCloseTo(dps.physical);
+  });
+
+  it("keeps the elemental and chaos DPS", () => {
+    const dps = physicalDpsWith(parseItem(crossbow)!, 0, 20)!;
+    expect(dps.physical).toBeCloseTo(109.275 * 1.2);
+    expect(dps.elemental).toBeCloseTo(44.95);
+    expect(dps.total).toBeCloseTo(109.275 * 1.2 + 44.95);
+  });
+
+  it("has no 20% quality value on a weapon that has it already", () => {
+    const text = longsword.replace(/\r/g, "").replace("--------\nPhysical Damage:", "--------\nQuality: +20% (augmented)\nPhysical Damage:");
+    const dps = physicalDpsWith(parseItem(text)!, 112, 36)!;
+    expect(dps.physicalAtQ20).toBeUndefined();
+    expect(dps.physical).toBeCloseTo(283.68, 1);
+  });
+
+  it("is absent for armour", () => {
+    expect(physicalDpsWith(parseItem(gloves)!, 0, 20)).toBeUndefined();
   });
 });

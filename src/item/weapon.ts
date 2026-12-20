@@ -98,6 +98,24 @@ export function weaponDps(item: ParsedItem): WeaponDps | undefined {
 }
 
 /**
+ * The DPS with `added`% more local increased Physical Damage (runes in empty sockets). A weapon's
+ * physical damage is its base and added damage × (100 + increased)%, so more "increased" scales it
+ * by (100 + increased + added) / (100 + increased). Quality stays its own multiplier.
+ */
+export function physicalDpsWith(item: ParsedItem, increasedNow: number, added: number): WeaponDps | undefined {
+  const dps = weaponDps(item);
+  if (!dps) return undefined;
+  const factor = (100 + increasedNow + added) / (100 + increasedNow);
+  const physical = dps.physical * factor;
+  return {
+    ...dps,
+    physical,
+    total: dps.total - dps.physical + physical,
+    ...(dps.physicalAtQ20 !== undefined ? { physicalAtQ20: dps.physicalAtQ20 * factor } : {}),
+  };
+}
+
+/**
  * Elemental DPS by element, its sum being `weaponDps().elemental`. With several elements the game
  * lists their hits without naming them: each is the one whose "Adds # to #" lines (`added`, summed
  * by element) give exactly that hit. Undefined when a hit can't be told for sure.

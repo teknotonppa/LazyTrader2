@@ -6,7 +6,7 @@ import { latestSearch } from "../item/latest-search";
 import { listingItem, type ListingItem } from "../item/listing-item";
 import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
-import { currentModTiers } from "../item/possible-mods";
+import { currentModTiers, type PhysicalRune } from "../item/possible-mods";
 import { computed, h, nextTick, onUnmounted, ref, toRaw, watch } from "vue";
 import { cachedSearch, rememberSearch } from "../item/search-cache";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -30,16 +30,20 @@ import {
   tradeQuery,
   tradeRows,
   tradeUrl,
+  inputStep,
+  withRunes,
   type Picks,
   type Preset,
   type RowGroup,
+  type RuneChoice,
   type TradeOptions,
   type TradeRow,
 } from "../item/trade";
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
 import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
-import { formatPrice, prices, PRICE_UNITS } from "../prices";
+import { formatPrice, priceLabel, prices, PRICE_UNITS } from "../prices";
+import { saveSettings } from "../settings";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -97,6 +101,10 @@ const opts = computed<TradeOptions>(() => withProfile(baseOpts.value, profile.va
 // item of it, and with it a new search on the trade site.
 const resistanceSearch = computed(() => baseOpts.value.resistances);
 const found = computed(() => tradeRows(props.item, modData, { resistances: resistanceSearch.value }));
+/** Iron Runes tried in the weapon's empty sockets (none at first): shown and searched, `found` unchanged. */
+const runeChoice = ref<RuneChoice | undefined>();
+/** The rows as shown and searched: `found`, with the runes picked. */
+const shown = computed(() => withRunes(found.value, props.item, runeChoice.value));
 const sameBase = ref(opts.value.sameBase);
 /** Only items of the item's rarity: on at first for a Normal or Magic item (a crafting base). */
 const sameRarity = ref(sameRarityAtFirst(found.value.rarity));
@@ -123,7 +131,46 @@ const picks = ref<Picks>({});
 
 function apply(p: Preset) {
   preset.value = p;
-  picks.value = presetPicks(found.value, p, { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value });
+  // The rows as shown: with the runes picked, their DPS.
+  picks.value = presetPicks(shown.value, p, { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value });
+}
+/** Picks runes (or none): the DPS rows' lowest values follow, as the preset would set them. */
+function chooseRunes(choice: RuneChoice | undefined) {
+  runeChoice.value = choice;
+  runeMins();
+  // The notes ("with 2× … Rune", "now …") can wrap: the overlay fits its height again.
+  nextTick(() => emit("layout"));
+}
+/** The DPS rows' lowest values for the runes picked (a highest value below it is dropped). */
+function runeMins() {
+  const fresh = presetPicks(shown.value, preset.value, { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value });
+  for (const key of ["w-pdps", "w-dps"]) {
+    const p = picks.value[key];
+    const min = fresh[key]?.min;
+    if (!p || min === undefined) continue;
+    picks.value[key] = { ...p, min, max: p.max !== undefined && p.max < min ? undefined : p.max };
+  }
+}
+/** "Greater Iron" for "Greater Iron Rune". */
+const shortRune = (name: string) => name.replace(/ Rune$/, "");
+/** One rune's price in the chosen units ("0.4 ex each"), or "". */
+function runePrice(rune: PhysicalRune): string {
+  const price = priceLabel(rune.name, props.priceUnits ?? []);
+  return price ? t("{price} each", { price }) : "";
+}
+function runeTitle(rune: PhysicalRune): string {
+  const level = rune.level ? ` · ${t("Requires level")} ${rune.level}` : "";
+  return t("{increased}% increased Physical Damage each", { increased: rune.increased }) + level;
+}
+/** The Levelling switch (saved in the options): off in the endgame, no "requires level" limit at first. */
+const levelling = computed(() => (baseOpts.value.levelFilter ?? "levelling") !== "never");
+function setLevelling(on: boolean) {
+  const levelFilter = on ? "levelling" : "never";
+  // This item too: its level limit as the switch says.
+  const start = startFilters(props.item, withProfile({ ...baseOpts.value, levelFilter }, profile.value), found.value.itemLevelMatters);
+  maxRequiredLevel.value = start.maxRequiredLevel !== undefined;
+  levelLimit.value = start.maxRequiredLevel ?? props.item.requiredLevel ?? 1;
+  saveSettings({ trade: { levelFilter } }).catch((e) => debugLog(`Levelling switch not saved: ${e}`));
 }
 /** The panel's filters and ticks at first, as the options and the profile say. */
 function resetFilters() {
@@ -135,6 +182,7 @@ function resetFilters() {
   ilvlLimit.value = props.item.itemLevel ?? 1;
   maxRequiredLevel.value = start.maxRequiredLevel !== undefined;
   levelLimit.value = start.maxRequiredLevel ?? props.item.requiredLevel ?? 1;
+  runeChoice.value = undefined;
   apply("similar");
 }
 // A new item: its profile, and back to the options' defaults.
@@ -163,7 +211,7 @@ const countedRows = computed(() => found.value.rows.filter(isCounted).length);
 /** The rows in groups; sockets are a chip at the top. */
 const groups = computed(() =>
   GROUPS.filter((g) => g !== "socket")
-    .map((id) => ({ id, rows: found.value.rows.filter((r) => r.group === id && (showCounted.value || !isCounted(r))) }))
+    .map((id) => ({ id, rows: shown.value.rows.filter((r) => r.group === id && (showCounted.value || !isCounted(r))) }))
     .filter((g) => g.rows.length),
 );
 const socketRows = computed(() => found.value.rows.filter((r) => r.group === "socket"));
@@ -209,7 +257,7 @@ function bounds(r: TradeRow): [number, number] | null {
   if (r.range) return [Math.min(r.range[0], r.value, min), Math.max(r.range[1], r.value)];
   return [Math.min(Math.floor(r.value / 2), min), Math.ceil(r.value)];
 }
-const step = (r: TradeRow) => (Math.abs(r.value) < 10 ? 0.1 : 1);
+const step = inputStep;
 
 function toggle(r: TradeRow) {
   const p = picks.value[r.key];
@@ -243,7 +291,7 @@ const listedLabel = computed(() => (opts.value.listedWithin ? t(LISTED_WITHIN.fi
 
 const currentQuery = () =>
   tradeQuery(
-    found.value,
+    shown.value,
     picks.value,
     {
       ...opts.value,
@@ -433,6 +481,8 @@ function undoLoosening() {
   const l = loosened.value;
   if (!l || loading.value || loosening.value) return;
   l.restore();
+  // The filters were saved before any rune was picked: the DPS values follow the runes again.
+  if (runeChoice.value) runeMins();
   loosened.value = null;
   searchPrices();
 }
@@ -686,7 +736,7 @@ function activeFilters(): Filter[] {
   // Levelling gear: the first one dropped when the search finds too few (LazyTrader 2).
   if (maxRequiredLevel.value)
     out.push({ key: "level", label: t("Requires level {n} or less", { n: levelLimit.value }), drop: () => (maxRequiredLevel.value = false), rank: 0 });
-  for (const row of found.value.rows) {
+  for (const row of shown.value.rows) {
     if (!picks.value[row.key]?.checked) continue;
     const label = isComputed(row) ? `${rowName(row)}: ${shownValue(row)}` : row.label;
     out.push({ key: row.key, label, drop: () => toggle(row), rank: looseningRank(row) });
@@ -792,6 +842,15 @@ function openListing(l: Listing) {
         {{ t("Item level") }} ≥
         <input class="level" type="number" min="1" max="100" :value="ilvlLimit" @change="setIlvlLimit(($event.target as HTMLInputElement).value)" @click.stop />
       </label>
+      <label
+        v-if="item.requiredLevel"
+        class="chip"
+        :class="{ on: levelling }"
+        :title="t('Levelling: items needing under level 65 get a level limit at first. Turn it off in the endgame; it stays as you leave it.')"
+      >
+        <input type="checkbox" :checked="levelling" @change="setLevelling(($event.target as HTMLInputElement).checked)" />
+        {{ t("Levelling") }}
+      </label>
       <label v-if="item.requiredLevel" class="chip" :class="{ on: maxRequiredLevel }" :title="t('Only items your character can use at the same level: for levelling gear.')">
         <input v-model="maxRequiredLevel" type="checkbox" />
         {{ t("Requires level") }} ≤
@@ -823,7 +882,12 @@ function openListing(l: Listing) {
               class="note q20"
               :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
             >{{ t("at 20% quality") }}</span>
-            <span v-if="r.note === 'Q20' && r.now !== undefined" class="now">{{ t("now {value}", { value: Math.round(r.now * 10) / 10 }) }}</span>
+            <span
+              v-if="r.runes"
+              class="note runes"
+              :title="t('Searched with {runes} in the empty sockets. The item as it is: {now}.', { runes: r.runes, now: Math.round((r.now ?? 0) * 10) / 10 })"
+            >{{ t("with {runes}", { runes: r.runes }) }}</span>
+            <span v-if="(r.note === 'Q20' || r.runes) && r.now !== undefined" class="now">{{ t("now {value}", { value: Math.round(r.now * 10) / 10 }) }}</span>
             <span v-if="KINDS[r.group]" class="kind">{{ t(KINDS[r.group]!) }}</span>
           </span>
           <span v-if="r.tier" class="tier">T{{ r.tier }}</span>
@@ -861,6 +925,21 @@ function openListing(l: Listing) {
           @input="setBound(r, 'min', ($event.target as HTMLInputElement).value)"
         />
         <p v-if="isCounted(r)" class="counted">{{ countedIn(r) }}</p>
+      </div>
+      <div v-if="g.id === 'weapon' && found.runes" class="chips runes" :title="t('Try runes in the empty sockets: the DPS and the search count them.')">
+        <span class="runes-label">{{ t("Runes") }}:</span>
+        <button class="chip" :class="{ on: !runeChoice }" @click="chooseRunes(undefined)">{{ t("None") }}</button>
+        <button
+          v-for="rune in found.runes.options"
+          :key="rune.name"
+          class="chip"
+          :class="{ on: runeChoice?.rune.name === rune.name }"
+          :title="runeTitle(rune)"
+          @click="chooseRunes({ rune, count: found.runes!.empty })"
+        >
+          {{ found.runes.empty }}× {{ shortRune(rune.name) }}
+          <span v-if="runePrice(rune)" class="price">{{ runePrice(rune) }}</span>
+        </button>
       </div>
     </div>
 
@@ -1057,6 +1136,11 @@ function openListing(l: Listing) {
 .row:not(.on) .text { color: #a59e8a; }
 .note { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; border: 1px solid #3a342a; border-radius: 3px; padding: 0 0.2rem; }
 .note.q20 { color: #d9b45a; border-color: #6b5a2e; cursor: help; white-space: nowrap; }
+.note.runes { color: #8fc7e8; border-color: #2e566b; cursor: help; white-space: nowrap; }
+.chips.runes { align-items: center; margin: 0.1rem 0 0.4rem; }
+.runes-label { font-size: 0.85em; color: #8a8170; }
+button.chip { font-family: inherit; cursor: pointer; }
+.chip .price { margin-left: 0.3rem; font-size: 0.8em; color: #8a8170; }
 .now { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; white-space: nowrap; }
 .tier + .tier { margin-left: -0.25rem; }
 .tier { font-size: 0.75em; color: #d8b36a; border: 1px solid #5a4a2a; border-radius: 3px; padding: 0 0.25rem; }
