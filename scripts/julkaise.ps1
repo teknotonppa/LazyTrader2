@@ -33,6 +33,15 @@ gh release view $tag --repo $repo *> $null
 if ($LASTEXITCODE -eq 0) { throw "Versio $tag on jo julkaistu: nosta versio tiedostossa tauri.local.json." }
 if (-not (Get-Content 'JULKAISU.md' -Raw -Encoding UTF8).Trim()) { throw 'JULKAISU.md on tyhjä.' }
 
+# Pelin data ajan tasalla? Ei estä julkaisua, pelkkä varoitus.
+try {
+    $repoe = ([string](Invoke-RestMethod 'https://repoe-fork.github.io/poe2/version.txt' -TimeoutSec 15)).Trim()
+    $local = (Get-Content 'src/data/mod-data.json' -Raw -Encoding UTF8 | ConvertFrom-Json).version
+    if ($repoe -ne $local) { Write-Warning "Pelin data on vanha (RePoE $repoe, sovelluksessa $local): aja ensin scripts\julkaise-data.ps1." }
+} catch {
+    Write-Warning "RePoE-versiota ei saatu tarkistettua: $($_.Exception.Message)"
+}
+
 Invoke-Checked npm @('test')
 Invoke-Checked cargo @('test', '--manifest-path', 'src-tauri/Cargo.toml')
 

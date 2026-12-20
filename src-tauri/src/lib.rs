@@ -299,6 +299,7 @@ pub fn run() {
             prices::price_leagues,
             prices::price_overview,
             upstream::upstream_release,
+            upstream::repoe_version,
             exchange::exchange_sync,
             exchange::exchange_candidates,
             tray::open_options,

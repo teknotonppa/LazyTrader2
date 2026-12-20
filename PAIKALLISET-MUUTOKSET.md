@@ -24,7 +24,9 @@ versioon on muutettu ja miksi.
   - Leikepöytä luetaan kerran per pikanäppäin, ja vain jos teksti alkaa `Item Class:`.
   - Ruudunluku (Alt+B) kaappaa vain peli-ikkunan ja käyttää Windowsin omaa OCR:ää, kuvaa ei lähetetä.
   - Verkkoyhteydet vain: pathofexile.com (trade-API), poe.ninja (hinnat),
-    raw.githubusercontent.com (mod-data kerran päivässä, pelkkää JSONia) ja GitHub-julkaisut (päivitys).
+    raw.githubusercontent.com (mod-data kerran päivässä, pelkkää JSONia; nyt oman repon haara `data`)
+    ja GitHub-julkaisut (päivitys). Ylläpitäjän kopio lukee lisäksi repoe-fork.github.io:n
+    (`version.txt`, pelin datan tuoreuden tarkistus).
   - POESESSID (valinnainen) salataan Windowsin DPAPI:lla ja lähetetään vain pathofexile.comiin.
   - README väittää ohjelman lukevan Client.txt-tiedostoa, mutta koodissa sitä ei lueta.
   - "Chat commands" (/hideout) rikkoo GGG:n "yksi painallus = yksi toiminto" -sääntöä;
@@ -228,6 +230,25 @@ versioon on muutettu ja miksi.
      kokonaislukuina rullaavat modit 1, ennen 0,1 kaikille alle 10:n arvoille. Desimaalimodit,
      APS, crit ja muut mitatut arvot alle 10: 0,1; 10:stä ylöspäin 1 kuten ennen.
 
+6. **Pelin data ilman uutta versiota (20.12.2026)**:
+   - **Tarkistus:** ylläpitäjän kopio (`settings.admin`) vertaa kerran vuorokaudessa RePoEn peliversiota
+     (`repoe-fork.github.io/poe2/version.txt`, Rust-komento `repoe_version` komennon `upstream_release`
+     vieressä) käytössä olevaan dataan. Jos RePoE on uudempi, pääikkunassa on ilmoitus "Admin: the game data
+     is out of date…", ja ohjelma hakee samalla heti uusimman julkaistun datan (ei vasta vuorokauden
+     päästä), joten ilmoitus poistuu heti julkaisun jälkeen. `scripts\julkaise.ps1` varoittaa (ei estä), jos julkaisun data on vanha.
+   - **Jakelu:** ohjelma lataa mod-datan oman repon haarasta `data` (`teknotonppa/LazyTrader2`, siellä
+     vain `mod-data.json`; osoite `VITE_MOD_DATA_URL` tiedostossa `.env.lazytrader`). Tekijän LazyPoe2-
+     käännökset käyttävät edelleen tekijän osoitetta. Jo asennetut 1.0.3-kopiot lukevat tekijän repoa
+     seuraavaan julkaisuun asti.
+   - **`scripts\julkaise-data.ps1`:** `npm run data`, testit, datan commit haaraan `paikallinen`, sitten
+     pelkän datatiedoston commit väliaikaisella indeksillä (työhakemisto ja oikea indeksi eivät muutu)
+     GitHubin haaraan `data` ja varmuuskopio `varmuus`-remoteen (myös `data`-haara). Jos GitHubin data
+     on jo RePoE:n uusinta peliversiota, skripti ei tee mitään (`-Pakota` julkaisee silti, esim. liigan
+     alussa kauppasivun statien vuoksi). Peliversion pitää olla versionumero (ei "unknown"); testien
+     epäonnistuessa datatiedosto palautetaan. `-KuivaAjo` näyttää, mitä pushattaisiin. Haaran `data`
+     ensimmäinen push GitHubiin vain käyttäjän luvalla.
+   - Kehitystila (`scripts\dev.ps1`, `npm run dev`) ei lue `.env.lazytrader`:ia: se lataa tekijän dataa.
+
 ## Oma nimi ja päivitykset (19.12.2026)
 
 - **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).
@@ -289,6 +310,8 @@ npx tauri build --config tauri.local.json
 4. `scripts\julkaise.ps1`: testit, allekirjoitettu käännös, `latest.json`, koodi GitHubiin
    (`github`-remote, haara `paikallinen` → `main`) ja GitHub-julkaisu. Avain:
    `%USERPROFILE%\.tauri\lazytrader2-updater.key` (ei repossa).
+
+**Pelkkä data (ei uutta versiota):** kun pääikkunan admin-ilmoitus sanoo pelin datan olevan vanha tai liiga/patch vaihtuu, aja `scripts\julkaise-data.ps1` (ensin voi kokeilla `-KuivaAjo`). Se päivittää mod-datan GitHubin haaraan `data`, ja asennetut ohjelmat hakevat sen vuorokauden sisällä; versionnosto ja JULKAISU.md eivät tarvita.
 
 ## Uuden version haku tekijältä
 

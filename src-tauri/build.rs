@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "price_leagues",
     "price_overview",
     "upstream_release",
+    "repoe_version",
     "exchange_sync",
     "exchange_candidates",
     "open_options",

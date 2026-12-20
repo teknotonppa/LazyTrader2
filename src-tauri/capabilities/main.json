@@ -64,6 +64,7 @@
     "allow-price-leagues",
     "allow-price-overview",
     "allow-upstream-release",
+    "allow-repoe-version",
     "allow-exchange-sync",
     "allow-exchange-candidates",
     "allow-trade-login-status",

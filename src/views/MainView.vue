@@ -15,7 +15,7 @@ import HelpPage from "../components/HelpPage.vue";
 import { invoke } from "@tauri-apps/api/core";
 import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
 import { APP_NAME } from "../app-name";
-import { upstreamNewer, upstreamState, watchUpstream } from "../upstream";
+import { dataOutdated, upstreamNewer, upstreamState, watchUpstream } from "../upstream";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
 import { prices, refreshPrices } from "../prices";
 import { marketName } from "../item/market";
@@ -93,6 +93,14 @@ let unlistenSettings: UnlistenFn | undefined;
 let unlistenOptions: UnlistenFn | undefined;
 let unlistenHelp: UnlistenFn | undefined;
 let unlistenSearch: UnlistenFn | undefined;
+// The admin's copy: RePoE newer than the data in use → maybe published already (scripts\julkaise-data.ps1),
+// looked up now rather than within a day, so that the banner goes as soon as the data is there.
+watch(
+  () => upstreamState.repoe,
+  (repoe) => {
+    if (settings.value?.admin && dataOutdated(repoe, modDataVersion.version)) refreshModData(true);
+  },
+);
 /** A search for the options, from a line of the overlay (a new object each time, so it runs again). */
 const optionsSearch = ref<{ text: string } | null>(null);
 onMounted(async () => {
@@ -157,6 +165,9 @@ onUnmounted(() => {
     </div>
     <div v-if="settings?.admin && upstreamNewer()" class="update-banner upstream">
       {{ t("Admin: LazyPoe2 {version} is out (this one is based on {base}): time to merge it in.", { version: upstreamState.latest!.version, base: upstreamState.latest!.base }) }}
+    </div>
+    <div v-if="settings?.admin && dataOutdated(upstreamState.repoe, modDataVersion.version)" class="update-banner upstream">
+      {{ t("Admin: the game data is out of date (RePoE {repoe}, this app {version}): run scripts\\julkaise-data.ps1.", { repoe: upstreamState.repoe!, version: modDataVersion.version }) }}
     </div>
     <template v-if="optionsOpen">
       <h1 class="options-title">{{ t("Options") }}</h1>

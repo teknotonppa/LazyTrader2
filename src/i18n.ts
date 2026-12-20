@@ -897,6 +897,8 @@ const FR: Record<string, string> = {
     "LazyPoe2 {version} est sortie (celle-ci est basée sur {base}) : à fusionner.",
   "Admin: LazyPoe2 {version} is out (this one is based on {base}): time to merge it in.":
     "Admin : LazyPoe2 {version} est sortie (celle-ci est basée sur {base}) : à fusionner.",
+  "Admin: the game data is out of date (RePoE {repoe}, this app {version}): run scripts\\julkaise-data.ps1.":
+    "Admin : les données du jeu sont périmées (RePoE {repoe}, cette application {version}) : lancez scripts\\julkaise-data.ps1.",
   "No newer LazyPoe2: this one is based on {base}, the newest.": "Pas de LazyPoe2 plus récente : celle-ci est basée sur {base}, la dernière.",
   "LazyPoe2's releases": "Versions de LazyPoe2",
   "Listed {n} times by this seller: {prices}": "Mis en vente {n} fois par ce vendeur : {prices}",

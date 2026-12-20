@@ -1,5 +1,6 @@
 // Mod data: the copy built into this version, replaced by a newer one when the project's
 // GitHub repository has one (refreshed after each game patch), so new data doesn't need a new release.
+// LazyTrader 2 downloads from its own repo's data branch (published by scripts\julkaise-data.ps1).
 
 import { reactive } from "vue";
 import { emit, listen } from "@tauri-apps/api/event";
@@ -9,7 +10,9 @@ import { parseItem, type ParsedItem } from "./item/parser";
 import { resolveFrench } from "./item/french";
 import { logMessage } from "./updates";
 
-const REMOTE_URL = "https://raw.githubusercontent.com/andyanthoine/LazyPoe2/main/src/data/mod-data.json";
+const REMOTE_URL: string =
+  import.meta.env.VITE_MOD_DATA_URL ||
+  "https://raw.githubusercontent.com/andyanthoine/LazyPoe2/main/src/data/mod-data.json";
 const STORAGE_KEY = "lazypoe2.modData";
 const CHECKED_KEY = "lazypoe2.modDataChecked";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -65,10 +68,10 @@ loadSaved();
 // The main window downloads; the overlay picks the new data up from storage.
 listen("mod-data-updated", loadSaved).catch(() => {});
 
-/** Once a day: downloads the repository's mod data if it is newer than the one in use. */
-export async function refreshModData(): Promise<void> {
+/** Once a day (or now, `force`): downloads the repository's mod data if it is newer than the one in use. */
+export async function refreshModData(force = false): Promise<void> {
   const last = Number(localStorage.getItem(CHECKED_KEY) ?? 0);
-  if (Date.now() - last < DAY_MS) return;
+  if (!force && Date.now() - last < DAY_MS) return;
   try {
     const response = await fetch(REMOTE_URL, { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
