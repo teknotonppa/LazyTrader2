@@ -1,0 +1,23 @@
+Item Class: Helmets
+Rarity: Rare
+Blight Dome
+Kamasan Tiara
+--------
+Energy Shield: 279 (augmented)
+--------
+Requires: Level 75, 107 Int
+--------
+Item Level: 76
+--------
+{ Prefix Modifier "Seraphim's" (Tier: 3) — Defences, Energy Shield }
++46(42-47) to maximum Energy Shield
+{ Prefix Modifier "Unassailable" (Tier: 2) — Defences, Energy Shield }
+87(80-91)% increased Energy Shield
+{ Prefix Modifier "Blue" (Tier: 1) — Mana }
++135(125-149) to maximum Mana
+{ Suffix Modifier "of Tzteosh" (Tier: 2) — Elemental, Fire, Resistance }
++40(36-40)% to Fire Resistance
+{ Suffix Modifier "of the Prodigy" (Tier: 5) — Attribute }
++24(21-24) to Intelligence
+{ Suffix Modifier "of the Thunderhead" (Tier: 3) — Elemental, Lightning, Resistance }
++34(31-35)% to Lightning Resistance

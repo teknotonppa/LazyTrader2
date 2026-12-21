@@ -551,7 +551,8 @@ try {
 }
 
 // Iron Runes (LazyTrader 2): the runes whose Martial Weapon stat is local increased Physical
-// Damage, for the price check's "with runes" DPS. Names from base_items (same metadata ids).
+// Damage, for the price check's "with runes" DPS, and their Armour stat (local increased Armour,
+// Evasion and Energy Shield) for the defences. Names from base_items (same metadata ids).
 const augments = JSON.parse(await load("augments.min.json"));
 const physicalRunes = Object.entries(augments)
   .map(([id, a]) => {
@@ -560,8 +561,13 @@ const physicalRunes = Object.entries(augments)
     // The number from its own line, should the rune have other stats too.
     const text = (c.stat_text ?? []).map(cleanMarkup).find((t) => /% increased Physical Damage$/.test(t)) ?? "";
     const increased = Number(/(\d+)% increased/.exec(text)?.[1]);
+    const armour = a.categories?.["Armour"];
+    const armourText = armour?.stats?.some((s) => s.id === "local_armour_and_evasion_and_energy_shield_+%")
+      ? (armour.stat_text ?? []).map(cleanMarkup).find((t) => /% increased Armour, Evasion and Energy Shield$/.test(t)) ?? ""
+      : "";
+    const defences = Number(/(\d+)% increased/.exec(armourText)?.[1]);
     const name = baseItems[id]?.name;
-    return name && increased ? { name, increased, level: a.required_level ?? 0 } : null;
+    return name && increased ? { name, increased, ...(defences ? { defences } : {}), level: a.required_level ?? 0 } : null;
   })
   .filter(Boolean)
   .sort((a, b) => a.increased - b.increased);

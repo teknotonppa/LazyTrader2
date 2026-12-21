@@ -14,6 +14,7 @@ import rareGloves from "./fixtures/rare-gloves.txt?raw";
 import rareBoots from "./fixtures/rare-boots.txt?raw";
 import rareCrossbow from "./fixtures/rare-crossbow.txt?raw";
 import rareLongsword from "./fixtures/rare-longsword.txt?raw";
+import rareHelmetEs from "./fixtures/rare-helmet-es.txt?raw";
 import magicSword from "./fixtures/magic-sword.txt?raw";
 import normalFlask from "./fixtures/normal-flask.txt?raw";
 
@@ -642,10 +643,10 @@ describe("profiles", () => {
 describe("Iron Rune data", () => {
   it("has the four Iron Runes from RePoE, weakest first", () => {
     expect(data.physicalRunes).toEqual([
-      { name: "Lesser Iron Rune", increased: 14, level: 0 },
-      { name: "Iron Rune", increased: 16, level: 15 },
-      { name: "Greater Iron Rune", increased: 18, level: 30 },
-      { name: "Perfect Iron Rune", increased: 20, level: 50 },
+      { name: "Lesser Iron Rune", increased: 14, defences: 14, level: 0 },
+      { name: "Iron Rune", increased: 16, defences: 16, level: 15 },
+      { name: "Greater Iron Rune", increased: 18, defences: 18, level: 30 },
+      { name: "Perfect Iron Rune", increased: 20, defences: 20, level: 50 },
     ]);
   });
 });
@@ -752,6 +753,55 @@ describe("withRunes", () => {
     const picks = presetPicks(withGreater, "exact", OPTIONS);
     expect(picks["w-pdps"].min).toBe(340);
     expect(JSON.stringify(tradeQuery(withGreater, picks, OPTIONS, item))).toContain('"pdps":{"min":340}');
+  });
+});
+
+describe("armour rune slots", () => {
+  const helmet = rareHelmetEs.replace(/\r/g, "");
+
+  it("offers Iron Runes for an armour piece's sockets, with its own increased defences", () => {
+    const found = tradeRows(parseItem(helmet)!, data);
+    // No socket yet: a helmet can have one (an Artificer's Orb).
+    expect(found.runes).toMatchObject({ kind: "armour", empty: 0, added: 1 });
+    expect(found.runes?.options.map((r) => r.name)).toEqual(["Lesser Iron Rune", "Iron Rune", "Greater Iron Rune", "Perfect Iron Rune"]);
+    expect(found.runes?.defences).toEqual([{ key: "d-es", value: (279 * 120) / 100, now: 279, increasedNow: 87 }]);
+  });
+
+  it("counts hybrid and reduced defence lines, not other energy shield lines", () => {
+    const text = helmet.replace(
+      "+135(125-149) to maximum Mana",
+      "+135(125-149) to maximum Mana\n{ Prefix Modifier \"Test\" (Tier: 1) }\n20% increased Armour and Energy Shield\n{ Suffix Modifier \"of Test\" (Tier: 1) }\n30% increased Energy Shield Recharge Rate\n5% reduced Energy Shield",
+    );
+    expect(tradeRows(parseItem(text)!, data).runes?.defences?.[0].increasedNow).toBe(102);
+  });
+
+  it("counts a socketed Iron Rune: a full helmet has none to try", () => {
+    const full = helmet
+      .replace("Item Level: 76\n", "Sockets: S \n--------\nItem Level: 76\n--------\n20% increased Armour, Evasion and Energy Shield (rune)\n");
+    expect(tradeRows(parseItem(full)!, data).runes).toBeUndefined();
+  });
+
+  it("two sockets on body armour", () => {
+    const body = helmet.replace("Item Class: Helmets", "Item Class: Body Armours").replace("Kamasan Tiara", "Conjurer Mantle");
+    expect(tradeRows(parseItem(body)!, data).runes).toMatchObject({ kind: "armour", empty: 0, added: 2 });
+  });
+
+  it("offers none on corrupted or Magic armour", () => {
+    expect(tradeRows(parseItem(helmet.trimEnd() + "\n--------\nCorrupted")!, data).runes).toBeUndefined();
+    const magic = helmet.replace("Rarity: Rare\nBlight Dome\nKamasan Tiara", "Rarity: Magic\nKamasan Tiara");
+    expect(tradeRows(parseItem(magic)!, data).runes).toBeUndefined();
+  });
+
+  it("raises the energy shield with the runes picked, the item's own value as now", () => {
+    const item = parseItem(helmet)!;
+    const found = tradeRows(item, data);
+    const perfect = found.runes!.options.find((r) => r.name === "Perfect Iron Rune")!;
+    const es = withRunes(found, item, { rune: perfect, count: 1 }).rows.find((r) => r.key === "d-es")!;
+    // 279 at 20% quality, its 87% increased becoming 107%.
+    expect(es.value).toBe(Math.round(((279 * 120) / 100) * (207 / 187)));
+    expect(es.now).toBe(279);
+    expect(es.runes).toBe("1× Perfect Iron Rune + 1× Artificer's Orb");
+    expect(es.note).toBe("Q20");
   });
 });
 

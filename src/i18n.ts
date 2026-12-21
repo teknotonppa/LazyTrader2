@@ -542,6 +542,8 @@ const FR: Record<string, string> = {
   "Searched with {runes} in the empty sockets. The item as it is: {now}.": "Cherché avec {runes} dans les emplacements vides. L'objet tel quel : {now}.",
   "{increased}% increased Physical Damage each": "{increased} % d'augmentation des Dégâts physiques chacune",
   "Try runes in the empty sockets: the DPS and the search count them.": "Essayer des runes dans les emplacements vides : le DPS et la recherche les comptent.",
+  "Try runes in the empty sockets: the defences and the search count them.": "Essayer des runes dans les emplacements vides : les défenses et la recherche les comptent.",
+  "{increased}% increased Armour, Evasion and Energy Shield each": "{increased} % d'augmentation de l'Armure, de l'Évasion et du Bouclier d'énergie chacune",
   "Show the item": "Voir l'objet",
   "Read on screen": "Lu à l'écran",
   "1 good modifier": "1 bon modificateur",

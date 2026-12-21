@@ -104,7 +104,7 @@ const opts = computed<TradeOptions>(() => withProfile(baseOpts.value, profile.va
 // item of it, and with it a new search on the trade site.
 const resistanceSearch = computed(() => baseOpts.value.resistances);
 const found = computed(() => tradeRows(props.item, modData, { resistances: resistanceSearch.value }));
-/** Iron Runes tried in the weapon's empty sockets (none at first): shown and searched, `found` unchanged. */
+/** Iron Runes tried in the empty sockets of a weapon or an armour piece (none at first): shown and searched, `found` unchanged. */
 const runeChoice = ref<RuneChoice | undefined>();
 /** The rows as shown and searched: `found`, with the runes picked. */
 const shown = computed(() => withRunes(found.value, props.item, runeChoice.value));
@@ -137,17 +137,19 @@ function apply(p: Preset) {
   // The rows as shown: with the runes picked, their DPS.
   picks.value = presetPicks(shown.value, p, { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value });
 }
-/** Picks runes (or none): the DPS rows' lowest values follow, as the preset would set them. */
+/** Picks runes (or none): the DPS or defence rows' lowest values follow, as the preset would set them. */
 function chooseRunes(choice: RuneChoice | undefined) {
   runeChoice.value = choice;
   runeMins();
   // The notes ("with 2× … Rune", "now …") can wrap: the overlay fits its height again.
   nextTick(() => emit("layout"));
 }
-/** The DPS rows' lowest values for the runes picked (a highest value below it is dropped). */
+/** The rows runes change: a weapon's DPS, an armour piece's defences. */
+const RUNE_ROWS = ["w-pdps", "w-dps", "d-ar", "d-ev", "d-es"];
+/** The DPS or defence rows' lowest values for the runes picked (a highest value below it is dropped). */
 function runeMins() {
   const fresh = presetPicks(shown.value, preset.value, { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value });
-  for (const key of ["w-pdps", "w-dps"]) {
+  for (const key of RUNE_ROWS) {
     const p = picks.value[key];
     const min = fresh[key]?.min;
     if (!p || min === undefined) continue;
@@ -172,8 +174,14 @@ function runePrice(rune: PhysicalRune): string {
 }
 function runeTitle(rune: PhysicalRune): string {
   const level = rune.level ? ` · ${t("Requires level")} ${rune.level}` : "";
-  return t("{increased}% increased Physical Damage each", { increased: rune.increased }) + level;
+  const effect =
+    found.value.runes?.kind === "armour"
+      ? t("{increased}% increased Armour, Evasion and Energy Shield each", { increased: rune.defences ?? 0 })
+      : t("{increased}% increased Physical Damage each", { increased: rune.increased });
+  return effect + level;
 }
+/** The group the rune choice goes under: the weapon's DPS or the armour's defences. */
+const runeGroup = computed(() => (found.value.runes?.kind === "armour" ? "defence" : "weapon"));
 /** The Levelling switch (saved in the options): off in the endgame, no "requires level" limit at first. */
 const levelling = computed(() => (baseOpts.value.levelFilter ?? "levelling") !== "never");
 function setLevelling(on: boolean) {
@@ -1009,7 +1017,11 @@ function openListing(l: Listing) {
         />
         <p v-if="isCounted(r)" class="counted">{{ countedIn(r) }}</p>
       </div>
-      <div v-if="g.id === 'weapon' && found.runes" class="chips runes" :title="t('Try runes in the empty sockets: the DPS and the search count them.')">
+      <div
+        v-if="found.runes && g.id === runeGroup"
+        class="chips runes"
+        :title="found.runes.kind === 'armour' ? t('Try runes in the empty sockets: the defences and the search count them.') : t('Try runes in the empty sockets: the DPS and the search count them.')"
+      >
         <span class="runes-label">{{ t("Runes") }}:</span>
         <button class="chip" :class="{ on: !runeChoice }" @click="chooseRunes(undefined)">{{ t("None") }}</button>
         <button

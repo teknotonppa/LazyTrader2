@@ -305,18 +305,31 @@ export interface TradeRows {
   rarity?: "normal" | "magic" | "rare";
   /** The item level decides what can roll on the base (not on jewels): worth searching by. */
   itemLevelMatters: boolean;
-  /** A weapon's empty rune sockets and the Iron Runes to try in them (LazyTrader 2). */
+  /** A weapon's or an armour piece's empty rune sockets and the Iron Runes to try in them (LazyTrader 2). */
   runes?: RuneSlots;
 }
 
 export interface RuneSlots {
+  /** What the runes raise: a weapon's physical DPS, or an armour piece's defences. */
+  kind: "weapon" | "armour";
   /** Empty sockets now. */
   empty: number;
   /** Sockets an Artificer's Orb can still add (`maxSockets`): runes fill `empty + added`. */
   added: number;
-  /** The weapon's own local "#% increased Physical Damage" (modifiers and runes already in it). */
+  /** The weapon's own local "#% increased Physical Damage" (modifiers and runes already in it); 0 on armour. */
   increasedNow: number;
+  /** An armour piece's defence rows, each with its own local increased (LazyTrader 2). */
+  defences?: RuneDefence[];
   options: PhysicalRune[];
+}
+
+/** One defence of an armour piece, for runes: its row, the value searched (at 20% quality), the item's as it is. */
+export interface RuneDefence {
+  key: string;
+  value: number;
+  now: number;
+  /** The item's own local "#% increased" to this defence: modifiers, hybrids and runes already in it. */
+  increasedNow: number;
 }
 
 /**
@@ -330,19 +343,42 @@ export function maxSockets(tags: string[]): number {
 /**
  * Runes on one copied rune line: the game shows the same stat of several runes as one line, their
  * sum. Iron Runes are told apart by it (one gives 14–20%, two 28–40%: "36% increased Physical
- * Damage" is two); any other line counts as one rune.
+ * Damage" is two; on armour, "increased Armour, Evasion and Energy Shield"); any other line
+ * counts as one rune.
  */
 function runesOnLine(line: string, data: ModData): number {
   const iron = data.physicalRunes ?? [];
   const value = lineValue(line).value;
-  if (!iron.length || value === undefined || englishStat(line, data) !== "#% increased physical damage") return 1;
-  const low = Math.min(...iron.map((r) => r.increased));
-  const high = Math.max(...iron.map((r) => r.increased));
+  const english = englishStat(line, data);
+  const each =
+    english === "#% increased physical damage"
+      ? iron.map((r) => r.increased)
+      : english === "#% increased armour, evasion and energy shield"
+        ? iron.flatMap((r) => (r.defences ? [r.defences] : []))
+        : [];
+  if (!each.length || value === undefined) return 1;
+  const low = Math.min(...each);
+  const high = Math.max(...each);
   for (let n = 1; n <= 4; n++) if (value >= low * n && value <= high * n) return n;
   return 1;
 }
 
-/** The runes tried in a weapon's empty sockets. */
+/** Local increased defences: "#% increased Energy Shield", hybrids ("Armour and Energy Shield"), a rune's three. */
+const DEFENCE_INCREASE = /^#% (increased|reduced) ((?:armour|evasion rating|evasion|energy shield)(?:(?:, | and )(?:armour|evasion rating|evasion|energy shield))*)$/;
+
+/** An armour piece's own local "#% increased" to one defence (`word`), its modifiers and runes together; "reduced" counts down. */
+function increasedDefence(item: ParsedItem, word: RegExp, data: ModData): number {
+  let sum = 0;
+  for (const line of [...item.mods.flatMap((m) => m.lines), ...item.runes]) {
+    const m = DEFENCE_INCREASE.exec(englishStat(line, data));
+    const value = lineValue(line).value;
+    if (!m || value === undefined || !word.test(m[2])) continue;
+    sum += m[1] === "reduced" ? -Math.abs(value) : value;
+  }
+  return sum;
+}
+
+/** The runes tried in a weapon's or an armour piece's empty sockets. */
 export interface RuneChoice {
   rune: PhysicalRune;
   count: number;
@@ -666,11 +702,12 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     const increasedNow = lines
       .filter((x) => x.group !== "implicit" && /^#% (?:increased|reduced) physical damage$/.test(x.english))
       .reduce((sum, x) => sum + x.value, 0);
-    runes = { empty: emptySockets, added: addedSockets, increasedNow, options: data.physicalRunes };
+    runes = { kind: "weapon", empty: emptySockets, added: addedSockets, increasedNow, options: data.physicalRunes };
   }
 
   // Armour pieces: the defence values (at 20% quality, as the trade site counts them), from the
   // item's local defence modifiers.
+  const runeDefences: RuneDefence[] = [];
   if (isArmour && item.defences) {
     const quality = item.quality ?? 0;
     const canQuality = quality < 20 && !item.corrupted && !item.mirrored && !item.sanctified;
@@ -691,7 +728,14 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       };
       linkTo(row, parts);
       rows.push(row);
+      runeDefences.push({ key: row.key, value, now: shown, increasedNow: increasedDefence(item, d.word, data) });
     }
+  }
+  // Empty rune sockets of an armour piece: Iron Runes raise its defences (LazyTrader 2), on the
+  // same terms as a weapon's (above).
+  const armourRunes = (data.physicalRunes ?? []).filter((r) => r.defences);
+  if (!runes && runeDefences.length && armourRunes.length && emptySockets + addedSockets > 0 && changeable) {
+    runes = { kind: "armour", empty: emptySockets, added: addedSockets, increasedNow: 0, defences: runeDefences, options: armourRunes };
   }
 
   // Totals the trade site adds up (life, resistances, attributes…), implicits included.
@@ -782,14 +826,27 @@ export function inputStep(r: TradeRow): number {
   return !MEASURED.includes(r.group) && [r.value, ...(r.range ?? [])].every(Number.isInteger) ? 1 : 0.1;
 }
 
-/** The rows with `choice` in the weapon's empty sockets: its physical and total DPS raised (LazyTrader 2). */
+/**
+ * The rows with `choice` in the empty sockets (LazyTrader 2): a weapon's physical and total DPS
+ * raised, or an armour piece's defences (the runes' increased added to its own).
+ */
 export function withRunes(found: TradeRows, item: ParsedItem, choice: RuneChoice | undefined): TradeRows {
   if (!choice || !found.runes) return found;
+  const added = found.runes.added ? ` + ${found.runes.added}× Artificer's Orb` : "";
+  const label = `${choice.count}× ${choice.rune.name}${added}`;
+  if (found.runes.kind === "armour") {
+    const more = (choice.rune.defences ?? 0) * choice.count;
+    const by = new Map((found.runes.defences ?? []).map((d) => [d.key, d]));
+    const rows = found.rows.map((r) => {
+      const d = by.get(r.key);
+      if (!d || 100 + d.increasedNow <= 0) return r;
+      return { ...r, value: Math.round((d.value * (100 + d.increasedNow + more)) / (100 + d.increasedNow)), runes: label, now: d.now };
+    });
+    return { ...found, rows };
+  }
   const now = weaponDps(item);
   const next = physicalDpsWith(item, found.runes.increasedNow, choice.rune.increased * choice.count);
   if (!now || !next) return found;
-  const added = found.runes.added ? ` + ${found.runes.added}× Artificer's Orb` : "";
-  const label = `${choice.count}× ${choice.rune.name}${added}`;
   const atQ20 = (d: WeaponDps) => d.physicalAtQ20 ?? d.physical;
   const rows = found.rows.map((r) => {
     if (r.key === "w-pdps") return { ...r, value: round(atQ20(next)), runes: label, now: round(now.physical) };

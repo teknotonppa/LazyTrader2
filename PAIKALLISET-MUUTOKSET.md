@@ -327,6 +327,19 @@ versioon on muutettu ja miksi.
       rivit, joiden todennäköisyys on tuntematon (?), viimeisenä ja himmeinä.
     - Tier-sarakkeessa paras tier ("T2"), jonka arvo näytetään; kaikki tierit hover-tekstissä.
 
+15. **Armourin rune-esikatselu (21.12.2026)**: kuten aseiden Iron Rune -esikatselu (kohta 4), mutta
+    panssareille. Iron Runet antavat armouriin "N% increased Armour, Evasion and Energy Shield"
+    (Lesser 14, Iron 16, Greater 18, Perfect 20 %). Hintatsekin defence-rivien (Armour, Evasion,
+    Energy Shield) alla rune-valinta; rivin arvo = haettu arvo (Q20) × (100 + oma increased + runet)
+    / (100 + oma increased). Oma increased lasketaan itemin kaikista paikallisista
+    "#% increased/reduced <puolustus>" -riveistä, hybridit ja jo socketoidut runet mukaan lukien.
+    Socketteja: body armour 2, muut 1 (`maxSockets`); puuttuvat = Artificer's Orb. Vain Rare ja
+    unique, ei korruptoitu, ei simple copy. Data: `physicalRunes`-riveillä uusi kenttä `defences`
+    (build-mod-data.mjs lukee sen RePoE:n augments-datan Armour-kategoriasta; bundled
+    mod-data.json päivitetty samalla, `generatedAt` ennallaan). Testit: `trade.test.ts`
+    "armour rune slots", fixture `rare-helmet-es.txt` (Kamasan Tiara: 279 ES → Perfect Iron
+    Runella 20 %:n qualityllä 371).
+
 ## Oma nimi ja päivitykset (19.12.2026)
 
 - **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).

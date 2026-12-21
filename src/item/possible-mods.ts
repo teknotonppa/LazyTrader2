@@ -70,6 +70,8 @@ export interface PhysicalRune {
   name: string;
   /** "#% increased Physical Damage" of one rune. */
   increased: number;
+  /** On armour: "#% increased Armour, Evasion and Energy Shield" of one rune (LazyTrader 2). */
+  defences?: number;
   /** The rune's required level (0: none). */
   level: number;
 }
@@ -100,7 +102,7 @@ export interface ModData {
   exchange?: Record<string, string>;
   /** The equipment bases the trade site knows (some before RePoE does). */
   tradeBases?: string[];
-  /** Iron Runes, weakest first: what a weapon's empty sockets could get (LazyTrader 2). */
+  /** Iron Runes, weakest first: what a weapon's or an armour piece's empty sockets could get (LazyTrader 2). */
   physicalRunes?: PhysicalRune[];
 }
 
