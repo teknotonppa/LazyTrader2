@@ -306,10 +306,26 @@ versioon on muutettu ja miksi.
     kursori palaa siihen tai seuraava klikkaus ulkopuolelle sulkee sen. `overlay.rs`:
     `OverlayState.typing`/`typing_ended` (`overlay_keyboard` asettaa), `watch_cursor` `kept_open`;
     `OverlayView.onBlur` ei sulje, jos kirjoitettiin.
+    **21.12.2026 korjaus:** kun näppäimistö annetaan takaisin pelille (esim. klikkaus overlayn
+    tyhjään kohtaan numerolaatikon jälkeen), Windowsissa ei hetken (~0,1 s, nähty "Record a
+    problem" -raportissa) ole mikään ikkuna edessä, ja `watch_cursor` sulki overlayn syyllä
+    "focus left the game". Nyt `focus_left_game` ei laske sitä lähdöksi kirjoittamisen aikana eikä
+    0,5 s sen jälkeen (`keyboard_handover`); testi `keyboard_handover_is_not_focus_leaving_the_game`.
 
 13. **Any roll -rivin valuuttakuvake (20.12.2026)**: oli täysikokoinen (kokoraja vain arvion ja
     listausten kuvakkeilla); nyt kaikki `.prices`-osion `.money`-kuvakkeet tekstin kokoisia.
    Testit: `src/item/trial-key.test.ts`.
+
+14. **Selkeämpi esinenäkymä (21.12.2026)**, `src/components/ItemView.vue`:
+    - "Your gear is saved by hand…" -selitys ei enää näy jokaisessa itemissä: se on
+      "This is my gear" -napin hover-tekstissä (ja vertailussa kuten ennen).
+    - Valuutan hinta yhtenä lukuna, ensimmäisessä valitussa yksikössä ("0.25 ex"); kaikki
+      yksiköt hover-tekstissä.
+    - Normal-itemin otsikko pelkkä "Prefixes"/"Suffixes" ("0/0 full" pois). Kun yksi valuutta
+      lisää, listan otsikko on sen nimi: "Orb of Transmutation can add (8)".
+    - "Can add" -lista todennäköisyyden mukaan (suurin ensin, tasatilanteissa pelin järjestys);
+      rivit, joiden todennäköisyys on tuntematon (?), viimeisenä ja himmeinä.
+    - Tier-sarakkeessa paras tier ("T2"), jonka arvo näytetään; kaikki tierit hover-tekstissä.
 
 ## Oma nimi ja päivitykset (19.12.2026)
 

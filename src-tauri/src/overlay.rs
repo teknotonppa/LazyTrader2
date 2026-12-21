@@ -435,6 +435,19 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
+/// The overlay has the keyboard (a box being typed in), or gave it back less than half a second ago.
+fn keyboard_handover(state: &OverlayState) -> bool {
+    state.typing.load(Ordering::SeqCst)
+        || state.typing_ended.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() < Duration::from_millis(500))
+}
+
+/// Another window in front: the user left the game (Alt-Tab, the taskbar…). Not while the overlay
+/// takes the keyboard or gives it back (LazyTrader 2): the focus passes through no window for a
+/// moment then (~0.1 s seen), which once closed the overlay at a click beside a number box.
+fn focus_left_game(fg: isize, game: isize, overlay: isize, state: &OverlayState) -> bool {
+    fg != game && fg != overlay && !keyboard_handover(state)
+}
+
 fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
     let Some(window) = app.get_webview_window(&current_label(&app)) else { return };
     let overlay = overlay_hwnd(&window).unwrap_or_default();
@@ -478,10 +491,7 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
     // A click in the game that only ended the typing in a box: kept open until the cursor comes
     // back to the overlay or the next click outside it (LazyTrader 2).
     let mut kept_open = false;
-    let typing_now = || {
-        state.typing.load(Ordering::SeqCst)
-            || state.typing_ended.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_millis(500))
-    };
+    let typing_now = || keyboard_handover(&state);
     let reason;
 
     loop {
@@ -501,7 +511,7 @@ fn watch_cursor(app: AppHandle, generation: u64, anchor: Anchor, scale: f64) {
             continue;
         }
         let fg = foreground();
-        if fg != game && fg != overlay {
+        if focus_left_game(fg, game, overlay, &state) {
             reason = "focus left the game"; // Alt-Tab or another window took focus.
             break;
         }
@@ -610,5 +620,28 @@ mod lifecycle_tests {
                 assert!(!invalidate_missing_game(&state, false));
             }
         }
+    }
+
+    /// Giving the keyboard back to the game: for a moment no window is in front (seen in a
+    /// recording: ~0.1 s). That isn't the user leaving the game.
+    #[test]
+    fn keyboard_handover_is_not_focus_leaving_the_game() {
+        let (game, overlay, nobody, other) = (10, 20, 0, 30);
+        let state = OverlayState::default();
+        assert!(!focus_left_game(game, game, overlay, &state));
+        assert!(!focus_left_game(overlay, game, overlay, &state));
+        assert!(focus_left_game(nobody, game, overlay, &state));
+        assert!(focus_left_game(other, game, overlay, &state));
+
+        // Typing in a box (the overlay taking the keyboard), then just after giving it back.
+        state.typing.store(true, Ordering::SeqCst);
+        assert!(!focus_left_game(nobody, game, overlay, &state));
+        state.typing.store(false, Ordering::SeqCst);
+        *state.typing_ended.lock().unwrap() = Some(Instant::now());
+        assert!(!focus_left_game(nobody, game, overlay, &state));
+
+        // Long after: another window in front is the user leaving the game again (Alt-Tab…).
+        *state.typing_ended.lock().unwrap() = Instant::now().checked_sub(Duration::from_secs(1));
+        assert!(focus_left_game(other, game, overlay, &state));
     }
 }

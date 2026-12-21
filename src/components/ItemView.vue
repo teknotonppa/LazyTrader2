@@ -152,8 +152,6 @@ const slotLabel = (slot: string) => {
   if (title.params || /^Ring \d$/.test(slot)) return t(title.key, title.params);
   return props.item.itemClassLabel ?? slot;
 };
-/** The notice shows until a piece of gear is saved for this item type, and in the comparison. */
-const anySaved = computed(() => gearSlots.value.some((s) => props.myGear?.[s]));
 function toggleCompare(slot: string) {
   comparing.value = comparing.value === slot ? null : slot;
   emit("layout");
@@ -227,7 +225,13 @@ function priceName(p: { currency: { name: string }; grade: Grade; outcome: Curre
   if (p.grade === "perfect") return `Perfect ${p.currency.name}`;
   return p.currency.name;
 }
-const priceOf = (name: string) => (props.priceUnits?.length ? priceLabel(name, props.priceUnits) : "");
+/** A price in the first chosen unit only ("0.25 ex"): every unit is in its hover text (LazyTrader 2). */
+function priceOf(name: string): string {
+  const value = prices.snapshot?.values[name];
+  return props.priceUnits?.length && value !== undefined ? valueLabel(value, props.priceUnits) : "";
+}
+/** The same price in every chosen unit, for the hover text ("0.25 ex · 0.021 c · 0.00084 div"). */
+const allPrices = (name: string) => (props.priceUnits?.length ? priceLabel(name, props.priceUnits) : "");
 /** The ticked omens that work with this currency on this item. */
 const activeOmens = (p: { currency: { id: CurrencyId } }) => omensFor(p.currency.id, itemClass.value).filter((o) => omens.value.includes(o.name));
 /** Cost of one use: the currency and its ticked omens ("" when a price is unknown). */
@@ -599,6 +603,28 @@ function possibleTitle(group: (typeof groups.value)[number]): string {
   return t("Can roll by replacing a mod (Chaos Orb)");
 }
 
+/** Title of the "can add" list with currencies picked: the currency's name when only one adds here. */
+function addingTitle(group: (typeof groups.value)[number]): string {
+  const on = picked.value.filter((p) => !p.outcome.error && p.outcome[group.key] !== null);
+  if (on.length !== 1) return t("Picked currencies can add");
+  const p = on[0];
+  const name = p.outcome.materials ? p.outcome.materials.map((m) => gameName(m.name)).join(" / ") : t(gameName(p.currency.name)) + gradeSuffix(p.currency.id);
+  return t("{currency} can add", { currency: name });
+}
+
+/**
+ * The most likely modifiers first (LazyTrader 2), those of unknown chance last; with several
+ * currencies, by the best chance any of them gives. The game's order among equals.
+ */
+function byChance(list: CombinedFamily[]): CombinedFamily[] {
+  const best = (f: CombinedFamily): number => {
+    if (chances.value) return chanceOf(f)?.chance ?? -1;
+    if (chancesBy.value) return Math.max(-1, ...chancesBy.value.map((c) => (c.chances ? chanceOf(f, c.chances)?.chance ?? -1 : -1)));
+    return 0;
+  };
+  return list.map((f, i) => ({ f, i, c: best(f) })).sort((a, b) => b.c - a.c || a.i - b.i).map((x) => x.f);
+}
+
 /**
  * The list's title in red: the mods listed come at the cost of existing ones
  * (Chaos Orb, Orb of Annulment, Alchemy on a Magic item, essence or bone on a full Rare…).
@@ -659,7 +685,8 @@ const baseTooltip = computed(() => {
   return [t("{n} bases of this type (base values, before quality and mods)", { n: list.length }), ...lines].join("\n");
 });
 
-const tierRange = (family: ModFamily) => tierSpan(family.tiers);
+/** The best tier the item can roll (its value is the one shown): every tier is in the hover text. */
+const tierRange = (family: ModFamily) => `T${family.tiers[0].tier}`;
 
 const dps = computed(() => weaponDps(props.item));
 const formatDps = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
@@ -762,7 +789,6 @@ onUnmounted(() => headObserver.disconnect());
         </button>
       </div>
       <span v-if="noGearSaved" class="no-gear">{{ t("No gear saved for this slot yet: copy your own item in game, then click \"This is my gear\".") }}</span>
-      <span v-if="!anySaved && !noGearSaved" class="manual">{{ t(MANUAL) }}</span>
     </div>
     <div v-if="comparing && mine" class="compare">
       <p class="compare-head">
@@ -841,7 +867,7 @@ onUnmounted(() => headObserver.disconnect());
         <img v-if="!p.outcome.materials" :src="iconOf(p.currency.id)" alt="" />
         <span class="currency-name"
           ><strong>{{ p.outcome.materials ? p.outcome.materials.map((m) => gameName(m.name)).join(" / ") : t(gameName(p.currency.name)) }}</strong
-          ><span v-if="priceOf(priceName(p))" class="price" :title="t('Price on poe.ninja ({league})', { league: prices.snapshot?.league ?? '' })">
+          ><span v-if="priceOf(priceName(p))" class="price" :title="t('Price on poe.ninja ({league})', { league: prices.snapshot?.league ?? '' }) + '\n' + allPrices(priceName(p))">
             {{ priceOf(priceName(p)) }}</span
           ><br /><span class="effect">{{ t(p.currency.effect) }}</span></span
         >
@@ -902,9 +928,12 @@ onUnmounted(() => headObserver.disconnect());
     <div v-else-if="!trialKey" class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
     <div v-for="group in groups" :key="group.label" class="group">
       <h3>
-        {{ t(group.label) }} {{ group.slot.used }}/{{ group.slot.max }}
-        <span v-if="group.slot.used < group.slot.max" class="free">{{ t("{n} free", { n: group.slot.max - group.slot.used }) }}</span>
-        <span v-else class="muted">{{ t("full") }}</span>
+        {{ t(group.label) }}
+        <template v-if="group.slot.max > 0">
+          {{ group.slot.used }}/{{ group.slot.max }}
+          <span v-if="group.slot.used < group.slot.max" class="free">{{ t("{n} free", { n: group.slot.max - group.slot.used }) }}</span>
+          <span v-else class="muted">{{ t("full") }}</span>
+        </template>
       </h3>
       <ul class="current">
         <template v-for="({ mod, index, tiers, removedBy, fracture }, i) in group.mods" :key="i">
@@ -952,15 +981,16 @@ onUnmounted(() => headObserver.disconnect());
       </ul>
       <template v-if="showPossibleMods && showPossible(group)">
         <p class="possible-title" :class="{ destructive: destructiveTitle(group) }">
-          <template v-if="combined">{{ t("Picked currencies can add") }}</template>
+          <template v-if="combined">{{ addingTitle(group) }}</template>
           <template v-else>{{ possibleTitle(group) }}</template>
           ({{ group.possible!.length }}):
         </p>
         <ul class="possible">
           <li
             tabindex="0"
-            v-for="family in group.possible!"
+            v-for="family in byChance(group.possible!)"
             :key="family.type"
+            :class="{ 'unknown-chance': chances && chanceOf(family)?.chance === undefined }"
             :title="
               tiersTooltip(family.allTiers) +
               (family.abyssal
@@ -1168,6 +1198,10 @@ li { display: flex; width: fit-content; max-width: 100%; gap: 0.4em; margin-bott
 .rule-edit .scope-fixed { color: #a59d8a; }
 .rule-edit button { background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 3px; font: inherit; padding: 0 0.5rem; cursor: pointer; }
 .possible .mod-lines { color: var(--possible-mods, #c9c2ad); }
+/* A modifier whose chance is unknown (?): listed last, dimmed. */
+.possible li.unknown-chance { opacity: 0.55; }
+/* A modifier whose chance is unknown (?): listed last, dimmed. */
+.possible li.unknown-chance { opacity: 0.55; }
 .possible .mod-lines.abyssal { color: #b48ae0; }
 .tier { color: #a59d8a; font-size: 0.85em; min-width: 3.6em; padding-top: 0.1em; }
 .chance { color: #e0a84a; font-size: 0.85em; min-width: 3.4em; padding-top: 0.1em; text-align: right; flex: none; }

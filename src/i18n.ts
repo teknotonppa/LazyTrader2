@@ -430,6 +430,7 @@ const FR: Record<string, string> = {
   "{n} free": "{n} libre(s)",
   full: "plein",
   "Picked currencies can add": "Les currencies cochées peuvent ajouter",
+  "{currency} can add": "{currency} peut ajouter",
   "Can roll": "Peut apparaître",
   "Can roll after an upgrade (Transmutation or Alchemy Orb)": "Peut apparaître après une amélioration (Orbe de transmutation ou d'alchimie)",
   "Can roll after removing a mod (Orb of Annulment)": "Peut apparaître après le retrait d'un mod (Orbe d'annulation)",
