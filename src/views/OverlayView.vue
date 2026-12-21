@@ -8,6 +8,8 @@ import ItemView from "../components/ItemView.vue";
 import { scoreSkipped } from "../item/item-rules";
 import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
+import BookView from "../components/BookView.vue";
+import type { BookEvent, BookRead } from "../book";
 import MapCheckView from "../components/MapCheckView.vue";
 import { isMapItem } from "../item/map-check";
 import { profileRules, saveProfileRules } from "../profiles";
@@ -94,6 +96,17 @@ const isMap = computed(() => !!item.value && isMapItem(item.value) && settings.v
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
 const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
+/** LazyTrader 2 (admin): the order book read with Alt+X; shown instead of anything else. */
+const book = ref<BookRead | null>(null);
+/** "Reading…" only if the read takes longer than this. */
+let bookTimer: number | undefined;
+/** A read is under way (its "book-reading" came, its "book-read" hasn't): a newer view cancels it. */
+let bookPending = false;
+const cancelBook = () => {
+  window.clearTimeout(bookTimer);
+  bookPending = false;
+  book.value = null;
+};
 /** The league searched (the one chosen at the top of the options; "" = the current one). */
 const league = ref("Standard");
 async function refreshLeague() {
@@ -104,7 +117,7 @@ const supporter = ref(true);
 const refreshSupporter = async () => (supporter.value = await invoke<boolean>("supporter_status"));
 
 /** Unscaled width of the content: columns, plus the currency bar when open. */
-const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !tradeMode.value ? CURRENCY_BAR_WIDTH : 0);
+const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !tradeMode.value && !book.value ? CURRENCY_BAR_WIDTH : 0);
 
 const savedScale = () => settings.value?.overlay.scale ?? 1;
 
@@ -275,7 +288,7 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!shown.value || !item.value) return;
+  if (!shown.value || (!item.value && !book.value)) return;
   if (!detached.value) return show(true);
   markAutoResize();
   await invoke("fit_overlay_height", { contentHeight: naturalHeight() });
@@ -291,7 +304,7 @@ let contentFrame = 0;
 const contentObserver = new ResizeObserver(() => {
   cancelAnimationFrame(contentFrame);
   contentFrame = requestAnimationFrame(() => {
-    if (!shown.value || !item.value || dragging.value || performance.now() - userResizeAt < 1000) return;
+    if (!shown.value || (!item.value && !book.value) || dragging.value || performance.now() - userResizeAt < 1000) return;
     if (Math.abs(naturalHeight() - window.innerHeight) < 2) return;
     onLayout();
   });
@@ -411,6 +424,7 @@ onMounted(async () => {
   unlisteners.push(
     await listen<string | null>("overlay-hidden", ({ payload }) => {
       if (!forMe(payload)) return;
+      cancelBook();
       invalidateWindowWork();
       pinned.value = false;
       detached.value = false;
@@ -421,6 +435,7 @@ onMounted(async () => {
   unlisteners.push(
     await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean; session: number }>("screen-read", async ({ payload }) => {
       if (!forMe(payload.window)) return;
+      cancelBook();
       const revision = ocrRevision;
       // Read again by itself (the page changed): new labels, or none; never the panel.
       if (payload.auto) {
@@ -440,9 +455,39 @@ onMounted(async () => {
     }),
   );
   unlisteners.push(
+    await listen<string>("book-reading", ({ payload }) => {
+      if (!forMe(payload)) return;
+      window.clearTimeout(bookTimer);
+      bookPending = true;
+      bookTimer = window.setTimeout(() => {
+        if (!bookPending) return;
+        book.value = { book: null, error: null, file: null, window: payload, readAt: "", reading: true };
+        item.value = null;
+        screenRead.value = null;
+        error.value = null;
+        tradeMode.value = false;
+        show();
+      }, 300);
+    }),
+  );
+  unlisteners.push(
+    await listen<BookEvent>("book-read", ({ payload }) => {
+      if (!forMe(payload.window) || !bookPending) return;
+      window.clearTimeout(bookTimer);
+      bookPending = false;
+      book.value = { ...payload, readAt: new Date().toLocaleTimeString(), reading: false };
+      item.value = null;
+      screenRead.value = null;
+      error.value = null;
+      tradeMode.value = false;
+      show();
+    }),
+  );
+  unlisteners.push(
     await listen<ItemCopyEvent>("item-copy", ({ payload }) => {
       if (!forMe(payload.window)) return;
       screenRead.value = null;
+      cancelBook();
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
         if (item.value) lastItem.value = item.value;
@@ -470,6 +515,7 @@ onMounted(async () => {
   invoke("overlay_ready").catch(() => {});
 });
 onUnmounted(() => {
+  window.clearTimeout(bookTimer);
   invalidateWindowWork();
   childObserver.disconnect();
   contentObserver.disconnect();
@@ -712,13 +758,14 @@ async function searchTrade() {
       </button>
     </div>
     <p v-if="error" class="error">{{ error }}</p>
-    <nav v-if="isMap && !screenRead" class="tabs">
+    <nav v-if="isMap && !screenRead && !book" class="tabs">
       <button :class="{ active: mapView }" @click="showTab('map')">{{ t("Map check") }}</button>
       <button :class="{ active: !mapView && !tradeMode }" @click="showTab('craft')">{{ t("Crafting") }}</button>
       <button v-if="tradeable" :class="{ active: !mapView && tradeMode }" @click="showTab('price')">{{ t("Price") }}</button>
     </nav>
+    <BookView v-if="book" :read="book" @layout="onLayout" />
     <ScreenReadView
-      v-if="screenRead"
+      v-else-if="screenRead"
       :lines="screenRead.lines"
       :error="screenRead.error"
       :item="item ?? lastItem"

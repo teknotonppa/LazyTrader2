@@ -73,6 +73,10 @@ const itemText = ref("");
 async function saveGear(slot: string, text: string | null) {
   settings.value = await saveSettings({ myGear: { [slot]: text || null } });
 }
+/** Admin: the order book reads saved for measuring (on by default). */
+async function toggleBookCaptures() {
+  settings.value = await saveSettings({ saveBookCaptures: settings.value?.saveBookCaptures === false });
+}
 
 /**
  * Shows an item. A copy in game (fromGame) keeps the options or help open: the overlay shows the
@@ -214,6 +218,10 @@ onUnmounted(() => {
 
     <details v-if="settings?.admin" class="exchange-admin">
       <summary>{{ t("Admin: Currency Exchange candidates") }}</summary>
+      <label class="check">
+        <input type="checkbox" :checked="settings?.saveBookCaptures !== false" @change="toggleBookCaptures" />
+        {{ t("Save each order book read for measuring the reading") }}
+      </label>
       <ExchangeScanner :league="settings?.prices?.league ?? ''" />
     </details>
     <details class="debug">
@@ -231,6 +239,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* Admin (LazyTrader 2): the order book capture switch. */
+.exchange-admin .check { display: flex; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }
 /* The title bar stays put; only the content scrolls. */
 .window { display: flex; flex-direction: column; height: 100vh; border: 1px solid #2a251e; box-sizing: border-box; }
 .container { flex: 1; overflow-y: auto; padding: 1rem 1.5rem; }

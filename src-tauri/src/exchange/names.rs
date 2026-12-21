@@ -69,17 +69,32 @@ fn same_words(id: &[String], art: &[String]) -> bool {
     })
 }
 
+/// Tiered currencies' ids end in the tier's number, their pictures don't (all tiers share the base
+/// one): "CurrencyAddModToMagic3" is "Perfect Orb of Augmentation". Checked against the exchange's
+/// prices (21.12.2026: each …3 worth far more than its …2, e.g. ≈ 47 and 0.55 Exalted).
+const NUMBERED_TIERS: [(&str, &str); 2] = [("2", "greater"), ("3", "perfect")];
+
 /// An id's item name: a known one, else the entry whose picture has the same words (of the
-/// tier the id names, if several), else none.
+/// tier the id names, if several), else, for an id ending in a tier's number, the one entry of
+/// that tier among those whose picture has the id's other words, else none.
 pub fn name_for(id: &str, entries: &[StaticEntry]) -> Option<String> {
     if let Some((_, name)) = KNOWN.iter().find(|(k, _)| *k == id) {
         return Some(name.to_string());
     }
     let want = tokens(id);
     let hits: Vec<&StaticEntry> = entries.iter().filter(|e| same_words(&want, &e.words)).collect();
-    let tier_of = |text: &str| TIERS.iter().copied().find(|t| text.to_lowercase().starts_with(t));
+    let tier_of = |text: &str| TIERS.iter().copied().find(|t| text.to_lowercase().starts_with(&format!("{t} ")));
     let id_tier = TIERS.iter().copied().find(|t| want.iter().any(|w| w.as_str() == *t));
-    hits.iter().find(|e| tier_of(&e.text) == id_tier).or(hits.first()).map(|e| e.text.clone())
+    if let Some(e) = hits.iter().find(|e| tier_of(&e.text) == id_tier).or(hits.first()) {
+        return Some(e.text.clone());
+    }
+    let (number, rest) = want.split_last()?;
+    let (_, tier) = NUMBERED_TIERS.iter().find(|(n, _)| n == number)?;
+    let tiered: Vec<&StaticEntry> = entries.iter().filter(|e| same_words(rest, &e.words) && tier_of(&e.text) == Some(*tier)).collect();
+    match tiered.as_slice() {
+        [e] => Some(e.text.clone()),
+        _ => None,
+    }
 }
 
 /// The trade site's static data: each entry's name and picture path.
@@ -147,6 +162,28 @@ mod tests {
         let shared = "2DItems/Currency/CurrencyAddModToMagic";
         let entries = vec![entry("Greater Orb of Augmentation", shared), entry("Orb of Augmentation", shared)];
         assert_eq!(name_for("Metadata/Items/Currency/CurrencyAddModToMagic", &entries).as_deref(), Some("Orb of Augmentation"));
+    }
+
+    #[test]
+    fn a_tier_numbered_id_is_the_tier_sharing_its_picture() {
+        // As the trade site lists them (21.12.2026): the three tiers share one picture. The ids'
+        // 2 and 3 are Greater and Perfect (the exchange's prices: …Magic3 ≈ 47 Exalted, …Magic2 ≈ 0.55).
+        let shared = "2DItems/Currency/CurrencyAddModToMagic";
+        let entries = vec![
+            entry("Orb of Augmentation", shared),
+            entry("Greater Orb of Augmentation", shared),
+            entry("Perfect Orb of Augmentation", shared),
+            entry("Exalted Orb", "2DItems/Currency/CurrencyAddModToRare"),
+            entry("Perfect Exalted Orb", "2DItems/Currency/CurrencyAddModToRare"),
+        ];
+        let name = |id: &str| name_for(&format!("Metadata/Items/Currency/{id}"), &entries);
+        assert_eq!(name("CurrencyAddModToMagic2").as_deref(), Some("Greater Orb of Augmentation"));
+        assert_eq!(name("CurrencyAddModToMagic3").as_deref(), Some("Perfect Orb of Augmentation"));
+        assert_eq!(name("CurrencyAddModToRare3").as_deref(), Some("Perfect Exalted Orb"));
+        // A tier the site doesn't list, or no tier number: no name.
+        assert_eq!(name("CurrencyAddModToRare2"), None);
+        assert_eq!(name("CurrencyAddModToMagic4"), None);
+        assert_eq!(name("CurrencyAddModToMagic1"), None);
     }
 
     #[test]

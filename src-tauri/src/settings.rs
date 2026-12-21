@@ -81,6 +81,10 @@ pub struct Shortcuts {
     pub screen_read: Binding,
     /// Copies the hovered item and compares it with the user's saved gear. Not set by default.
     pub compare: Binding,
+    /// LazyTrader 2 (admin copy): reads the Currency Exchange's order book on screen (Alt held:
+    /// both sides) and shows it in the overlay. One read per press.
+    #[serde(default = "default_book_read")]
+    pub book_read: Binding,
 }
 
 impl Default for Shortcuts {
@@ -96,6 +100,7 @@ impl Default for Shortcuts {
             hideout: default_hideout(),
             screen_read: default_screen_read(),
             compare: Binding::none(),
+            book_read: default_book_read(),
         }
     }
 }
@@ -114,6 +119,7 @@ impl Shortcuts {
             hideout: Binding::none(),
             screen_read: Binding::none(),
             compare: Binding::none(),
+            book_read: Binding::none(),
         }
     }
 }
@@ -137,6 +143,10 @@ fn default_mod_check_sticky() -> Binding {
 
 fn default_screen_read() -> Binding {
     Binding::key("KeyB", 0x42, &["Alt"], "Alt + B")
+}
+
+fn default_book_read() -> Binding {
+    Binding::key("KeyX", 0x58, &["Alt"], "Alt + X")
 }
 
 /// Overlay position, in physical pixels, relative to the game window's top-left corner.
@@ -520,6 +530,9 @@ pub struct Settings {
     /// LazyTrader 2: the admin's copy (set by hand in settings.json), which looks each day for
     /// a new LazyPoe2 to merge in.
     pub admin: bool,
+    /// LazyTrader 2 (admin): each order book read saved (capture and result) for measuring the
+    /// reading, in exchange-captures beside exchange.sqlite.
+    pub save_book_captures: bool,
     /// Name or e-mail used for a donation, and the code received for it (hides the donate button).
     pub supporter: Option<SupporterCode>,
     /// The version whose "What's new" the user has seen. Empty in settings from before it existed
@@ -562,6 +575,7 @@ impl Default for Settings {
             check_updates: true,
             last_update_check: 0,
             admin: false,
+            save_book_captures: true,
             supporter: None,
             last_seen_version: String::new(),
         }
@@ -679,6 +693,17 @@ fn migrate_gear(gear: &mut std::collections::HashMap<String, String>) {
     }
 }
 
+/// What a settings file from an older version needs once loaded.
+fn migrate(settings: &mut Settings) {
+    settings.item_check.migrate();
+    migrate_gear(&mut settings.my_gear);
+    // The order book key didn't exist: an old file's alternate shortcuts take the field default
+    // (Alt + X), the same as the main key's. The alternate then has no key.
+    if settings.alt_shortcuts.book_read == settings.shortcuts.book_read {
+        settings.alt_shortcuts.book_read = Binding::none();
+    }
+}
+
 fn read_settings(path: &Path) -> Result<Settings, String> {
     let mut last = String::new();
     for attempt in 0..5 {
@@ -688,8 +713,7 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
         match fs::read_to_string(path) {
             Ok(text) => {
                 let mut settings: Settings = serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})"))?;
-                settings.item_check.migrate();
-                migrate_gear(&mut settings.my_gear);
+                migrate(&mut settings);
                 return Ok(settings);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("missing".into()),
@@ -891,6 +915,22 @@ mod tests {
         assert_eq!(serde_json::to_value(&custom.levels).unwrap(), before);
         custom.migrate();
         assert_eq!(serde_json::to_value(&custom.levels).unwrap(), before);
+    }
+
+    #[test]
+    fn the_order_book_key_is_not_doubled_in_an_old_settings_file() {
+        // An old file: an alternate shortcuts object, no bookRead anywhere.
+        let mut s: Settings = serde_json::from_str(r#"{"altShortcuts":{}}"#).unwrap();
+        assert_eq!(s.alt_shortcuts.book_read, default_book_read(), "the field default, before the migration");
+        migrate(&mut s);
+        assert_eq!(s.shortcuts.book_read, default_book_read());
+        assert_eq!(s.alt_shortcuts.book_read, Binding::none());
+        // A different alternate key is the user's own and stays.
+        let mut s: Settings = serde_json::from_str(r#"{"altShortcuts":{"bookRead":{"code":"KeyY","vk":89,"modifiers":["Alt"],"label":"Alt + Y"}}}"#).unwrap();
+        let before = s.alt_shortcuts.book_read.clone();
+        assert_ne!(before, default_book_read());
+        migrate(&mut s);
+        assert_eq!(s.alt_shortcuts.book_read, before);
     }
 
     #[test]

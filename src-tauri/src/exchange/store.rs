@@ -74,6 +74,18 @@ pub fn names(c: &Connection) -> rusqlite::Result<HashMap<String, String>> {
     rows.collect()
 }
 
+/// Every pair's traded amounts over the last 24 hours of the league fetched last (the one with
+/// the newest fetched hour; other leagues' prices are their own): (a, b) → (amount of a, amount of b).
+pub fn pair_volumes(c: &Connection) -> rusqlite::Result<HashMap<(String, String), (u64, u64)>> {
+    let mut st = c.prepare(
+        "WITH latest AS (SELECT league, hour FROM cx_fetched ORDER BY hour DESC, league LIMIT 1)
+         SELECT a, b, SUM(vol_a), SUM(vol_b) FROM cx_hour JOIN latest ON cx_hour.league = latest.league
+         WHERE cx_hour.hour > latest.hour - 24 * 3600 GROUP BY a, b",
+    )?;
+    let rows = st.query_map([], |r| Ok(((r.get::<_, String>(0)?, r.get::<_, String>(1)?), (r.get::<_, i64>(2)? as u64, r.get::<_, i64>(3)? as u64))))?;
+    rows.collect()
+}
+
 pub fn save_names(c: &mut Connection, names: &[(String, String)]) -> rusqlite::Result<()> {
     let tx = c.transaction()?;
     {
@@ -150,6 +162,34 @@ mod tests {
         assert_eq!(rows_since(&c, "L", 0).unwrap(), vec![(later, market("x", "y"))]);
         // Another league's hours are its own.
         assert_eq!(fetched_hours(&c, "Other", 0).unwrap(), vec![0]);
+    }
+
+    #[test]
+    fn pair_volumes_are_the_newest_leagues_last_day() {
+        let mut c = db();
+        let h = 100 * 3600;
+        let m = |vol_a: u64, vol_b: u64| HourMarket { a: "x".into(), b: "y".into(), vol_a, vol_b };
+        // Another league, fetched up to an older hour: not counted.
+        save_hour(&mut c, "Old", h - 3600, &[m(1000, 1000)]).unwrap();
+        // The newest league: its hours of the last 24 counted, an older one not.
+        save_hour(&mut c, "L", h - 24 * 3600, &[m(500, 500)]).unwrap();
+        save_hour(&mut c, "L", h - 23 * 3600, &[m(2, 30)]).unwrap();
+        save_hour(&mut c, "L", h, &[m(3, 40)]).unwrap();
+        let v = pair_volumes(&c).unwrap();
+        assert_eq!(v.get(&("x".to_string(), "y".to_string())), Some(&(5, 70)));
+        assert_eq!(v.len(), 1);
+        assert!(pair_volumes(&db()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_opened_database_waits_for_a_busy_writer() {
+        // rusqlite's own default (5 s): the order book's read doesn't fail on the scanner's write.
+        let path = std::env::temp_dir().join(format!("lt2-store-busy-{}.sqlite", std::process::id()));
+        let c = open(&path).unwrap();
+        let ms: i64 = c.pragma_query_value(None, "busy_timeout", |r| r.get(0)).unwrap();
+        assert!(ms >= 2000, "busy timeout {ms} ms");
+        drop(c);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

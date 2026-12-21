@@ -340,6 +340,21 @@ versioon on muutettu ja miksi.
     "armour rune slots", fixture `rare-helmet-es.txt` (Kamasan Tiara: 279 ES → Perfect Iron
     Runella 20 %:n qualityllä 371).
 
+16. **Admin: Currency Exchangen kirjan luku ruudulta (21.12.2026, kokeellinen)**: vain admin-kopiossa
+    pikanäppäin Alt+X (Exchange auki, Alt pohjassa) lukee kirjan yhdellä kuvalla Windowsin OCR:llä ja
+    näyttää sen overlayssa vain luettavaksi; epävarmat rivit yliviivattuina syineen. Kuva ja tulos
+    tallentuvat paikallisesti (`%LOCALAPPDATA%\com.lazytrader2.app\exchange-captures`, enintään 100
+    merkitsemätöntä; valinta pääikkunan admin-osiossa) OCR:n tarkkuuden mittausta varten. Koodi:
+    `src-tauri/src/exchange/book*.rs`, `src/components/BookView.vue`. Yksi luku per painallus (GGG:n
+    sääntö, sama lukulippu kuin Alt+B:llä); peliin ei lähetetä mitään. Asetuksiin uusi
+    `shortcuts.bookRead` (Alt+X) ja `saveBookCaptures`; latauksessa vaihtoehtoinen bookRead nollataan,
+    jos se on sama kuin pää (`settings::migrate`). Muille kuin adminille ei näy eikä varaa näppäintä.
+    Luku hylkää mieluummin kuin arvaa: useampi OCR-lukema per sarake ja rivi, jotka äänestävät, ja
+    hinnat tarkistetaan skannerin tallentamaa markkinahintaa vasten (ilman sitä kirjaa ei hyväksytä).
+    Mittaustyökalu: `book_accuracy`-testi (`--ignored`), merkityt kuvat paikallisesti, ei gitissä.
+    Samalla skannerin nimiluettelo nimeää tasolliset valuutat (Greater/Perfect, `names.rs`), kun
+    ne löytyvät kauppasivun datasta yksiselitteisesti.
+
 ## Oma nimi ja päivitykset (19.12.2026)
 
 - **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).

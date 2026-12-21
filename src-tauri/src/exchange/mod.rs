@@ -1,11 +1,14 @@
 //! LazyTrader 2: the Currency Exchange flip scanner, phase 1 (docs/lazytrader/). GGG's public
 //! Currency Exchange API (hourly digests) into a local SQLite database, and the currencies whose
-//! price differs between the Exalted, Chaos and Divine markets. Reads nothing from the game.
+//! price differs between the Exalted, Chaos and Divine markets. Phase 1 reads nothing from the game.
+//! Phase 2 (`book`, `book_capture`): the order book read from the screen on a key press (admin).
 
 pub mod api;
 pub mod names;
 pub mod scan;
 pub mod store;
+pub mod book;
+pub mod book_capture;
 
 use serde::Serialize;
 use std::path::PathBuf;
@@ -178,5 +181,34 @@ mod tests {
         assert_eq!(window_start(10 * 3600, 3), 8 * 3600);
         assert_eq!(window_start(10 * 3600, 1), 10 * 3600);
         assert_eq!(window_start(3600, 72), 0);
+    }
+
+    /// Names a database's unnamed currencies the way the scanner's Refresh does (the trade site's
+    /// static data, the app's own client). Point LAZYTRADER_DB at a COPY of exchange.sqlite; with
+    /// STATIC_DUMP the static data is also saved there. Run:
+    /// `cargo test --manifest-path src-tauri/Cargo.toml name_a_database_copy -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn name_a_database_copy() {
+        let path = PathBuf::from(std::env::var("LAZYTRADER_DB").expect("LAZYTRADER_DB: a copy of exchange.sqlite"));
+        let c = store::open(&path).unwrap();
+        let league: String = c.query_row("SELECT league FROM cx_fetched ORDER BY hour DESC LIMIT 1", [], |r| r.get(0)).unwrap();
+        let before = store::ids_without_name(&c, &league).unwrap();
+        tauri::async_runtime::block_on(async {
+            let client = client().unwrap();
+            if let Ok(dump) = std::env::var("STATIC_DUMP") {
+                std::fs::write(dump, get(&client, STATIC_DATA).await.unwrap()).unwrap();
+            }
+            name_new(&client, &path, &league).await.unwrap();
+        });
+        let after = store::ids_without_name(&c, &league).unwrap();
+        let names = store::names(&c).unwrap();
+        println!("{league}: {} unnamed before, {} after", before.len(), after.len());
+        for id in before.iter().filter(|id| !after.contains(id)) {
+            println!("named {id} = {}", names[id]);
+        }
+        for id in &after {
+            println!("still unnamed {id}");
+        }
     }
 }

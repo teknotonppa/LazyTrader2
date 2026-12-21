@@ -40,6 +40,8 @@ pub enum Action {
     ScreenRead,
     /// Mod check that opens the comparison with the user's saved gear.
     Compare,
+    /// LazyTrader 2 (admin): reads the Currency Exchange's order book on screen (OCR).
+    BookRead,
 }
 
 /// Keyboard shortcuts currently registered, with their action.
@@ -66,6 +68,9 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
     let current = settings::current(app);
     let in_game = is_game_focused() || overlay::is_focused(app);
     let mut active = Vec::new();
+    // LazyTrader 2: the order book keys, admin copy only, in the game. Taken before the loop moves
+    // the shortcuts, pushed after it: an existing action on the same key wins.
+    let book = (in_game && current.admin).then(|| (current.shortcuts.book_read.clone(), current.alt_shortcuts.book_read.clone()));
     // The main keys, then the alternate ones: both do the same.
     for shortcuts in [current.shortcuts, current.alt_shortcuts] {
         if in_game {
@@ -91,6 +96,13 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
             active.push((shortcuts.show_window, Action::ShowWindow));
         }
     }
+    if let Some((main, alternate)) = book {
+        // The alternate only if it is another key (defensive: settings::migrate already clears a copy).
+        active.push((main.clone(), Action::BookRead));
+        if alternate != main {
+            active.push((alternate, Action::BookRead));
+        }
+    }
     active.retain(|(binding, _)| binding.is_set());
     active
 }
@@ -102,6 +114,7 @@ pub fn run_action(app: &AppHandle, action: Action) {
         Action::TradeSearch => crate::on_mod_check(app, true, crate::Trade::Panel),
         Action::TradeSite => crate::on_mod_check(app, false, crate::Trade::Site),
         Action::Compare => crate::on_mod_check(app, true, crate::Trade::Compare),
+        Action::BookRead => crate::exchange::book_capture::on_book_read(app),
         Action::ScreenRead => crate::on_screen_read(app),
         Action::Hideout => {
             debug::line("[chat] /hideout pressed");

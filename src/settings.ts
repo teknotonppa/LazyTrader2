@@ -91,6 +91,8 @@ export interface Settings {
     screenRead: Binding;
     /** Copies the hovered item and compares it with the saved gear; code "" = not set. */
     compare: Binding;
+    /** LazyTrader 2 (admin): reads the Currency Exchange's order book on screen (Alt held). */
+    bookRead: Binding;
     keepOpen: Binding;
     closeOverlay: Binding;
     /** Opens the LazyPoe2 window from anywhere; code "" = not set. */
@@ -190,6 +192,8 @@ export interface Settings {
   lastUpdateCheck: number;
   /** LazyTrader 2: the admin's copy (set by hand), which looks each day for a new LazyPoe2. */
   admin?: boolean;
+  /** LazyTrader 2 (admin): each order book read saved for measuring the reading (default on). */
+  saveBookCaptures?: boolean;
   /** Donor name and code (hides the donate button). */
   supporter: { name: string; code: string } | null;
   /** The version whose "What's new" was seen ("" in settings from before it existed). */

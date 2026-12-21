@@ -23,6 +23,8 @@ interface ShortcutRow {
   optional?: boolean;
   /** Shown in Options → Chat commands instead of here. */
   chat?: boolean;
+  /** Only in the admin's copy (LazyTrader 2). */
+  admin?: boolean;
 }
 
 /** "chat": only the chat command shortcuts (their own section), without this section's title and buttons. */
@@ -65,6 +67,14 @@ const ROWS: ShortcutRow[] = [
     hold: false,
     optional: true,
   },
+  {
+    id: "bookRead",
+    name: "Read the order book (admin)",
+    help: "Currency Exchange open, Alt held: reads both sides of the book on screen and shows them in the overlay. One read per press; nothing is sent to the game.",
+    hold: false,
+    optional: true,
+    admin: true,
+  },
   { id: "keepOpen", name: "Keep overlay open (hold)", help: "Hold it, or the mod check key, while moving the mouse away.", hold: true },
   { id: "closeOverlay", name: "Close overlay", help: "Only active while the overlay is shown.", hold: false },
   {
@@ -105,6 +115,7 @@ async function setBinding(id: ShortcutId, slot: Slot, binding: Binding) {
   let clash: ShortcutRow | undefined;
   if (!row.hold && binding.code !== "") {
     for (const r of ROWS) {
+      if (r.admin && !settings.value?.admin) continue;
       for (const s of SLOTS) {
         if (!clash && !r.hold && !(r.id === id && s === slot) && bindingOf(r.id, s).label === binding.label) clash = r;
       }
@@ -166,6 +177,7 @@ async function resetDefaults() {
       tradeSearch: { code: "KeyF", vk: 0x46, modifiers: ["Alt"], label: "Alt + F" },
       tradeSite: { code: "KeyT", vk: 0x54, modifiers: ["Alt"], label: "Alt + T" },
       compare: NO_BINDING,
+      bookRead: { code: "KeyX", vk: 0x58, modifiers: ["Alt"], label: "Alt + X" },
       keepOpen: { code: "AltLeft", vk: 0x12, modifiers: [], label: "Alt" },
       closeOverlay: { code: "Escape", vk: 0x1b, modifiers: [], label: "Escape" },
       showWindow: NO_BINDING,
@@ -248,7 +260,7 @@ onUnmounted(() => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="row in ROWS.filter((r) => !!r.chat === (props.section === 'chat'))" :key="row.id">
+        <tr v-for="row in ROWS.filter((r) => !!r.chat === (props.section === 'chat') && (!r.admin || settings?.admin))" :key="row.id">
           <td>
             <div class="name">{{ t(row.name) }}</div>
             <div class="help">{{ t(row.help) }}</div>
