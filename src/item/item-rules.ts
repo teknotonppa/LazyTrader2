@@ -4,10 +4,11 @@
 // tier in no range is not coloured.
 // Rules are global, global with exceptions by item type, or by item type only (the user's choice).
 
-import { classLabel } from "./french";
+import { classLabel, englishLine, knownStat } from "./french";
+import { bareLine } from "./game-words";
 import { t } from "../i18n";
 import { canSpawn, findBaseName, isRelic, type ModData, type ModDef } from "./possible-mods";
-import type { ParsedItem } from "./parser";
+import type { ParsedItem, ParsedMod } from "./parser";
 
 export type RuleMode = "global" | "exceptions" | "perType";
 
@@ -157,7 +158,19 @@ export function ruleKey(text: string): string {
 }
 const displayText = (text: string) => text.replace(/[+-]?\(?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?/g, "#").replace(/\n/g, " / ");
 
-/** The rule key of each of the item's modifiers, when its name is known (advanced copy). */
+/** The rule keys of a modifier's own lines, in English (undefined: a text no data names, in another language). */
+function lineKeys(mod: ParsedMod, item: ParsedItem, data: ModData): string[] | undefined {
+  const lines = mod.lines.map((line) => bareLine(line).replace(/(\d)\([^()]*\d[^()]*\)/g, "$1"));
+  if (item.language !== "en" && lines.some((line) => !knownStat(line, data, item))) return undefined;
+  return lines.map((line) => ruleKey(englishLine(line, data)));
+}
+
+/**
+ * The rule key of each of the item's modifiers, when its name is known (advanced copy). LazyTrader 2:
+ * its text is read too. Many modifiers share a name ("of Amanamu", "of Blood"), and some aren't
+ * among those the base can have by itself (a rune's "Can roll Marksman modifiers"): one no data
+ * names goes by its own text, as on a trade listing.
+ */
 export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[] {
   // The rules are about gear: a relic's "increased Movement Speed" isn't the boots' one.
   if (isRelic(item, data)) return item.mods.map(() => undefined);
@@ -166,8 +179,20 @@ export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[
   const pool = base ? data.mods.filter((d) => canSpawn(d, base)) : data.mods;
   return item.mods.map((mod) => {
     if (mod.kind !== "prefix" && mod.kind !== "suffix") return undefined;
-    const def = pool.find((d) => d.kind === mod.kind && d.name === mod.name) ?? data.desecrated.find((d) => d.kind === mod.kind && d.name === mod.name);
-    return def ? ruleKey(def.text) : undefined;
+    if (!mod.name) return undefined;
+    const named = (defs: ModDef[]) => defs.filter((d) => d.kind === mod.kind && d.name === mod.name);
+    const own = named(pool), desecrated = named(data.desecrated);
+    const lines = lineKeys(mod, item, data);
+    const same = (d: ModDef) => {
+      const keys = ruleKey(d.text).split(" / ");
+      return !!lines && keys.length === lines.length && keys.every((k) => lines.includes(k));
+    };
+    const known = own.find(same) ?? desecrated.find(same) ?? named(data.bloodforged ?? []).find(same) ?? named(data.mods).find(same);
+    if (known) return ruleKey(known.text);
+    // Its text differs from the data's (another wording, a language not read): by its name, if it is the only one.
+    const only = own.length ? own : desecrated;
+    if (only.length && new Set(only.map((d) => ruleKey(d.text))).size === 1) return ruleKey(only[0]!.text);
+    return lines?.length ? lines.join(" / ") : own.length ? ruleKey(own[0]!.text) : undefined;
   });
 }
 

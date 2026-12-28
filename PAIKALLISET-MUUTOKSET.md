@@ -80,6 +80,11 @@ versioon on muutettu ja miksi.
   6 painallusta kohti; uusi Alt+B hakee loput. Hinta muistissa tunnin (`gem-rewards.ts`). Haku loppuu, kun laput häviävät tai
   kauppasivun raja tulee vastaan. Tasottomat "Skill:"/"Support:"-rivit vain asetuksella (Experimental, oletus pois).
   Laput pysyvät 10 s viimeisestä muutoksesta (`labels.rs`).
+- **28.12.2026: "Compare with my item" hintapaneelissa** (tekijän 0.3.47, `compare-listing.ts`): silmällä avatun listauksen
+  alla nappi, oma komponentti `ListingCompare.vue`; ei lisähakuja. Testit: `panel-compare-view.test.ts`.
+- **28.12.2026: Gear score samalla tavalla omalle ja listauksille**: `modTypes` tunnistaa modin nimen lisäksi tekstistä
+  (samannimiset "of Amanamu", "of Blood"; runen avaamat modit kuten "Kolr's"), joten modeja ei jää ilman pisteitä.
+  Hintapaneelin listaukset lasketaan modeittain (`listing-score.ts`), hybridi kerran. Testit: `gear-score.test.ts`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

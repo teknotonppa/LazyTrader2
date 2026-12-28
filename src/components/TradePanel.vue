@@ -6,7 +6,10 @@ import { latestSearch } from "../item/latest-search";
 import { instantBuyoutFromSearch } from "../item/listing-sale-type";
 import { hasListingPrice } from "../item/listing-currency-filter";
 import { listingItem, type ListingItem } from "../item/listing-item";
-import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
+import { listingScores, type ListingScores } from "../item/listing-score";
+import { comparable } from "../item/compare-listing";
+import ListingCompare from "./ListingCompare.vue";
+import { gradeColourOf, hasScores, itemGrades, itemVerdict, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers, type PhysicalRune } from "../item/possible-mods";
 import { computed, h, nextTick, onUnmounted, ref, shallowRef, toRaw, watch } from "vue";
@@ -71,10 +74,20 @@ const props = defineProps<{
   /** Verdicts the listings are coloured by (undefined: not coloured). */
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
 }>();
+/** Each listed item's score, counted once per rules and item class: by modifier, as the copied item's own. */
+const listedScores = computed(() => {
+  const { rules, item } = props;
+  const known = new Map<ListingItem, ListingScores | undefined>();
+  return (x: ListingItem) => {
+    if (!known.has(x)) known.set(x, listingScores(x, item.itemClass, rules, modData));
+    return known.get(x);
+  };
+});
+const scoresOf = (l: { item?: ListingItem }) => (l.item ? listedScores.value(l.item) : undefined);
 /** A listing's gear score (undefined: no points apply, or the score is off). */
-const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item && !l.item.unidentified ? listingScore(l.item.sections, props.item.itemClass, props.rules) : undefined);
+const scoreOf = (l: { item?: ListingItem }) => scoresOf(l)?.total;
 /** Each line's points of a listing (for the opened item). */
-const linePoints = (l: { item?: ListingItem }) => (props.rules && l.item && !l.item.unidentified ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules) : []);
+const linePoints = (l: { item?: ListingItem }) => scoresOf(l)?.lines ?? [];
 /** No column for unidentified listings only: their hidden modifiers have no score. */
 const showScores = computed(() => !!props.rules && hasScores(props.rules) && !!results.value?.listings.some((l) => !l.item?.unidentified));
 /** A listing's verdict (its colour; the worst one dimmed, the best one highlighted). */
@@ -1258,6 +1271,7 @@ function openListing(l: Listing) {
                   </p>
                 </div>
                 <p v-if="l.item.corrupted" class="corrupted">{{ t("Corrupted") }}</p>
+                <ListingCompare v-if="l.item.copy && comparable(item)" :copy="l.item.copy" :item="item" :score="scoreOf(l)" :rules="rules" @layout="emit('layout')" />
               </div>
             </td>
           </tr>
