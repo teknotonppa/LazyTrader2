@@ -361,6 +361,8 @@ export interface TradeRow {
   alsoTotal?: boolean;
   /** No value to compare ("You are Immune to Bleeding"): searched as present or not. */
   flag?: boolean;
+  /** More sockets than an Artificer's Orb can give (LazyTrader 2): much of the price, searched at first. */
+  extraSockets?: boolean;
 }
 
 /** What the user picked on a row. */
@@ -421,7 +423,8 @@ export interface RuneDefence {
  * one on anything else (Maxroll's PoE2 crafting overview, checked December 2026).
  */
 export function maxSockets(tags: string[]): number {
-  return tags.includes("two_hand_weapon") || tags.includes("body_armour") ? 2 : 1;
+  // Caster staves have the "twohand" tag only.
+  return ["two_hand_weapon", "twohand", "body_armour"].some((t) => tags.includes(t)) ? 2 : 1;
 }
 
 /**
@@ -952,9 +955,12 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   // (LazyTrader 2's own "Sockets" row gave way to LazyPoe2's two filters below, 0.3.50.)
   // The copy counts the sockets without saying which hold a Socket-Bound augment: only the site's
   // total counts those, so both filters are offered with the same number.
+  // More of them than the base can be given (a corruption, an exceptional base): the total one is
+  // searched at first, as it is the one always true of the item (LazyTrader 2).
   if (item.augmentSockets) {
+    const extra = tags.length > 0 && item.augmentSockets > maxSockets(tags);
     for (const [id, label] of [["total_augment_sockets", "Total Augment Sockets"], ["rune_sockets", "Augmentable Sockets"]] as const)
-      rows.push({ key: `s-${id}`, group: "socket", label, target: { kind: "equipment", id }, value: item.augmentSockets });
+      rows.push({ key: `s-${id}`, group: "socket", label, target: { kind: "equipment", id }, value: item.augmentSockets, ...(extra && id === "total_augment_sockets" ? { extraSockets: true } : {}) });
   }
 
   rows.push(...modRows);
@@ -1148,8 +1154,13 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       if (options.startTicks === "all") checked = true;
       if (options.startTicks === "none") checked = false;
     }
-    // Sockets: always up to the user, whatever the preset and the options tick.
-    if (r.group === "socket") checked = false;
+    // Sockets: up to the user, whatever the preset and the options tick, unless the item has more
+    // than its base can be given: those are searched at first, all of them (LazyTrader 2).
+    if (r.group === "socket") checked = !!r.extraSockets && options.startTicks !== "none";
+    if (r.extraSockets) {
+      picks[r.key] = { checked, min: r.value };
+      continue;
+    }
     if (r.flag) {
       picks[r.key] = { checked };
       continue;
@@ -1179,6 +1190,7 @@ export const MAX_LOOSENING = 2;
  * a unique's lines. The panel's filters (item level 4, same base 5, same rarity 6) fit between.
  */
 export function looseningRank(r: TradeRow): number | undefined {
+  if (r.extraSockets) return undefined;
   if (r.group === "implicit") return 1;
   if (r.group === "open") return 2;
   if (r.group === "socket" || r.key === "w-aps" || r.key === "w-crit") return 3;

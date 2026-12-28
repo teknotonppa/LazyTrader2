@@ -32,7 +32,7 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
-  <p class="help">{{ t("Named Skill/Support rewards may have no poe.ninja economy quote. Their level, quality and sockets affect trade prices. Copy the obtained gem and use Price check for a matching trade search; no trade searches are sent automatically for OCR reward rows.") }}</p>
+  <p class="help">{{ t("poe.ninja has no price for named Skill and Support gems. Level 20 gems of a reward list are searched on the trade site after you press the key, 6 at most each time; press it again for the others. A price is kept for an hour.") }}</p>
   <section v-if="settings" class="experimental">
     <h2>{{ t("Experimental") }} <span class="badge">{{ t("beta") }}</span></h2>
     <label class="check">
@@ -60,6 +60,13 @@ onUnmounted(() => unlisten?.());
     <UnreadGameNote />
     <p class="help">{{ t("On the game's Currency tab: the price of each stack in its cell, and the total.") }}</p>
     <p class="help">{{ t("Each screen read needs its own key press. The labels hide as soon as you press a key, click or scroll, when you leave the game, and after 10 seconds at most. Press the shortcut again to read the page again.") }}</p>
+    <label class="check sub" :class="{ off: !settings.screenRead }">
+      <input type="checkbox" :checked="settings.screenReadPlainGems" :disabled="!settings.screenRead" @change="setBest({ screenReadPlainGems: !settings.screenReadPlainGems })" />
+      <span>
+        <span class="name">{{ t("Also search the gems without a level") }}</span>
+        <span class="help">{{ t('"Skill: …" and "Support: …" lines don\'t say the gem\'s level: the price shown is the cheapest one listed, a rough idea only. Each gem takes a search on the trade site, which limits them.') }}</span>
+      </span>
+    </label>
     <label class="check sub" :class="{ off: !settings.screenRead }">
       <input type="checkbox" :checked="settings.screenReadBest" :disabled="!settings.screenRead" @change="setBest({ screenReadBest: !settings.screenReadBest })" />
       <span>

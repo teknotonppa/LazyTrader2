@@ -106,16 +106,21 @@ pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Re
         .RecognizeAsync(&bitmap)
         .and_then(|op| op.join())
         .map_err(|e| format!("Text recognition failed: {e}"))?;
+    // Text it takes for tilted has its boxes in the image turned straight: turned back here
+    // (LazyTrader 2), or the two reads of read_both land apart and every line shows twice.
+    let angle = result.TextAngle().and_then(|a| a.Value()).unwrap_or(0.0) as f32;
+    let centre = (big.width as f32 / 2.0, big.height as f32 / 2.0);
     let mut lines = Vec::new();
     for line in result.Lines().map_err(|e| e.to_string())? {
         let text = line.Text().map(|t| t.to_string_lossy()).unwrap_or_default();
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for word in line.Words().map_err(|e| e.to_string())? {
             if let Ok(r) = word.BoundingRect() {
-                x0 = x0.min(r.X);
-                y0 = y0.min(r.Y);
-                x1 = x1.max(r.X + r.Width);
-                y1 = y1.max(r.Y + r.Height);
+                let (x, y) = turned((r.X + r.Width / 2.0, r.Y + r.Height / 2.0), centre, angle);
+                x0 = x0.min(x - r.Width / 2.0);
+                y0 = y0.min(y - r.Height / 2.0);
+                x1 = x1.max(x + r.Width / 2.0);
+                y1 = y1.max(y + r.Height / 2.0);
             }
         }
         if text.trim().is_empty() || x0 > x1 {
@@ -131,6 +136,13 @@ pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Re
         });
     }
     Ok(lines)
+}
+
+/// This point turned clockwise (on screen) by `degrees` around `centre`.
+fn turned(point: (f32, f32), centre: (f32, f32), degrees: f32) -> (f32, f32) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (dx, dy) = (point.0 - centre.0, point.1 - centre.1);
+    (centre.0 + dx * cos - dy * sin, centre.1 + dx * sin + dy * cos)
 }
 
 /// Reads the image enlarged, then as it is, and keeps both reads' lines: Windows OCR sometimes
@@ -217,5 +229,17 @@ mod tests {
         for l in lines {
             println!("{:>5},{:<5} {}", l.x, l.y, l.text);
         }
+    }
+
+    /// Windows' OCR took a straight Runeshape list for text tilted by about 1°: its boxes were 15 px off.
+    #[test]
+    fn a_tilt_seen_by_the_ocr_is_turned_back() {
+        let centre = (1168.5, 486.0);
+        // "1x Orb of Annulment", then "Skill: Repulsion": as read tilted, and where they are.
+        for (read, real) in [((399.0, 204.0), (405.5, 189.0)), ((427.0, 628.0), (425.5, 613.0))] {
+            let (x, y) = super::turned(read, centre, 1.1);
+            assert!((x - real.0).abs() < 2.0 && (y - real.1).abs() < 2.0, "{x},{y}");
+        }
+        assert_eq!(super::turned((10.0, 20.0), centre, 0.0), (10.0, 20.0));
     }
 }

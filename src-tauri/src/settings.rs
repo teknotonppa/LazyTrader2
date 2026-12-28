@@ -656,6 +656,8 @@ pub struct Settings {
     pub screen_read_follow: bool,
     /// Seconds between two reads of that list while its labels are shown.
     pub screen_read_interval: f64,
+    /// Reward gems without a level searched on the trade site too, not only the level 20 ones (LazyTrader 2).
+    pub screen_read_plain_gems: bool,
     /// The most expensive line's price label stands out, in this colour ("#rrggbb").
     pub screen_read_best: bool,
     pub screen_read_best_color: String,
@@ -733,6 +735,7 @@ impl Default for Settings {
             screen_read: true,
             screen_read_follow: true,
             screen_read_interval: 2.0,
+            screen_read_plain_gems: false,
             screen_read_best: true,
             screen_read_best_color: "#2fd6a6".into(),
             text_colors: TextColors::default(),

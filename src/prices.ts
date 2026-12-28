@@ -317,8 +317,15 @@ export function priceLabel(name: string, units: string[], count = 1): string {
   const s = prices.snapshot;
   const value = s?.values[name];
   if (!s || value === undefined || !Number.isFinite(value) || value <= 0 || !Number.isSafeInteger(count) || count <= 0) return "";
+  return amountLabel(value * count, units);
+}
+
+/** "145 ex · 8.27 c": an amount of the league's primary currency, in every chosen unit. */
+export function amountLabel(value: number, units: string[]): string {
+  const s = prices.snapshot;
+  if (!s) return "";
   return PRICE_UNITS.filter((u) => units.includes(u.id) && Number.isFinite(s.units[u.id]) && s.units[u.id]! > 0)
-    .map((u) => `${formatPrice((value * count) / s.units[u.id]!)} ${u.short}`)
+    .map((u) => `${formatPrice(value / s.units[u.id]!)} ${u.short}`)
     .join(" · ");
 }
 

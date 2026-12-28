@@ -55,6 +55,9 @@ versioon on muutettu ja miksi.
     Kirjanluku käyttää tekijän uutta `READING`-istuntolippua (`book_capture.rs`).
   - **Käyttäjäagentti** tekijän uudessa muodossa: `LazyTrader2/<v> (contact: https://github.com/teknotonppa/LazyTrader2)`.
   - **Socketit**: meidän "Sockets"-rivi korvattu tekijän kahdella suodattimella (total_augment_sockets, rune_sockets).
+    Jos soketteja on enemmän kuin Artificer's Orbilla saa (`maxSockets`: body armour ja kaksikätiset 2,
+    muut 1), `total_augment_sockets` on ruksattu heti, täydellä arvolla, eikä väljennys pudota sitä
+    (`extraSockets`, 28.12.2026: Irongrasp 2 soketilla 2 chaosta, 3 soketilla 70). Myös "Any roll" hakee sillä.
   - **Kriittisen osuman** luku (`weapon.ts`) nyt kaikilla pelikielillä; "vain yksi tier" -tunnistus
     (tier floor) toimii myös muunkielisillä kopioilla; enchantille ei tier flooria; relikti = aina "sell"-profiili.
   - mod-data.json: tekijän 1.0.1.2.2 + meidän `physicalRunes` (Iron Runet tarkistettu RePoE 1.0.1.2.2:sta, ennallaan).
@@ -62,6 +65,21 @@ versioon on muutettu ja miksi.
     käännöstestit, merkitty `LazyTrader 2:` -kommentilla). Testejä sovitettu meidän oletuksiin
     (tierFloor, totals "total", profiilit) – muutokset kommentoitu testeissä.
   - Muiden kielten (es/ru/ko/zh-Hant) käännöksiä meidän omille teksteille ei ole: näkyvät englanniksi.
+- **28.12.2026: tunnistamattomat esineet hintapaneelissa** (tekijän 0.3.48–0.3.49 logiikka, meidän paneeli):
+  - Selite tunnistamattomuudesta, tier-rajaus ("Unidentified tier minimum"), uniqueille lista mahdollisista
+    uniqueista ja Price-nappi (haku vasta napista, paluu ei hae uudestaan).
+  - Piilossa tunnistamattomilta: Similar/Exact/Base only -napit, oma Gear score ja harvinaisuusnappi
+    (haku käyttää aina esineen omaa harvinaisuutta; nappi ei vaikuttanut mitään).
+  - Automaattinen väljennys ei pudota pohjaa tunnistamattomalta. "Not worth listing" ei näy tunnistamattomalle uniquelle.
+  - "Compared with" ei enää mainitse Corruptedia (hakukaan ei rajaa sillä 0.3.50-yhdistämisen jälkeen).
+  - Testit: `unidentified-view.test.ts` käytössä kokonaan; vitest 1498 ok, 38 ohitettu.
+- **28.12.2026: Alt+B, hinnat kahteen kertaan** (Runeshape-lista): Windowsin OCR luuli kuvaa n. 1° vinoksi ja antoi
+  paikat käännetyssä kuvassa; `ocr.rs` kääntää ne takaisin (`TextAngle`). Todettu käyttäjän kuvakaappauksella.
+  "Skill Level 20: …" -rivit tunnistetaan gemeiksi ("no economy quote"), ei hintaa runen nimellä.
+- **28.12.2026: palkintolistan gemien hinnat kauppasivulta** (Alt+B): level 20 -gemit haetaan yksi kerrallaan, enintään
+  6 painallusta kohti; uusi Alt+B hakee loput. Hinta muistissa tunnin (`gem-rewards.ts`). Haku loppuu, kun laput häviävät tai
+  kauppasivun raja tulee vastaan. Tasottomat "Skill:"/"Support:"-rivit vain asetuksella (Experimental, oletus pois).
+  Laput pysyvät 10 s viimeisestä muutoksesta (`labels.rs`).
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

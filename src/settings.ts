@@ -214,6 +214,8 @@ export interface Settings {
   /** Seconds between two reads of that list while its labels are shown. */
   screenReadInterval: number;
   /** The most expensive line's price label stands out, in this colour ("#rrggbb"). */
+  /** Reward gems without a level searched on the trade site too, not only the level 20 ones (LazyTrader 2). */
+  screenReadPlainGems: boolean;
   screenReadBest: boolean;
   screenReadBestColor: string;
   /** Text colours of the item view ("#rrggbb"). */

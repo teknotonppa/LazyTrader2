@@ -25,6 +25,21 @@ pub const LABELS: &str = "labels";
 /// How long the labels stay: time to read a list, without staying long over another page.
 const SHOWN_FOR: Duration = Duration::from_secs(10);
 static SHOWN: AtomicBool = AtomicBool::new(false);
+/// The session whose labels are shown, and when they last changed: a gem's price arriving
+/// (LazyTrader 2) gives time to read it.
+static SHOWN_AT: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
+
+/// Notes that this session's labels changed now; false when they were already shown.
+fn first_shown(session: u64) -> bool {
+    let mut at = SHOWN_AT.lock().unwrap_or_else(|e| e.into_inner());
+    let first = at.is_none_or(|(s, _)| s != session);
+    *at = Some((session, Instant::now()));
+    first
+}
+
+fn shown_for(session: u64) -> Duration {
+    SHOWN_AT.lock().unwrap_or_else(|e| e.into_inner()).filter(|(s, _)| *s == session).map_or(SHOWN_FOR, |(_, at)| at.elapsed())
+}
 
 /// The player pressed a key, clicked or scrolled since the last screen read began. Only that: not
 /// which key, nor how many times.
@@ -134,10 +149,13 @@ pub fn show_labels(app: AppHandle, labels: Vec<Label>, names: Vec<String>, sessi
         hide_labels(app);
         return Err("expired screen read".into());
     }
-    let since = Instant::now();
+    // Changed while shown: the thread already watching them goes on.
+    if !first_shown(session) {
+        return Ok(());
+    }
     std::thread::spawn(move || {
         while session_current(session) {
-            if must_hide(since.elapsed(), win::is_game_focused(), input_seen()) {
+            if must_hide(shown_for(session), win::is_game_focused(), input_seen()) {
                 // Unless a new read began just now: it isn't cancelled.
                 if end_session(session) {
                     clear(&app);
@@ -209,6 +227,14 @@ mod lifecycle_tests {
         assert!(must_hide(SHOWN_FOR, true, false));
         assert!(must_hide(Duration::ZERO, false, false));
         assert!(must_hide(Duration::ZERO, true, true));
+    }
+    #[test]
+    fn labels_that_change_stay_longer_with_one_watcher() {
+        let session = u64::MAX - 1;
+        assert!(first_shown(session));
+        assert!(!first_shown(session));
+        assert!(shown_for(session) < SHOWN_FOR);
+        assert!(shown_for(session - 1) >= SHOWN_FOR);
     }
     #[test]
     fn labels_of_a_page_touched_during_its_read_never_show() {

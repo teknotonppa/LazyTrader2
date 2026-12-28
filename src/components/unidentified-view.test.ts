@@ -17,12 +17,14 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 const { default: TradePanel } = await import("./TradePanel.vue");
 const { default: AdvancedTrading } = await import("./AdvancedTrading.vue");
 const { readItem } = await import("../mod-data");
+const { clearSearches } = await import("../item/search-cache");
 
 beforeAll(() => { vi.stubGlobal("document", { activeElement: null }); });
 afterAll(() => { vi.unstubAllGlobals(); });
 
 let ids: string[];
 beforeEach(() => {
+  clearSearches();
   ids = ["a"];
   calls.invoke.mockReset();
   calls.invoke.mockImplementation(async (command: string, args: any) => {
@@ -50,8 +52,7 @@ const lastQuery = () => (calls.invoke.mock.calls.filter(([c]) => c === "trade_se
 const DIAMOND = "Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 82\n--------\nUnidentified";
 const GLOVES = "Item Class: Gloves\nRarity: Rare\nEngraved Bracers\n--------\nEvasion Rating: 139\n--------\nItem Level: 79\n--------\nUnidentified (Tier 2)";
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check of a unique: said in words, no score, no preset, its listings without Compare", async () => {
+it("price check of a unique: said in words, no score, no preset, its listings without Compare", async () => {
   const { root, problems, close } = await open(TradePanel as Component, DIAMOND);
   expect(lastQuery()).toMatchObject({ type: "Diamond", filters: { misc_filters: { filters: { identified: { option: "false" } } } } });
   expect(lastQuery().name).toBeUndefined();
@@ -70,8 +71,7 @@ const searches = () => calls.invoke.mock.calls.filter(([c]) => c === "trade_sear
 const button = (root: ViewNode, text: string) => root.all("button").find((b) => b.text.trim() === text)!;
 const row = (root: ViewNode, name: string) => root.all("section", "uniques")[0]!.all("li").find((li) => li.text.includes(name))!;
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("the uniques it can be: listed without a search, priced on a click, and back without another one", async () => {
+it("the uniques it can be: listed without a search, priced on a click, and back without another one", async () => {
   const { root, problems, close } = await open(TradePanel as Component, DIAMOND);
   const list = root.all("section", "uniques")[0]!;
   expect(list.all("li").length).toBeGreaterThanOrEqual(8);
@@ -105,8 +105,7 @@ it.skip("the uniques it can be: listed without a search, priced on a click, and 
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("a refused search never leaves other prices under the unique's name; none listed is said", async () => {
+it("a refused search never leaves other prices under the unique's name; none listed is said", async () => {
   const { root, close } = await open(TradePanel as Component, DIAMOND);
   const answer = calls.invoke.getMockImplementation()!;
   calls.invoke.mockImplementation(async (command: string, args: any) => { if (command === "trade_search") throw "wait:30"; return answer(command, args); });
@@ -122,6 +121,18 @@ it.skip("a refused search never leaves other prices under the unique's name; non
   close();
 });
 
+// LazyTrader 2: always searched by its own rarity, so no rarity chip; its base is never dropped by the loosening.
+it("a rare: its own rarity and base, no chip that does nothing, no looser search", async () => {
+  ids = [];
+  const { root, problems, close } = await open(TradePanel as Component, GLOVES);
+  expect(searches()).toBe(1);
+  expect(lastQuery()).toMatchObject({ type: "Engraved Bracers", filters: { type_filters: { filters: { rarity: { option: "rare" } } }, misc_filters: { filters: { identified: { option: "false" } } } } });
+  expect(root.text).not.toContain("Only Rare items");
+  expect(root.all("div", "presets")).toHaveLength(0);
+  expect(problems).toEqual([]);
+  close();
+});
+
 it("no list for a rare, nor for a base without a known unique", async () => {
   for (const text of [GLOVES, DIAMOND.replace("Diamond", "Quite New Jewel")]) {
     const { root, close } = await open(TradePanel as Component, text);
@@ -130,8 +141,7 @@ it("no list for a rare, nor for a base without a known unique", async () => {
   }
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("nothing listed: said in words", async () => {
+it("nothing listed: said in words", async () => {
   ids = [];
   const { root, close } = await open(TradePanel as Component, GLOVES);
   expect(root.all("p", "none-listed")[0]!.text).toContain("No unidentified item like this one");
@@ -149,10 +159,9 @@ it("Advanced Trading says it too, while it asks for unidentified items", async (
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("the shortcuts, the magnifier and the Price tab follow the same rule", () => {
+it("the shortcuts, the magnifier and the Price tab follow the same rule", () => {
   expect(overlay).toContain("return !!i && canPriceCheck(i) && !market.value;");
-  expect(overlay).toContain('payload.trade === "panel" && !!item.value && (tradeable.value || !!market.value)');
+  expect(overlay).toContain('priceFirst && !!item.value && (tradeable.value || !!market.value)');
   expect(overlay).toContain('payload.trade === "site" && item.value && tradeable.value');
   expect(overlay).toContain('v-if="item && (tradeable || market)"');
   expect(overlay).toContain('<button v-if="tradeable" :class="{ active: !mapView && tradeMode');

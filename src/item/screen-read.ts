@@ -198,6 +198,8 @@ export interface NameMatch {
   height: number;
 }
 
+/** A named gem of a reward list: "Skill: Repulsion", "Skill Level 20: Repulsion", "Support: Fist Of Kalguur". */
+export const GEM_REWARD = /^(?:\S{1,5}\s)?\s*(skill|support)(?:\s+level(?:\s+([\dlIO]+))?)?\s*[:;]/i;
 /** "Greater Rune of Leadership" → "greater rune of leadership": letters only, for names. */
 const nameShape = (s: string) =>
   s
@@ -245,7 +247,7 @@ export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
   const found: NameMatch[] = [];
   for (const line of [...lines].sort((a, b) => a.y - b.y || a.x - b.x)) {
     const text = cleanOcr(line.text);
-    const gemKind = /^\s*(skill|support)\s*[:;]/i.exec(text)?.[1].toLowerCase();
+    const gemKind = GEM_REWARD.exec(text)?.[1].toLowerCase();
     const shape = nameShape(text);
     if (shape.length < 4) continue;
     const words = shape.split(" ");
@@ -253,7 +255,7 @@ export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
     const inLine = numbers(text.replace(/\d+\s*[x×]\s|\b[x×]\s*\d+/gi, " "));
     let best: { name: string; score: number; rank: number } | undefined;
     for (const n of known) {
-      const knownKind = /^\s*(skill|support)\s*[:;]/i.exec(n.name)?.[1].toLowerCase();
+      const knownKind = GEM_REWARD.exec(n.name)?.[1].toLowerCase();
       // List reward prefixes identify a different item kind, not a fuzzy currency/rune name.
       // Full prefixed names remain usable by the labels' visibility tracker.
       if ((gemKind || knownKind) && gemKind !== knownKind) continue;
@@ -300,6 +302,6 @@ export function matchNames(lines: ScreenLine[], names: string[]): NameMatch[] {
 export function unpricedRewards(lines: ScreenLine[], priced: NameMatch[]): ScreenLine[] {
   const pricedAt = new Set(priced.map((m) => `${m.x},${m.y}`));
   return lines.filter(
-    (line) => !pricedAt.has(`${line.x},${line.y}`) && /^\s*([\dlI]+\s*[x×]\s+[a-z]{3}|(skill|support)\s*[:;]\s*[a-z]{3})/i.test(cleanOcr(line.text)),
+    (line) => !pricedAt.has(`${line.x},${line.y}`) && (/^\s*[\dlI]+\s*[x×]\s+[a-z]{3}/i.test(cleanOcr(line.text)) || (GEM_REWARD.test(cleanOcr(line.text)) && /[:;]\s*[a-z]{2}/i.test(cleanOcr(line.text)))),
   );
 }

@@ -120,6 +120,12 @@ describe("screen read", () => {
     ]);
   });
 
+  it("a gem with its level is a gem, never a rune of a close name (LazyTrader 2)", () => {
+    const lines = [line("Skill Level 20: Conductive Runes", 10), line("skill Level 20: Fragments Of The Past", 40), line("Skill Level: Repulsion", 70)];
+    const priced = matchNames(lines, ["Conductive Rune", "Conductive Runes"]);
+    expect(priced).toEqual([]);
+    expect(unpricedRewards(lines, priced)).toHaveLength(3);
+  });
   it("finds the reward lines without a price", () => {
     const lines = [line("1x Uncut Skill Gem (Level 19)", 10), line("Skill: Rain of Blades", 40), line("Support: Fist Of Kalguur", 70), line("Gems", 100), line("2x Mystery Thing", 130)];
     const priced = matchNames(lines, ["Uncut Skill Gem (Level 19)"]);

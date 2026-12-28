@@ -9,7 +9,7 @@ import { listingItem, type ListingItem } from "../item/listing-item";
 import { gradeColourOf, hasScores, itemGrades, itemVerdict, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers, type PhysicalRune } from "../item/possible-mods";
-import { computed, h, nextTick, onUnmounted, ref, toRaw, watch } from "vue";
+import { computed, h, nextTick, onUnmounted, ref, shallowRef, toRaw, watch } from "vue";
 import { cachedSearch, rememberSearch } from "../item/search-cache";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
@@ -41,8 +41,11 @@ import {
   type TradeOptions,
   type TradeRow,
   UNKNOWN_BASE,
+  NO_UNIDENTIFIED,
+  unidentifiedNotes,
   startSameBase,
 } from "../item/trade";
+import { possibleUniques, UNIQUES_READ_ON, type PossibleUnique } from "../item/possible-uniques";
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
 import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
@@ -69,10 +72,11 @@ const props = defineProps<{
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
 }>();
 /** A listing's gear score (undefined: no points apply, or the score is off). */
-const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item ? listingScore(l.item.sections, props.item.itemClass, props.rules) : undefined);
+const scoreOf = (l: { item?: ListingItem }) => (props.rules && l.item && !l.item.unidentified ? listingScore(l.item.sections, props.item.itemClass, props.rules) : undefined);
 /** Each line's points of a listing (for the opened item). */
-const linePoints = (l: { item?: ListingItem }) => (props.rules && l.item ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules) : []);
-const showScores = computed(() => !!props.rules && hasScores(props.rules));
+const linePoints = (l: { item?: ListingItem }) => (props.rules && l.item && !l.item.unidentified ? listingLinePoints(l.item.sections, props.item.itemClass, props.rules) : []);
+/** No column for unidentified listings only: their hidden modifiers have no score. */
+const showScores = computed(() => !!props.rules && hasScores(props.rules) && !!results.value?.listings.some((l) => !l.item?.unidentified));
 /** A listing's verdict (its colour; the worst one dimmed, the best one highlighted). */
 const verdictOf = (l: { item?: ListingItem }) => {
   const s = scoreOf(l);
@@ -90,8 +94,8 @@ function scoreStyle(l: { item?: ListingItem }) {
 const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: string; score?: string } | null] }>();
 
 // This item's own gear score and verdict, and its colours for the title bar or border, as in the
-// item view.
-const ownScore = computed(() => (props.ownLevels && props.gradeRules ? itemVerdict(props.item, modData, props.gradeRules, props.ownLevels) : undefined));
+// item view. Hidden modifiers have no score.
+const ownScore = computed(() => (!props.item.unidentified && props.ownLevels && props.gradeRules ? itemVerdict(props.item, modData, props.gradeRules, props.ownLevels) : undefined));
 const ownGrade = computed(() => (props.gradeRules ? gradeColourOf(itemGrades(props.item, modData, props.gradeRules)) : undefined));
 watch(
   () => ({ grade: ownGrade.value, score: ownScore.value?.verdict?.color }),
@@ -134,6 +138,17 @@ function setLevelLimit(text: string) {
   if (Number.isFinite(n) && n >= 1) levelLimit.value = Math.min(n, 100);
   maxRequiredLevel.value = true;
 }
+/** Unidentified items: the lowest tier searched, the item's own at first; offered, never on by itself. */
+const useTier = ref(false);
+const tierLimit = ref(props.item.unidentifiedTier ?? 1);
+function setTierLimit(text: string) {
+  const n = Math.round(Number(text));
+  if (Number.isFinite(n) && n >= 1) tierLimit.value = n;
+  useTier.value = true;
+}
+/** An unidentified unique: what it can be, and the one whose identified copies are searched instead (a click only). */
+const uniques = computed(() => possibleUniques(props.item, found.value));
+const asUnique = shallowRef<PossibleUnique>();
 const preset = ref<Preset>("similar");
 const picks = ref<Picks>({});
 
@@ -207,6 +222,9 @@ function resetFilters() {
   ilvlLimit.value = props.item.itemLevel ?? 1;
   maxRequiredLevel.value = start.maxRequiredLevel !== undefined;
   levelLimit.value = start.maxRequiredLevel ?? props.item.requiredLevel ?? 1;
+  useTier.value = false;
+  tierLimit.value = props.item.unidentifiedTier ?? 1;
+  asUnique.value = undefined;
   runeChoice.value = undefined;
   apply("similar");
 }
@@ -331,6 +349,8 @@ const currentQuery = () =>
       sameRarity: sameRarity.value,
       minItemLevel: minItemLevel.value && props.item.itemLevel ? ilvlLimit.value : undefined,
       maxRequiredLevel: maxRequiredLevel.value ? levelLimit.value : undefined,
+      minUnidentifiedTier: useTier.value ? tierLimit.value : undefined,
+      asUnique: asUnique.value,
     },
     props.item,
   );
@@ -383,6 +403,8 @@ type SearchResults = {
   cached?: boolean;
   /** Fetched listings with no usable price, left out. */
   unpriced?: number;
+  /** Identified copies of this unique, for an unidentified item. */
+  unique?: PossibleUnique;
 };
 const results = ref<SearchResults | null>(null);
 // Travel to hideout turned on (Options → Price check): Instant Buyout prices get the house button.
@@ -475,7 +497,8 @@ const anyRoll = ref<{ total: number; listings: Listing[] } | null>(null);
 /** Bumped by each new item: an any-roll search still running for the one before is dropped. */
 let anyRollRun = 0;
 async function searchAnyRoll(run: number) {
-  if (!found.value.unique || run !== anyRollRun) return;
+  // Unidentified: its own search is by base alone already, and its name isn't known.
+  if (!found.value.unique || props.item.unidentified || run !== anyRollRun) return;
   const options = { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value, minItemLevel: undefined, maxRequiredLevel: undefined };
   const query = tradeQuery(shown.value, presetPicks(shown.value, "base", options), options, props.item);
   if (results.value && JSON.stringify(query) === results.value.query) return;
@@ -566,6 +589,22 @@ async function searchPrices(auto = false) {
   }
 }
 
+/** The unidentified item's own prices, kept while a possible unique's are shown: going back sends nothing. */
+let ownResults: SearchResults | null = null;
+/** The prices of one of the possible uniques, or of the item as copied again. The others' never stay under its name. */
+function showUnique(u?: PossibleUnique) {
+  if (loading.value || loosening.value || u === asUnique.value || refused()) return;
+  if (!asUnique.value) ownResults = results.value;
+  asUnique.value = u;
+  results.value = null;
+  priceError.value = "";
+  opened.value = {};
+  if (!u && ownResults) {
+    results.value = ownResults;
+    nextTick(() => emit("layout"));
+  } else runSearch(() => true, true);
+}
+
 /** Back to the filters before the loosening, searched again (as the user ticked them: not loosened). */
 function undoLoosening() {
   const l = loosened.value;
@@ -587,6 +626,7 @@ const latest = latestSearch();
  */
 async function runSearch(fetchIf: (total: number) => boolean, reusable = false) {
   const query = currentQuery();
+  const unique = asUnique.value;
   // As the search is sent: the ticks may change while it runs.
   const compared = comparedWith();
   // The listings chosen in the options: 10 a request.
@@ -603,7 +643,7 @@ async function runSearch(fetchIf: (total: number) => boolean, reusable = false) 
       return timed(invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query, fresh: !reusable }));
     },
     async (r) => {
-    results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query), compared };
+    results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query), compared, unique };
     // The reactive copy, the one results.value gives back: compared below.
     const res = results.value;
     if (reuse) {
@@ -633,6 +673,7 @@ async function runSearch(fetchIf: (total: number) => boolean, reusable = false) 
 onUnmounted(() => { latest.invalidate(); results.value = null; });
 /** From scratch: no result, the first search (loosened if it finds too few). */
 function searchAnew() {
+  asUnique.value = undefined;
   results.value = null;
   loosened.value = null;
   anyRoll.value = null;
@@ -784,13 +825,16 @@ const trustTitle = computed(() =>
 function comparedWith(): string[] {
   const f = found.value;
   const out: string[] = [];
-  if (f.unique) out.push(props.item.name ?? f.base);
+  if (asUnique.value) out.push(asUnique.value.name);
+  else if (f.unique) out.push(props.item.unidentified ? f.base : (props.item.name ?? f.base));
   else if (sameBase.value || !f.category) out.push(f.base);
   else out.push(t("any {kind}", { kind: props.item.itemClassLabel ?? props.item.itemClass }));
-  if (sameRarity.value && f.rarity) out.push(t(props.item.rarity));
+  // An unidentified item is always searched among unidentified ones of its rarity.
+  if (props.item.unidentified) {
+    if (!asUnique.value) out.push(t("Unidentified"), t(props.item.rarity));
+  } else if (sameRarity.value && f.rarity) out.push(t(props.item.rarity));
   if (minItemLevel.value && props.item.itemLevel) out.push(t("Item level {n} or more", { n: ilvlLimit.value }));
   if (maxRequiredLevel.value) out.push(t("Requires level {n} or less", { n: levelLimit.value }));
-  if (props.item.corrupted) out.push(t("Corrupted"));
   for (const r of f.rows) {
     const p = picks.value[r.key];
     if (!p?.checked) continue;
@@ -805,6 +849,8 @@ function comparedWith(): string[] {
 const notWorth = computed(() => {
   const limit = opts.value.minWorth ?? 0;
   const ex = prices.snapshot?.units.exalted;
+  // An unidentified unique may be a dear one: what its unidentified copies sell for doesn't say.
+  if (props.item.unidentified && found.value.unique) return false;
   return !!estimate.value && limit > 0 && !!ex && estimate.value.value / ex < limit;
 });
 
@@ -822,12 +868,15 @@ interface Filter {
 /** Every filter in use: the panel's own first, then the ticked rows, in the panel's order. */
 function activeFilters(): Filter[] {
   const out: Filter[] = [];
-  if (sameRarity.value && found.value.rarity)
+  if (sameRarity.value && found.value.rarity && !props.item.unidentified)
     out.push({ key: "rarity", label: t(RARITY_LABELS[found.value.rarity]), drop: () => (sameRarity.value = false), rank: 6 });
   if (minItemLevel.value && props.item.itemLevel)
     out.push({ key: "ilvl", label: t("Item level {n} or more", { n: ilvlLimit.value }), drop: () => (minItemLevel.value = false), rank: 4 });
-  if (sameBase.value && found.value.category)
-    out.push({ key: "base", label: t("Only {base}", { base: found.value.base }), drop: () => (sameBase.value = false), rank: 5 });
+  // An unidentified item is known by its base alone: never dropped by itself. A unique is always searched on its base.
+  if (sameBase.value && found.value.category && !found.value.unique)
+    out.push({ key: "base", label: t("Only {base}", { base: found.value.base }), drop: () => (sameBase.value = false), rank: props.item.unidentified ? undefined : 5 });
+  if (useTier.value && props.item.unidentifiedTier && !asUnique.value)
+    out.push({ key: "tier", label: `${t("Unidentified tier minimum")} ${tierLimit.value}`, drop: () => (useTier.value = false) });
   // Levelling gear: the first one dropped when the search finds too few (LazyTrader 2).
   if (maxRequiredLevel.value)
     out.push({ key: "level", label: t("Requires level {n} or less", { n: levelLimit.value }), drop: () => (maxRequiredLevel.value = false), rank: 0 });
@@ -894,8 +943,30 @@ function openListing(l: Listing) {
       <b>{{ t("Gear score") }} {{ ownScore.total }}</b><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
     </p>
 
+    <div v-if="item.unidentified" class="hidden-mods">
+      <b>{{ item.unidentifiedTier ? t("Unidentified (Tier {tier})", { tier: item.unidentifiedTier }) : t("Unidentified") }}</b>
+      <template v-if="!asUnique"><p v-for="note in unidentifiedNotes(item, sameBase || found.unique || !found.category)" :key="note">{{ t(note) }}</p></template>
+    </div>
+    <section v-if="uniques.length" class="uniques">
+      <h3>{{ t("Uniques it can be") }} ({{ uniques.length }})</h3>
+      <p>{{ t("The uniques the trade site lists on this base ({date}). LazyPoe2 can't tell which one it is, nor how likely each one is, and the list may be incomplete.", { date: UNIQUES_READ_ON }) }}</p>
+      <ul>
+        <li v-for="u in uniques" :key="u.name + u.disc" :class="{ shown: u === asUnique }">
+          <span class="unique-name">{{ u.name }}<small v-if="u.disc" :title="t('An old version, marked legacy by the trade site')"> ({{ t("legacy") }})</small></span>
+          <button :class="{ active: u === asUnique }" :disabled="loading || loosening" :title="t('Searches the trade site for identified copies of {name}. It counts towards the site\'s limit.', { name: u.name })" @click="showUnique(u)">
+            {{ u === asUnique ? t("Shown") : t("Price") }}
+          </button>
+        </li>
+      </ul>
+      <div v-if="asUnique" class="as-unique">
+        <p>{{ t("Prices of identified copies of {name}: your item may be another unique.", { name: asUnique.name }) }}</p>
+        <button :disabled="loading || loosening" @click="showUnique()">{{ t("Back to the unidentified item") }}</button>
+      </div>
+    </section>
+
     <template v-if="!collapsed">
-    <div class="presets">
+    <!-- Nothing to tick from hidden modifiers. -->
+    <div v-if="!item.unidentified" class="presets">
       <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
         {{ t("Similar") }}
       </button>
@@ -910,7 +981,7 @@ function openListing(l: Listing) {
         {{ t("Only {base}", { base: found.base }) }}
       </label>
       <label
-        v-if="found.rarity"
+        v-if="found.rarity && !item.unidentified"
         class="chip"
         :class="{ on: sameRarity }"
         :title="t('A Normal or Magic item is a crafting base: items of another rarity with the same modifiers are priced differently.')"
@@ -941,6 +1012,11 @@ function openListing(l: Listing) {
         <input v-model="maxRequiredLevel" type="checkbox" />
         {{ t("Requires level") }} ≤
         <NumberBox class="level" :min="1" :max="100" :value="levelLimit" @change="setLevelLimit" @enter="searchPrices()" />
+      </label>
+      <label v-if="item.unidentifiedTier && !asUnique" class="chip" :class="{ on: useTier }" :title="t('Unidentified items show a tier: only those of this tier or higher.')">
+        <input v-model="useTier" type="checkbox" />
+        {{ t("Unidentified tier minimum") }}
+        <NumberBox class="level" :min="1" :value="tierLimit" @change="setTierLimit" @enter="searchPrices()" />
       </label>
       <span v-if="statsIgnored" class="chip ignored" :title="t('No modifier or stat is ticked: the search is for the base alone.')">{{ t("Stats ignored") }}</span>
       <label v-for="r in socketRows" :key="r.key" class="chip" :class="{ on: picks[r.key]?.checked }">
@@ -1067,6 +1143,8 @@ function openListing(l: Listing) {
     <section v-if="results || priceError" class="prices">
       <p v-if="priceError" class="error">{{ priceError }}</p>
       <template v-if="results">
+        <p v-if="results.unique" class="prices-of">{{ t("{name}, identified copies", { name: results.unique.name }) }}</p>
+        <p v-else-if="uniques.length" class="prices-of">{{ t("Unidentified items of this base") }}</p>
         <p class="total">
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
           <span v-if="rates" class="rates" :title="t('poe.ninja rates, as the ≈ values count them')"
@@ -1076,6 +1154,7 @@ function openListing(l: Listing) {
           <span v-if="results.unpriced" :title="t('Listings with no usable price are left out.')">· {{ t("{n} without a price", { n: results.unpriced }) }}</span>
           <span v-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
         </p>
+        <p v-if="item.unidentified && !results.total && !loading && !loosening" class="none-listed">{{ results.unique ? t("No identified copy of this unique is listed with these filters. Remove a filter, or choose another listing type in Options → Price check.") : t(NO_UNIDENTIFIED) }}</p>
         <p
           v-if="estimate"
           class="estimate"
@@ -1167,6 +1246,7 @@ function openListing(l: Listing) {
                   <span v-if="l.item.name">{{ l.item.name }} · </span>{{ l.item.base }}
                   <span v-if="l.item.ilvl" class="ilvl">{{ t("ilvl {n}", { n: l.item.ilvl }) }}</span>
                 </p>
+                <p v-if="l.item.unidentified" class="prop">{{ t("Unidentified") }}</p>
                 <p v-for="(p, i) in l.item.properties" :key="'p' + i" class="prop">{{ p }}</p>
                 <p v-if="scoreOf(l) !== undefined" class="listed-score" :style="scoreStyle(l)">
                   {{ t("Gear score") }} {{ scoreOf(l) }}<template v-if="verdictOf(l)"> · {{ t(verdictOf(l)!.label) }}</template>
@@ -1210,6 +1290,20 @@ function openListing(l: Listing) {
 .chip.ignored { border-color: var(--line2); color: var(--warn); cursor: help; }
 .chip input[type="checkbox"] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
 .chip .level { width: 4.3em; background: var(--field); }
+.hidden-mods, .uniques { color: var(--text2); font-size: 0.85em; line-height: 1.25; }
+.hidden-mods b, .as-unique p { color: var(--warn); }
+.hidden-mods p, .uniques p, .uniques h3, .prices-of, .none-listed { margin: 0; }
+.uniques h3, .prices-of { color: var(--text); font-size: inherit; font-weight: 700; }
+.uniques ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: 0.2em 0.9em; max-height: 16em; margin: 0.35em 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.uniques li, .as-unique { display: flex; align-items: center; gap: 0.5em; min-width: 0; }
+.unique-name { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.uniques li.shown .unique-name { font-weight: 700; }
+.uniques button { flex: none; background: var(--raised); color: var(--text2); border: 1px solid var(--line); border-radius: 4px; padding: 0.1rem 0.5rem; cursor: pointer; font: inherit; }
+.uniques button.active { border-color: var(--good); color: var(--good); }
+.uniques button:disabled { opacity: 0.6; cursor: default; }
+.as-unique { margin-top: 0.4em; }
+.as-unique p { flex: 1; min-width: 0; }
+.none-listed { color: var(--warn); font-size: 0.85em; }
 .group + .group { border-top: 1px solid var(--line); margin-top: 0.15rem; padding-top: 0.15rem; }
 .kind { margin-left: 0.35rem; font-size: 0.72em; color: var(--muted); font-variant: small-caps; }
 .fold { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
