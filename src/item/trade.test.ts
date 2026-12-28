@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, withRunes, inputStep, alwaysTicked, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
+import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, startRarity, withRunes, inputStep, alwaysTicked, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
 /** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
 const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, tierFloor: false };
@@ -268,7 +268,8 @@ describe("always ticked rows", () => {
       const picks = presetPicks(found, preset, { ...OPTIONS, alwaysTick: ["defences"], startTicks });
       return found.rows.filter((r) => picks[r.key].checked).length;
     };
-    expect(start("all")).toBe(found.rows.length);
+    // Sockets are only ticked by hand.
+    expect(start("all")).toBe(found.rows.filter((r) => r.group !== "socket").length);
     expect(start("none")).toBe(0);
     expect(start("all", "base")).toBe(0);
   });
@@ -470,7 +471,8 @@ describe("item level, tier floor, sockets, listing age", () => {
   });
 
   it("gives the sockets as a row to tick", () => {
-    const row = found.rows.find((r) => r.group === "socket")!;
+    // LazyPoe2's two socket filters (0.3.46); the augmentable ones are the rune sockets.
+    const row = found.rows.find((r) => r.target.id === "rune_sockets")!;
     expect([row.value, row.target]).toEqual([1, { kind: "equipment", id: "rune_sockets" }]);
     expect(presetPicks(found, "similar", OPTIONS)[row.key].checked).toBe(false);
     const picks = { ...presetPicks(found, "similar", OPTIONS), [row.key]: { checked: true, min: 1 } };
@@ -859,5 +861,68 @@ describe("DPS rows", () => {
     ]);
     expect(rows.find((r) => r.key === "w-pdps")!.alsoTotal).toBeUndefined();
     expect(alwaysTicked(rows.find((r) => r.key === "w-pdps")!, ["dps"])).toBe(false);
+  });
+});
+
+describe("rarity filter", () => {
+  const item = parseItem(uniqueBelt)!;
+  const rare = { ...item, rarity: "Rare" as const, name: "" };
+  const found = tradeRows(rare, modData as unknown as ModData);
+  const rarityOf = (rarity?: TradeOptions["rarity"]) =>
+    (tradeQuery(found, {}, { ...DEFAULT_TRADE_OPTIONS, rarity }, rare) as { query: { filters: { type_filters: { filters: { rarity: { option: string } } } } } }).query.filters
+      .type_filters.filters.rarity.option;
+  it("searches the rarity picked, or every rarity but unique", () => {
+    expect(rarityOf("magic")).toBe("magic");
+    expect(rarityOf("any")).toBe("nonunique");
+    expect(rarityOf(undefined)).toBe("nonunique");
+  });
+  const option = (q: object) => (q as { query: { filters: { type_filters: { filters: { rarity: { option: string } } } } } }).query.filters.type_filters.filters.rarity.option;
+  it("starts with a Normal or Magic item's own rarity (LazyTrader 2: the rule of LazyPoe2's default)", () => {
+    const start = (rarity: "Normal" | "Magic" | "Rare") => option(tradeSearch({ ...rare, rarity }, modData as unknown as ModData).query);
+    expect([start("Normal"), start("Magic"), start("Rare")]).toEqual(["normal", "magic", "nonunique"]);
+    // A unique stays searched as one, and the rarity picked by the user comes first.
+    expect(option(tradeSearch(item, modData as unknown as ModData).query)).toBe("unique");
+    expect(option(tradeSearch({ ...rare, rarity: "Normal" }, modData as unknown as ModData, { rarity: "any" }).query)).toBe("nonunique");
+  });
+  it("filters each kind of item that comes in several rarities, and no other", () => {
+    const kinds = ["Body Armours", "Boots", "Two Hand Maces", "Crossbows", "Foci", "Talismans", "Quivers", "Amulets", "Rings", "Belts", "Jewels", "Mana Flasks", "Charms", "Waystones", "Tablet", "Relics"];
+    for (const itemClass of kinds) {
+      expect(startRarity({ ...rare, itemClass, rarity: "Normal" }), itemClass).toBe("normal");
+      expect(startRarity({ ...rare, itemClass, rarity: "Magic" }), itemClass).toBe("magic");
+    }
+    for (const itemClass of ["Stackable Currency", "Skill Gems", "Support Gems", "Coins", "Trial Coins", "Inscribed Ultimatum", "Pinnacle Keys", "Map Fragments", "Augment", "Omen"])
+      expect(startRarity({ ...rare, itemClass, rarity: "Normal" }), itemClass).toBe("any");
+  });
+});
+
+describe("minimum item level", () => {
+  const item = parseItem(`Item Class: Two Hand Swords
+Rarity: Normal
+Greatsword
+--------
+Requires: Level 73, 171 Str, 62 Dex
+--------
+Item Level: 81
+--------
+25% increased Melee Strike Range with this weapon`)!;
+  // The query builder itself (LazyTrader 2: tradeSearch adds the profile's own item level at first).
+  const query = (options: Partial<TradeOptions>) => {
+    const opts = { ...DEFAULT_TRADE_OPTIONS, ...options };
+    const found = tradeRows(item, data);
+    return (tradeQuery(found, presetPicks(found, "similar", opts), opts, item) as Query).query;
+  };
+  it("keeps equip requirements independent and excludes ilvl 79 by its lower bound", () => {
+    const q = query({ minItemLevel: item.itemLevel });
+    expect(q.filters.type_filters.filters.ilvl).toEqual({ min: 81 });
+    expect(79 >= q.filters.type_filters.filters.ilvl.min).toBe(false);
+    expect(q.filters.req_filters).toBeUndefined();
+    expect(query({ minItemLevel: 81, maxRequiredLevel: 73 }).filters.req_filters.filters.lvl).toEqual({ max: 73 });
+    expect(query({ maxRequiredLevel: 73 }).filters.type_filters.filters.ilvl).toBeUndefined();
+    expect(JSON.parse(new URL(tradeUrl({ query: q }, "Standard")).searchParams.get("q")!).query).toEqual(q);
+  });
+  it("omits disabled and invalid minimum levels", () => {
+    for (const minItemLevel of [undefined, NaN, 0, -1, 1.5, 101, Infinity]) {
+      expect(query({ minItemLevel }).filters.type_filters.filters.ilvl).toBeUndefined();
+    }
   });
 });

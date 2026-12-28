@@ -418,7 +418,11 @@ pub fn on_book_read(app: &AppHandle) {
         return;
     }
     // The screen read's flag: the two never run at once.
-    let Some(busy) = crate::Busy::start(&crate::READING) else {
+    // A session number of its own, far from the screen read's (they count up from 1).
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX / 2);
+    let session = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let taken = crate::READING.compare_exchange(0, session, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst);
+    let Some(busy) = taken.ok().map(|_| crate::Reading(session)) else {
         debug::line("[book] ignored: a read is already in progress");
         return;
     };

@@ -90,12 +90,12 @@ const typed = (event: Event) => Number((event.target as HTMLInputElement).value)
 .muted { opacity: 0.8; }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
-th, td { text-align: left; padding: 0.2rem 0.4rem; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+th, td { text-align: left; padding: 0.2rem 0.4rem; border-bottom: 1px solid var(--line); }
 th { opacity: 0.7; font-weight: normal; }
 td { white-space: nowrap; }
 td:first-child { white-space: normal; }
 .fee { width: 9rem; font-size: 0.9em; }
-tr.high td:last-child { color: #8fd6a8; }
-tr.medium td:last-child { color: #f0a65a; }
+tr.high td:last-child { color: var(--good); }
+tr.medium td:last-child { color: var(--warn); }
 tr.low td:last-child { opacity: 0.6; }
 </style>

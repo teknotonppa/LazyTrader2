@@ -16,7 +16,8 @@ import {
 } from "../item/trade";
 import type { SaleType } from "../settings";
 import { t } from "../i18n";
-import TradeLoginSettings from "./TradeLoginSettings.vue";
+import TradeAccountSettings from "./TradeAccountSettings.vue";
+import TravelSettings from "./TravelSettings.vue";
 
 const settings = ref<Settings | null>(null);
 /** The "close to it" share, kept while "exact" is picked so switching back restores it. */
@@ -185,31 +186,28 @@ onUnmounted(() => unlisten?.());
 
     <details class="advanced">
       <summary>{{ t("Account and hideout travel") }}</summary>
-      <TradeLoginSettings />
+      <TradeAccountSettings />
+      <TravelSettings />
     </details>
   </section>
 </template>
 
 <style scoped>
-.trade-settings { margin-top: 1.2rem; }
-h2 { font-size: 1.1rem; color: #d8b36a; margin: 0 0 0.4rem; }
-.name { color: #e8e2d0; margin: 0.3rem 0; }
-.row .name { flex: 0 0 15rem; margin: 0; }
-.next { margin-top: 0.8rem; }
-.check { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: #c9c2ad; margin: 0.25rem 0; }
-.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0 1rem; }
-.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0.35rem 0; color: #c9c2ad; }
-.row input[type="range"] { accent-color: #2fd6a6; width: 9rem; }
-.value { color: #c9c2ad; }
-.count { width: 3.5rem; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; font: inherit; }
-select { background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.4rem; }
-.help { color: #8a8170; font-size: 0.85em; margin: 0.2rem 0 0.6rem; }
-.help.indent { margin-left: 15.6rem; }
-.advanced { margin-top: 0.6rem; border-top: 1px solid #2a251d; padding-top: 0.5rem; }
-.advanced + .advanced { margin-top: 0.4rem; }
-.advanced[open] { padding-bottom: 0.4rem; }
-.advanced summary { cursor: pointer; color: #a59e8a; font-size: 0.9em; }
-.advanced summary:hover { color: #2fd6a6; }
-.advanced[open] summary { margin-bottom: 0.4rem; }
+/* LazyTrader 2: the pruned page (main choices in rows, the rest under Advanced), in the theme's colours. */
+.name { margin: 0.3em 0; }
+.row .name { flex: 0 0 15em; margin: 0; font-weight: 600; }
+.next { margin-top: 0.8em; }
+.check { display: flex; align-items: center; gap: 0.5em; cursor: pointer; margin: 0.25em 0; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); gap: 0 1em; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; margin: 0.35em 0; }
+.row input[type="range"] { width: 9em; }
+.count { width: 3.8em; text-align: center; }
+.help.indent { margin-left: 15.6em; }
+.advanced { margin-top: 0.6em; border-top: 1px solid var(--line); padding-top: 0.5em; }
+.advanced + .advanced { margin-top: 0.4em; }
+.advanced[open] { padding-bottom: 0.4em; }
+.advanced summary { cursor: pointer; color: var(--muted); font-size: 0.9em; }
+.advanced summary:hover { color: var(--accent); }
+.advanced[open] summary { margin-bottom: 0.4em; }
 .name[title], .help[title] { cursor: help; }
 </style>

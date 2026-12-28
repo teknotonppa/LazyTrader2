@@ -72,17 +72,17 @@ function stepBy(direction: 1 | -1) {
 .number-box {
   display: inline-flex;
   align-items: stretch;
-  background: #17140f;
-  border: 1px solid #3a342a;
+  background: var(--field);
+  border: 1px solid var(--line);
   border-radius: 3px;
   overflow: hidden;
 }
-.number-box:focus-within { border-color: #6b604c; }
+.number-box:focus-within { border-color: var(--line2); }
 input {
   width: 100%;
   min-width: 0;
   background: transparent;
-  color: #e8e2d0;
+  color: var(--text);
   border: 0;
   padding: 0.1rem 0.25rem;
   font: inherit;
@@ -90,22 +90,22 @@ input {
   -moz-appearance: textfield;
 }
 input:focus { outline: none; }
-input::placeholder { color: #5a5446; }
+input::placeholder { color: var(--muted); }
 input::-webkit-inner-spin-button,
 input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.arrows { display: flex; flex-direction: column; flex: none; border-left: 1px solid #3a342a; }
+.arrows { display: flex; flex-direction: column; flex: none; border-left: 1px solid var(--line); }
 .arrows button {
   flex: 1;
   width: 1.15rem;
   padding: 0;
   border: 0;
-  background: #221d16;
-  color: #a59e8a;
+  background: var(--raised);
+  color: var(--muted);
   font-size: 0.55rem;
   line-height: 1;
   cursor: pointer;
 }
-.arrows button + button { border-top: 1px solid #3a342a; }
-.arrows button:hover { background: #2f281e; color: #e8c477; }
-.arrows button:active { background: #3a3125; }
+.arrows button + button { border-top: 1px solid var(--line); }
+.arrows button:hover { background: var(--btn-hover); color: var(--accent); }
+.arrows button:active { background: var(--btn-hover); }
 </style>

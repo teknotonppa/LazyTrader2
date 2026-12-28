@@ -66,6 +66,9 @@ pub fn summary(app: &AppHandle) -> String {
             shortcuts.keep_open.label,
             shortcuts.close_overlay.label
         ),
+        format!("Notepad shortcut: {}", shortcut_code(&shortcuts.notepad)),
+        format!("Advanced Crafting shortcut: {}", shortcut_code(&shortcuts.advanced_crafting)),
+        format!("Advanced Trading shortcut: {}", shortcut_code(&shortcuts.advanced_trading)),
         format!(
             "Overlay: scale {:.2}, position {}",
             s.overlay.scale,
@@ -96,6 +99,9 @@ pub fn summary(app: &AppHandle) -> String {
                 ("keep open", &alt.keep_open),
                 ("close", &alt.close_overlay),
                 ("show window", &alt.show_window),
+                ("notepad", &alt.notepad),
+                ("advanced crafting", &alt.advanced_crafting),
+                ("advanced trading", &alt.advanced_trading),
                 ("hideout", &alt.hideout),
             ]
             .iter()
@@ -104,18 +110,31 @@ pub fn summary(app: &AppHandle) -> String {
             .collect();
             format!("Alternate shortcuts: {}", if set.is_empty() { "none".into() } else { set.join(", ") })
         },
+        // Not whether a login is saved, nor the login.
+        format!("Travel to a seller's hideout (at the user's own risk, opt-in): {}", if crate::trade_session::on(app) { "ON" } else { "off" }),
         format!(
-            "Trade-site login (travel to hideout): {}",
-            if crate::trade_session::get(app).is_some() { "saved (value never shown)" } else { "none" }
-        ),
-        format!(
-            "Chat commands (against GGG's rules, opt-in): {}{}",
+            "Chat commands (opt-in): {}{}",
             if s.chat_commands { "ON" } else { "off" },
             if s.chat_commands { format!(", /hideout = {}", shortcut_code(&shortcuts.hideout)) } else { String::new() }
         ),
+        format!("Send /played button (opt-in): {}", if s.played_command { "ON" } else { "off" }),
+        own_commands(&s.custom_commands),
         format!("Language: {}", s.language),
     ]
     .join("\n")
+}
+
+/// How many chat commands and messages of the user's own, and their keys: never their text (a player's name…).
+fn own_commands(commands: &[settings::ChatCommand]) -> String {
+    let keys = |c: &settings::ChatCommand| {
+        let state = match (c.enabled, crate::chat_command::checked(&c.text).is_some()) {
+            (true, true) => "ON",
+            (true, false) => "ON but can't be sent",
+            (false, _) => "off",
+        };
+        format!("; #{} {state}, main = {}, alternate = {}", c.id, shortcut_code(&c.key), shortcut_code(&c.alt_key))
+    };
+    format!("Own chat commands (opt-in): {}{}", commands.len(), commands.iter().map(keys).collect::<String>())
 }
 
 fn shortcut_code(binding: &settings::Binding) -> String {
@@ -140,4 +159,17 @@ pub fn open_log(app: AppHandle) -> Result<(), String> {
         log::line("Log opened from the settings.");
     }
     app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn own_commands_show_their_keys_never_their_text() {
+        let f7 = settings::Binding { code: "F7".into(), vk: 0x76, modifiers: Vec::new(), label: "F7".into() };
+        let command = settings::ChatCommand { id: 1, text: "/invite Someone".into(), enabled: true, key: f7, ..Default::default() };
+        let shown = own_commands(&[command, settings::ChatCommand { id: 2, text: "/ Someone".into(), enabled: true, ..Default::default() }]);
+        assert_eq!(shown, "Own chat commands (opt-in): 2; #1 ON, main = F7 (F7, vk 118), alternate = none; #2 ON but can't be sent, main = none, alternate = none");
+    }
 }

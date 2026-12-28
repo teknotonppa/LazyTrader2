@@ -1,11 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The LazyPoe2 window: options, help, updates. The only one that updates, restarts, starts with Windows, exports, imports, and changes the trade login or the donor code.",
+  "description": "The LazyPoe2 window: options, help, updates. The only one that updates, restarts, starts with Windows, exports, imports, turns travel to hideout on or off, and changes the trade-site login or the donor code.",
   "windows": [
     "main"
   ],
   "permissions": [
+    "allow-wealth-capture",
+    "allow-played-answers",
+    "allow-send-played",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:event:allow-emit",
@@ -44,6 +47,9 @@
           "url": "https://discord.gg/*"
         },
         {
+          "url": "https://www.reddit.com/r/LazyPoe2/"
+        },
+        {
           "url": "https://paypal.me/*"
         },
         {
@@ -51,6 +57,9 @@
         },
         {
           "url": "https://poe.ninja/*"
+        },
+        {
+          "url": "https://poe.re"
         }
       ]
     },
@@ -67,9 +76,14 @@
     "allow-repoe-version",
     "allow-exchange-sync",
     "allow-exchange-candidates",
-    "allow-trade-login-status",
+    "allow-price-details",
     "allow-trade-exchange",
     "allow-trade-travel",
+    "allow-travel-status",
+    "allow-travel-turn-on",
+    "allow-travel-turn-off",
+    "allow-travel-sign-in",
+    "allow-travel-sign-out",
     "allow-hide-overlay",
     "allow-back-to-overlay",
     "allow-diagnostic-info",
@@ -79,8 +93,6 @@
     "allow-export-settings",
     "allow-import-pick",
     "allow-import-apply",
-    "allow-trade-login-set",
-    "allow-trade-login-clear",
     "allow-debug-record",
     "allow-debug-report",
     "allow-open-debug-report"

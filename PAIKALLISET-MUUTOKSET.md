@@ -29,6 +29,39 @@ versioon on muutettu ja miksi.
     haku perutaan paneelin sulkeutuessa. **Ei otettu:** "Listing currency filters" -osio
     (vain englanniksi, aina näkyvissä); apufunktiot `listing-currency-filter.ts` ovat repossa.
   - mod-data.json: tekijän uudempi data + meidän `physicalRunes`.
+- **27.12.2026: tekijän 0.3.50 yhdistetty** (253 committia, `origin/main` 9aa5cb0 + datapäivitys
+  17b678c) kokeiluhaarassa `paivitys-0.3.50`. 31 ristiriitatiedostoa. Linjaukset (käyttäjän päätökset):
+  - **Hintapaneeli (TradePanel.vue) = meidän**, tekijän uudet paneeliominaisuudet tuodaan
+    vaiheittain myöhemmin (lista: `docs/lazytrader/seuraavaksi.md`). Paneeli sovitettu tekijän
+    uusiin rajapintoihin: `trade_search` saa `fresh` (oma "Search prices" = tuore, muuten Rustin
+    2 min välimuisti), `trade_fetch` saa `instant`, talonappi on tekijän `TravelButton`
+    (matkustus vain `travel.ts`:n kautta), liigan puuttuessa ei hakua (`refused()`), kehysväri
+    nollataan suljettaessa.
+  - **Harvinaisuus: meidän profiilit**; tekijän `rarityFilter`-asetus ja sen migraatio poistettu
+    (Rust + TS). Tekijän `startRarity` noudattaa nyt kiinteästi samaa sääntöä kuin meidän
+    oletus (normal/magic omalla harvinaisuudellaan). `TradeOptions.rarity`/`states` jäävät tekijän
+    Advanced Tradingia ja tunnistamattomia varten.
+  - **Corrupted-suodatin pois**: "sama korruptio kuin esineellä" oli tekijän vanha sääntö, jonka hän
+    poisti 0.3.36:ssa; otettiin tekijän uusi käytös (ei tilasuodatinta, ellei pyydetä).
+  - **Ulkoasu**: tekijän Stained glass on nyt pohja-CSS (vanhaa 0.3.28-ulkoasua ei ole enää);
+    oletus Stained glass, muut teemat valittavissa. Meidän komponenttien kovakoodatut värit
+    (TradePanel, BookView, ExchangeScanner, NumberBox, ItemView, TradeSettings, AboutSettings,
+    MainView) vaihdettu teeman muuttujiin; `color-mix()` pois (vanha WebView2).
+  - **Overlayn sulku**: tekijä kirjoitti sulkulogiikan uusiksi (`overlay_watch.rs`, 1 s armonaika
+    fokuksen katoamiselle) → meidän `focus_left_game` poistettu. Meidän "klikkaus peliin
+    kirjoittamisen jälkeen ei sulje" siirretty `Watch`iin (`Sample.typing`, `kept_open`, testi).
+  - **Pikanäppäimet** siirtyivät tekijällä `src/shortcuts.ts`:ään: kirjanluku (Alt+X, admin)
+    lisätty sinne (`admin`-rivi) ja `DEFAULT_SHORTCUTS`iin; Rustissa `pressed()`-listaan.
+    Kirjanluku käyttää tekijän uutta `READING`-istuntolippua (`book_capture.rs`).
+  - **Käyttäjäagentti** tekijän uudessa muodossa: `LazyTrader2/<v> (contact: https://github.com/teknotonppa/LazyTrader2)`.
+  - **Socketit**: meidän "Sockets"-rivi korvattu tekijän kahdella suodattimella (total_augment_sockets, rune_sockets).
+  - **Kriittisen osuman** luku (`weapon.ts`) nyt kaikilla pelikielillä; "vain yksi tier" -tunnistus
+    (tier floor) toimii myös muunkielisillä kopioilla; enchantille ei tier flooria; relikti = aina "sell"-profiili.
+  - mod-data.json: tekijän 1.0.1.2.2 + meidän `physicalRunes` (Iron Runet tarkistettu RePoE 1.0.1.2.2:sta, ennallaan).
+  - Testit: Rust 251 ok; vitest 1492 ok, 43 ohitettu (tekijän paneelin näkymätestit ja muiden kielten
+    käännöstestit, merkitty `LazyTrader 2:` -kommentilla). Testejä sovitettu meidän oletuksiin
+    (tierFloor, totals "total", profiilit) – muutokset kommentoitu testeissä.
+  - Muiden kielten (es/ru/ko/zh-Hant) käännöksiä meidän omille teksteille ei ole: näkyvät englanniksi.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

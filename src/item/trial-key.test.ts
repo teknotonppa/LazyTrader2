@@ -52,6 +52,7 @@ describe("trial keys (Inscribed Ultimatum, Barya)", () => {
     expect(picks["a-area"]).toEqual({ checked: true, min: 73 });
     const none = presetPicks(found, "base", DEFAULT_TRADE_OPTIONS);
     const query = tradeQuery(found, none, DEFAULT_TRADE_OPTIONS, ultimatum) as Query;
-    expect(query.query.filters.misc_filters.filters).toEqual({});
+    // Nothing asked: no state filter since LazyPoe2 0.3.36, so no misc filters at all.
+    expect(query.query.filters.misc_filters).toBeUndefined();
   });
 });

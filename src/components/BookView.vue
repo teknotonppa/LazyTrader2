@@ -56,20 +56,20 @@ const rowTitle = (l: BookLevel) =>
 <style scoped>
 .book { padding: 0.2rem 0.1rem; }
 header { display: flex; align-items: baseline; gap: 0.6rem; }
-h2 { margin: 0; font-size: 1em; color: #e8e2d0; }
-.time { color: #8a8170; font-size: 0.85em; }
-.pair { margin: 0.3rem 0; color: #c9c2ad; }
-.pair b { color: #e8e2d0; }
+h2 { margin: 0; font-size: 1em; color: var(--text); }
+.time { color: var(--muted); font-size: 0.85em; }
+.pair { margin: 0.3rem 0; color: var(--text2); }
+.pair b { color: var(--text); }
 .sides { display: flex; flex-wrap: wrap; gap: 1.2rem; }
 table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
-caption { text-align: left; color: #d8c48a; font-size: 0.85em; padding-bottom: 0.15rem; }
-th { color: #8a8170; font-weight: normal; font-size: 0.8em; text-align: right; padding: 0 0.4rem; }
-td { text-align: right; padding: 0.05rem 0.4rem; color: #e8e2d0; white-space: nowrap; }
+caption { text-align: left; color: var(--accent); font-size: 0.85em; padding-bottom: 0.15rem; }
+th { color: var(--muted); font-weight: normal; font-size: 0.8em; text-align: right; padding: 0 0.4rem; }
+td { text-align: right; padding: 0.05rem 0.4rem; color: var(--text); white-space: nowrap; }
 td.ratio { max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
-tr.tail td { color: #8a8170; }
-tr.rejected td { color: #e07a5f; text-decoration: line-through; }
+tr.tail td { color: var(--muted); }
+tr.rejected td { color: var(--bad); text-decoration: line-through; }
 tr[title] { cursor: help; }
-.error { color: #e07a5f; margin: 0.3rem 0; }
-.muted { color: #8a8170; }
-.file { margin: 0.4rem 0 0; color: #6b604c; font-size: 0.8em; }
+.error { color: var(--bad); margin: 0.3rem 0; }
+.muted { color: var(--muted); }
+.file { margin: 0.4rem 0 0; color: var(--line2); font-size: 0.8em; }
 </style>

@@ -40,6 +40,8 @@ import {
   type RuneChoice,
   type TradeOptions,
   type TradeRow,
+  UNKNOWN_BASE,
+  startSameBase,
 } from "../item/trade";
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText } from "../item/listing";
@@ -47,6 +49,9 @@ import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confi
 import { formatPrice, priceLabel, prices, PRICE_UNITS } from "../prices";
 import { saveSettings } from "../settings";
 import NumberBox from "./NumberBox.vue";
+import TravelButton from "./TravelButton.vue";
+import { watchTravel } from "../travel";
+import { LEAGUE_UNKNOWN } from "../league";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -82,7 +87,7 @@ function scoreStyle(l: { item?: ListingItem }) {
   const v = verdictOf(l);
   return v ? { "--verdict": v.color } : {};
 }
-const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: string; score?: string }] }>();
+const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: string; score?: string } | null] }>();
 
 // This item's own gear score and verdict, and its colours for the title bar or border, as in the
 // item view.
@@ -93,7 +98,7 @@ watch(
   (colours) => emit("frame", colours),
   { immediate: true, deep: true },
 );
-onUnmounted(() => emit("frame", {}));
+onUnmounted(() => emit("frame", null));
 
 /** The options as set (Options → Price check). */
 const baseOpts = computed<TradeOptions>(() => ({ ...DEFAULT_TRADE_OPTIONS, ...props.options }));
@@ -108,7 +113,7 @@ const found = computed(() => tradeRows(props.item, modData, { resistances: resis
 const runeChoice = ref<RuneChoice | undefined>();
 /** The rows as shown and searched: `found`, with the runes picked. */
 const shown = computed(() => withRunes(found.value, props.item, runeChoice.value));
-const sameBase = ref(opts.value.sameBase);
+const sameBase = ref(startSameBase(props.item, opts.value.sameBase));
 /** Only items of the item's rarity: on at first for a Normal or Magic item (a crafting base). */
 const sameRarity = ref(sameRarityAtFirst(found.value.rarity));
 const RARITY_LABELS = { normal: "Only Normal items", magic: "Only Magic items", rare: "Only Rare items" } as const;
@@ -196,7 +201,7 @@ function setLevelling(on: boolean) {
 function resetFilters() {
   const o = opts.value;
   const start = startFilters(props.item, o, found.value.itemLevelMatters);
-  sameBase.value = o.sameBase;
+  sameBase.value = startSameBase(props.item, o.sameBase);
   sameRarity.value = o.sameRarity ?? sameRarityAtFirst(found.value.rarity);
   minItemLevel.value = start.minItemLevel !== undefined;
   ilvlLimit.value = props.item.itemLevel ?? 1;
@@ -331,8 +336,16 @@ const currentQuery = () =>
   );
 
 defineExpose({ search });
+/** An item whose base and kind are unknown, or no league yet: says so, and no search is sent. */
+function refused(): boolean {
+  if (found.value.searchable && props.league) return false;
+  priceError.value = t(found.value.searchable ? LEAGUE_UNKNOWN : UNKNOWN_BASE);
+  nextTick(() => emit("layout"));
+  return true;
+}
 /** Opens the search on the trade site, in the browser. */
 async function search() {
+  if (refused()) return;
   const query = currentQuery();
   debugLog(`price check search in ${props.league}: ${JSON.stringify(query)}`);
   await openUrl(tradeUrl(query, props.league));
@@ -372,9 +385,8 @@ type SearchResults = {
   unpriced?: number;
 };
 const results = ref<SearchResults | null>(null);
-/** The user saved their trade-site login: Instant Buyout prices get a Travel to Hideout button. */
-const loggedIn = ref(false);
-invoke<boolean>("trade_login_status").then((v) => (loggedIn.value = v), () => {});
+// Travel to hideout turned on (Options → Price check): Instant Buyout prices get the house button.
+watchTravel();
 /** "Name#1234" or "Name": the user's own account, whose listings are left out. */
 const own = computed(() => opts.value.account?.trim().toLowerCase() ?? "");
 const isOwn = (account: string) => {
@@ -382,7 +394,6 @@ const isOwn = (account: string) => {
   const a = account.toLowerCase();
   return own.value.includes("#") ? a === own.value : a.replace(/#\d+$/, "") === own.value;
 };
-const travelled = ref<Record<string, string>>({});
 /** The listings whose item is shown under their row. */
 const opened = ref<Record<string, boolean>>({});
 function toggleItem(l: Listing) {
@@ -419,7 +430,7 @@ async function fetchMore() {
   loading.value = true;
   phase.value = "fetch";
   try {
-    const raw = await timed(invoke<any[]>("trade_fetch", { searchId: r.id, ids: next }));
+    const raw = await timed(invoke<any[]>("trade_fetch", { searchId: r.id, ids: next, instant: !!instantBuyoutFromSearch(r.query) }));
     // Another item's search started meanwhile: this reply is no longer wanted.
     if (results.value !== r) return;
     r.fetched += next.length;
@@ -475,10 +486,11 @@ async function searchAnyRoll(run: number) {
     return;
   }
   try {
-    const r = await invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query });
+    const r = await invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query, fresh: false });
     if (run !== anyRollRun) return;
     const ids = (r.result ?? []).slice(0, 10);
-    const raw = ids.length ? await invoke<any[]>("trade_fetch", { searchId: r.id, ids }) : [];
+    const instantOnly = !!instantBuyoutFromSearch(JSON.stringify(query));
+    const raw = ids.length ? await invoke<any[]>("trade_fetch", { searchId: r.id, ids, instant: instantOnly }) : [];
     if (run !== anyRollRun) return;
     const instant = instantBuyoutFromSearch(JSON.stringify(query));
     const listings = raw.filter((x) => x && hasListingPrice(x)).map((x) => toListing(x, instant));
@@ -530,6 +542,7 @@ function saveFilters(): () => void {
 async function searchPrices(auto = false) {
   // The user's own search waits for the running one; a new item's (auto) replaces it.
   if (!auto && (loading.value || loosening.value)) return;
+  if (refused()) return;
   loosened.value = null;
   const run = ++searchRun;
   const canLoosen = auto && (opts.value.autoLoosen ?? true) && !found.value.unique;
@@ -586,7 +599,8 @@ async function runSearch(fetchIf: (total: number) => boolean, reusable = false) 
     async () => {
       if (reuse) return { id: reuse.id, total: reuse.total, result: reuse.ids };
       phase.value = "search";
-      return timed(invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query }));
+      // The user's own Search prices asks the trade site again; the app keeps the same search 2 minutes otherwise.
+      return timed(invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query, fresh: !reusable }));
     },
     async (r) => {
     results.value = { id: r.id, total: r.total, ids: r.result ?? [], fetched: 0, listings: [], query: JSON.stringify(query), compared };
@@ -847,24 +861,6 @@ const FLAG_TITLES: Record<Flag, string> = {
 };
 
 /** The search on the trade site (to see the item, or use its Travel to Hideout button). */
-/** Travel to the seller's hideout, as the trade site's button (one click, one request). */
-async function travel(l: Listing) {
-  if (!loggedIn.value || !l.hideoutToken) {
-    priceError.value = loggedIn.value ? t("This listing has no travel ticket. Open it on the official trade site.") : t("To travel to hideouts from here, add your pathofexile.com login in Options → Price check.");
-    nextTick(() => emit("layout"));
-    return;
-  }
-  travelled.value[l.id] = "…";
-  try {
-    await invoke("trade_travel", { token: l.hideoutToken });
-    travelled.value[l.id] = t("Travelling…");
-    // On the way: the overlay steps aside.
-    await invoke("hide_overlay");
-  } catch (e) {
-    travelled.value[l.id] = "";
-    priceError.value = errorText(e);
-  }
-}
 
 /**
  * One listing on the trade site: the trade site can't open a single listing, so the search is
@@ -1155,18 +1151,7 @@ function openListing(l: Listing) {
                   <circle cx="12" cy="12" r="2.8" fill="currentColor" />
                 </svg>
               </button>
-              <span v-if="travelled[l.id]" class="travelled">{{ travelled[l.id] }}</span>
-              <button
-                v-else-if="l.instant"
-                class="hideout"
-                :class="{ off: !loggedIn || !l.hideoutToken }"
-                :title="t(loggedIn ? 'Travel to the seller\'s hideout (with your trade-site login)' : 'Travel to the seller\'s hideout: needs your pathofexile.com login (Options → Price check)')"
-                @click="travel(l)"
-              >
-                <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-                  <path d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5M10 20v-5.5h4V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-                </svg>
-              </button>
+              <TravelButton v-if="l.instant" :ticket="l.hideoutToken" @error="(text) => (priceError = text)" @layout="emit('layout')" />
               <button
                 :title="t('Open on the trade site, to see the item or travel to the seller\'s hideout')"
                 @click="openListing(l)"
@@ -1205,60 +1190,60 @@ function openListing(l: Listing) {
 </template>
 
 <style scoped>
-.rarity { margin-left: 0.4em; background: #1e1a15; color: #e8e2d0; border: 1px solid #3a342a; border-radius: 4px; padding: 0.1rem 0.3rem; font: inherit; }
+.rarity { margin-left: 0.4em; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 0.1rem 0.3rem; font: inherit; }
 .trade { display: flex; flex-direction: column; gap: 0.3rem; }
-.head h2 { margin: 0; font-size: 1.15em; color: #e8c477; }
-.meta { margin: 0.1rem 0 0.2rem; color: #8a8170; font-size: 0.8em; }
+.head h2 { margin: 0; font-size: 1.15em; color: var(--accent); }
+.meta { margin: 0.1rem 0 0.2rem; color: var(--muted); font-size: 0.8em; }
 .presets { display: flex; gap: 0.3rem; }
 .presets button, .actions button {
-  background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; font: inherit; font-size: 0.85em;
+  background: var(--raised); color: var(--text2); border: 1px solid var(--line); border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; font: inherit; font-size: 0.85em;
 }
-.presets button.active { border-color: #2fd6a6; color: #2fd6a6; }
+.presets button.active { border-color: var(--good); color: var(--good); }
 .presets button.all { margin-left: auto; }
 /* The panel's own filters: chips, lit when on; a click on the chip (not its number) switches it. */
 .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0 0.2rem; }
 .chip {
-  display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.45rem; border: 1px solid #3a342a; border-radius: 4px;
-  background: #17140f; color: #8a8170; font-size: 0.8em; cursor: pointer; user-select: none;
+  display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.45rem; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--field); color: var(--muted); font-size: 0.8em; cursor: pointer; user-select: none;
 }
-.chip.on { border-color: #2fd6a6; color: #e8e2d0; background: #1f2a24; }
-.chip.ignored { border-color: #6b5a2e; color: #d8b36a; cursor: help; }
+.chip.on { border-color: var(--good); color: var(--text); background: var(--good-pane); }
+.chip.ignored { border-color: var(--line2); color: var(--warn); cursor: help; }
 .chip input[type="checkbox"] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
-.chip .level { width: 4.3em; background: #1d1913; }
-.group + .group { border-top: 1px solid #2a251d; margin-top: 0.15rem; padding-top: 0.15rem; }
-.kind { margin-left: 0.35rem; font-size: 0.72em; color: #6f6857; font-variant: small-caps; }
+.chip .level { width: 4.3em; background: var(--field); }
+.group + .group { border-top: 1px solid var(--line); margin-top: 0.15rem; padding-top: 0.15rem; }
+.kind { margin-left: 0.35rem; font-size: 0.72em; color: var(--muted); font-variant: small-caps; }
 .fold { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
 .fold button {
-  background: #17140f; color: #a59e8a; border: 1px solid #3a342a; border-radius: 4px; padding: 0.1rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.8em;
+  background: var(--field); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0.1rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.8em;
 }
-.fold button:hover { border-color: #2fd6a6; color: #2fd6a6; }
+.fold button:hover { border-color: var(--good); color: var(--good); }
 .fold .open { flex: 1; text-align: left; }
 .fold .counted-toggle { margin-left: auto; }
-.fold .counted-toggle.on { color: #2fd6a6; }
+.fold .counted-toggle.on { color: var(--good); }
 .row { padding: 0.15rem 0.3rem; border-radius: 3px; }
-.row.on { background: #1f2a24; }
+.row.on { background: var(--good-pane); }
 .row.covered { opacity: 0.55; }
 .line { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
-.text { flex: 1; color: var(--current-mods, #8888ff); font-size: 0.9em; line-height: 1.25; }
-.row .text strong { color: #e8e2d0; }
-.row:not(.on) .text { color: #a59e8a; }
-.note { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; border: 1px solid #3a342a; border-radius: 3px; padding: 0 0.2rem; }
-.note.q20 { color: #d9b45a; border-color: #6b5a2e; cursor: help; white-space: nowrap; }
-.detail { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; white-space: nowrap; }
-.note.runes { color: #8fc7e8; border-color: #2e566b; cursor: help; white-space: nowrap; }
+.text { flex: 1; color: var(--current-mods); font-size: 0.9em; line-height: 1.25; }
+.row .text strong { color: var(--text); }
+.row:not(.on) .text { color: var(--muted); }
+.note { margin-left: 0.3rem; font-size: 0.75em; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 0.2rem; }
+.note.q20 { color: var(--accent); border-color: var(--line2); cursor: help; white-space: nowrap; }
+.detail { margin-left: 0.3rem; font-size: 0.75em; color: var(--muted); white-space: nowrap; }
+.note.runes { color: var(--info); border-color: var(--line2); cursor: help; white-space: nowrap; }
 .chips.runes { align-items: center; margin: 0.1rem 0 0.4rem; }
-.runes-label { font-size: 0.85em; color: #8a8170; }
+.runes-label { font-size: 0.85em; color: var(--muted); }
 button.chip { font-family: inherit; cursor: pointer; }
-.chip .price { margin-left: 0.3rem; font-size: 0.8em; color: #8a8170; }
-.artificer { font-size: 0.8em; color: #a59e8a; cursor: help; }
-.artificer .price { margin-left: 0.3rem; color: #8a8170; }
-.now { margin-left: 0.3rem; font-size: 0.75em; color: #8a8170; white-space: nowrap; }
+.chip .price { margin-left: 0.3rem; font-size: 0.8em; color: var(--muted); }
+.artificer { font-size: 0.8em; color: var(--muted); cursor: help; }
+.artificer .price { margin-left: 0.3rem; color: var(--muted); }
+.now { margin-left: 0.3rem; font-size: 0.75em; color: var(--muted); white-space: nowrap; }
 .tier + .tier { margin-left: -0.25rem; }
-.tier { font-size: 0.75em; color: #d8b36a; border: 1px solid #5a4a2a; border-radius: 3px; padding: 0 0.25rem; }
+.tier { font-size: 0.75em; color: var(--warn); border: 1px solid var(--line2); border-radius: 3px; padding: 0 0.25rem; }
 .min { width: 5rem; font-size: 0.85em; }
 /* A thin bar in the user's colour (Options → Overlay), filled up to the handle. */
 .slider {
-  --bar: var(--price-bars, #4f8f7b);
+  --bar: var(--price-bars);
   -webkit-appearance: none;
   appearance: none;
   display: block;
@@ -1271,7 +1256,7 @@ button.chip { font-family: inherit; cursor: pointer; }
 .slider::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--bar) var(--fill, 0%), #3a342a var(--fill, 0%));
+  background: linear-gradient(to right, var(--bar) var(--fill, 0%), var(--line) var(--fill, 0%));
 }
 .slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -1280,100 +1265,99 @@ button.chip { font-family: inherit; cursor: pointer; }
   margin-top: -3px;
   border-radius: 50%;
   background: var(--bar);
-  border: 1px solid #1b1713;
+  border: 1px solid var(--page);
 }
 .slider:hover::-webkit-slider-thumb { filter: brightness(1.25); }
-.counted { margin: 0 0 0 1.6rem; font-size: 0.72em; color: #8a8170; }
-.unknown { color: #8a8170; font-size: 0.75em; margin: 0.3rem 0 0; }
+.counted { margin: 0 0 0 1.6rem; font-size: 0.72em; color: var(--muted); }
+.unknown { color: var(--muted); font-size: 0.75em; margin: 0.3rem 0 0; }
 .actions { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
-.actions .primary { flex: 1; background: #1f3a2f; color: #2fd6a6; border-color: #2fd6a6; font-weight: 600; }
-.prices { margin-top: 0.4rem; border-top: 1px solid #3a342a; padding-top: 0.3rem; }
-.prices .total { margin: 0 0 0.2rem; color: #c9c2ad; font-size: 0.85em; }
-.prices .stale { color: #d8b36a; }
-.prices .estimate { margin: 0 0 0.3rem; color: #c9c2ad; font-size: 0.9em; cursor: help; }
-.prices .estimate strong { color: #2fd6a6; font-size: 1.1em; }
-.prices .estimate .range { color: #8a8170; font-size: 0.9em; }
+.actions .primary { flex: 1; background: var(--good-pane); color: var(--good); border-color: var(--good); font-weight: 600; }
+.prices { margin-top: 0.4rem; border-top: 1px solid var(--line); padding-top: 0.3rem; }
+.prices .total { margin: 0 0 0.2rem; color: var(--text2); font-size: 0.85em; }
+.prices .stale { color: var(--warn); }
+.prices .estimate { margin: 0 0 0.3rem; color: var(--text2); font-size: 0.9em; cursor: help; }
+.prices .estimate strong { color: var(--good); font-size: 1.1em; }
+.prices .estimate .range { color: var(--muted); font-size: 0.9em; }
 /* Every price icon text-sized (the any-roll line's too); the estimate's a bit bigger. */
 .prices :deep(.money img) { width: 1.15em; height: 1.15em; vertical-align: middle; margin-left: 0.1rem; }
 .prices .estimate :deep(.money img) { width: 1.35em; height: 1.35em; vertical-align: middle; margin-left: 0.1rem; }
 .prices .estimate .range :deep(.money img) { width: 1.15em; height: 1.15em; }
 .prices .trust { font-size: 0.9em; }
-.prices .trust.good { color: #2fd6a6; }
-.prices .trust.fair { color: #d8b36a; }
-.prices .trust.poor { color: #ff8a7a; }
-.prices .compared { margin: 0 0 0.3rem; color: #8a8170; font-size: 0.78em; line-height: 1.3; cursor: help; }
-.prices .compared .label { color: #a59e8a; }
+.prices .trust.good { color: var(--good); }
+.prices .trust.fair { color: var(--warn); }
+.prices .trust.poor { color: var(--bad); }
+.prices .compared { margin: 0 0 0.3rem; color: var(--muted); font-size: 0.78em; line-height: 1.3; cursor: help; }
+.prices .compared .label { color: var(--muted); }
 .prices tr.flagged td { opacity: 0.5; }
-.prices .loosened { margin: 0 0 0.3rem; color: #d8b36a; font-size: 0.85em; }
+.prices .loosened { margin: 0 0 0.3rem; color: var(--warn); font-size: 0.85em; }
 .prices .loosened button {
-  margin-left: 0.3rem; background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 3px; padding: 0 0.4rem; cursor: pointer; font: inherit; font-size: 0.9em;
+  margin-left: 0.3rem; background: var(--raised); color: var(--text2); border: 1px solid var(--line); border-radius: 3px; padding: 0 0.4rem; cursor: pointer; font: inherit; font-size: 0.9em;
 }
-.prices .loosened button:hover { border-color: #2fd6a6; color: #2fd6a6; }
-.prices .not-worth { margin: 0 0 0.3rem; color: #d8b36a; font-size: 0.85em; }
+.prices .loosened button:hover { border-color: var(--good); color: var(--good); }
+.prices .not-worth { margin: 0 0 0.3rem; color: var(--warn); font-size: 0.85em; }
 .prices .loosen { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.1rem 0 0.3rem; }
-.prices .loosen p { flex-basis: 100%; margin: 0; color: #c9c2ad; font-size: 0.85em; }
+.prices .loosen p { flex-basis: 100%; margin: 0; color: var(--text2); font-size: 0.85em; }
 .prices .loosen button {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  background: #1e1a15; color: #c9c2ad; border: 1px solid #3a342a; border-radius: 3px; padding: 0.1rem 0.45rem; cursor: pointer; font: inherit; font-size: 0.8em;
+  background: var(--raised); color: var(--text2); border: 1px solid var(--line); border-radius: 3px; padding: 0.1rem 0.45rem; cursor: pointer; font: inherit; font-size: 0.8em;
 }
-.prices .loosen button:hover { border-color: #2fd6a6; color: #2fd6a6; }
-.prices .flag { margin-right: 0.3rem; color: #d8b36a; font-weight: 600; cursor: help; }
-.prices .error { margin: 0; color: #ff8a7a; font-size: 0.85em; }
+.prices .loosen button:hover { border-color: var(--good); color: var(--good); }
+.prices .flag { margin-right: 0.3rem; color: var(--warn); font-weight: 600; cursor: help; }
+.prices .error { margin: 0; color: var(--bad); font-size: 0.85em; }
 .prices table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
-.prices td { padding: 0.12rem 0.25rem; border-bottom: 1px solid #241f18; color: #c9c2ad; }
-.prices .amount { text-align: right; color: #e8e2d0; font-weight: 600; width: 3.5rem; }
+.prices td { padding: 0.12rem 0.25rem; border-bottom: 1px solid var(--line); color: var(--text2); }
+.prices .amount { text-align: right; color: var(--text); font-weight: 600; width: 3.5rem; }
 .prices .currency { white-space: nowrap; }
 .prices .currency img { width: 1.4em; height: 1.4em; vertical-align: middle; margin-right: 0.25rem; }
-.prices .value { color: #8a8170; white-space: nowrap; font-size: 0.9em; }
+.prices .value { color: var(--muted); white-space: nowrap; font-size: 0.9em; }
 .prices .value :deep(.money img) { width: 1.15em; height: 1.15em; vertical-align: middle; margin-left: 0.1rem; }
-.prices .age { color: #8a8170; white-space: nowrap; }
-.prices .trials { margin-right: 0.35rem; color: #d8c48a; }
-.prices .seller { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a59e8a; }
+.prices .age { color: var(--muted); white-space: nowrap; }
+.prices .trials { margin-right: 0.35rem; color: var(--accent); }
+.prices .seller { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .prices .instant { margin-right: 0.2rem; }
-.prices .more { padding: 0; width: 1.6rem; color: #d8b36a; font-size: 0.85em; white-space: nowrap; cursor: help; }
+.prices td.more { padding: 0; width: 1.6rem; color: var(--warn); font-size: 0.85em; white-space: nowrap; cursor: help; }
 .prices .go { width: 5rem; text-align: right; white-space: nowrap; }
 .prices .go button { vertical-align: middle; line-height: 1; }
-.prices .go .see { color: #a59e8a; padding: 0.1rem 0.3rem; }
-.prices .go .see.on { color: #e8c477; border-color: #6b5a2e; }
+.prices .go .see { color: var(--muted); padding: 0.1rem 0.3rem; }
+.prices .go .see.on { color: var(--accent); border-color: var(--line2); }
 .prices tr.open td { border-bottom-color: transparent; }
 .prices tr.item td { padding: 0 0.25rem 0.35rem; }
-.listed { background: #15120e; border: 1px solid #3a342a; border-radius: 3px; padding: 0.3rem 0.45rem; }
+.listed { background: var(--raised); border: 1px solid var(--line); border-radius: 3px; padding: 0.3rem 0.45rem; }
 .listed p { margin: 0; line-height: 1.35; }
-.listed .title { color: #e8c477; font-weight: 600; }
-.listed .ilvl { margin-left: 0.4rem; color: #8a8170; font-weight: 400; font-size: 0.9em; }
-.listed .prop { color: #a59e8a; font-size: 0.95em; }
-.listed .mods { margin-top: 0.2rem; padding-top: 0.2rem; border-top: 1px solid #2a251e; color: var(--current-mods, #8888ff); }
-.listed .mods.implicit, .listed .mods.enchant, .listed .mods.rune { color: #b9b4ff; }
-.listed .mods.fractured { color: #c8a36a; }
-.listed .mods.desecrated { color: #c58ad8; }
-.listed .tier { margin-right: 0.35rem; font-size: 0.8em; color: #8a8170; border: 1px solid #3a342a; border-radius: 3px; padding: 0 0.2rem; }
-.listed .corrupted { margin-top: 0.2rem; color: #e05a4f; }
+.listed .title { color: var(--accent); font-weight: 600; }
+.listed .ilvl { margin-left: 0.4rem; color: var(--muted); font-weight: 400; font-size: 0.9em; }
+.listed .prop { color: var(--muted); font-size: 0.95em; }
+.listed .mods { margin-top: 0.2rem; padding-top: 0.2rem; border-top: 1px solid var(--line); color: var(--current-mods); }
+.listed .mods.implicit, .listed .mods.enchant, .listed .mods.rune { color: var(--implicit-text); }
+.listed .mods.fractured { color: var(--fractured); }
+.listed .mods.desecrated { color: var(--abyssal); }
+.listed .tier { margin-right: 0.35rem; font-size: 0.8em; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 0.2rem; }
+.listed .corrupted { margin-top: 0.2rem; color: var(--bad); }
 .prices .go button + button { margin-left: 0.2rem; }
-.prices .go .hideout { color: #e8c477; vertical-align: middle; line-height: 1; padding: 0.1rem 0.3rem; }
+.prices .go .hideout { color: var(--accent); vertical-align: middle; line-height: 1; padding: 0.1rem 0.3rem; }
 .prices .go .hideout.off { opacity: 0.45; }
-.prices .travelled { color: #2fd6a6; font-size: 0.85em; }
-.prices .go button, .prices .more { background: #1e1a15; color: #2fd6a6; border: 1px solid #3a342a; border-radius: 3px; cursor: pointer; font: inherit; padding: 0 0.35rem; }
-.prices .more { margin-top: 0.3rem; color: #c9c2ad; padding: 0.1rem 0.6rem; }
+.prices .go button, .prices button.more { background: var(--raised); color: var(--good); border: 1px solid var(--line); border-radius: 3px; cursor: pointer; font: inherit; padding: 0 0.35rem; }
+.prices button.more { margin-top: 0.3rem; color: var(--text2); padding: 0.1rem 0.6rem; }
 td.score {
-  --c: var(--verdict, #8fc8e8);
+  --c: var(--verdict, var(--info));
   color: var(--c); font-size: 0.85em; font-weight: 700; text-align: center; padding: 0 0.3em;
-  border: 1px solid var(--c); border-radius: 3px; background: color-mix(in srgb, var(--c) 15%, transparent);
+  border: 1px solid var(--c); border-radius: 3px; background: var(--raised);
 }
-tr.high { background: color-mix(in srgb, var(--verdict) 10%, transparent); }
+tr.high td:first-child { box-shadow: inset 3px 0 0 var(--verdict); }
 tr.dim { opacity: 0.45; }
-.listed-score { margin: 0.1rem 0 0.2rem; color: var(--verdict, #8fc8e8); font-weight: 600; }
-.listed .pts { color: #8fc8e8; font-size: 0.85em; margin-left: 0.4em; }
+.listed-score { margin: 0.1rem 0 0.2rem; color: var(--verdict, var(--info)); font-weight: 600; }
+.listed .pts { color: var(--info); font-size: 0.85em; margin-left: 0.4em; }
 .own-score { margin: 0.2rem 0 0.3rem; font-size: 0.95em; }
-.slow { margin: 0.3rem 0 0; font-size: 0.85em; color: #f0a65a; }
+.slow { margin: 0.3rem 0 0; font-size: 0.85em; color: var(--warn); }
 .cached { opacity: 0.6; font-weight: normal; }
-.prices td.age.fresh { color: #8fd6a8; }
-.prices td.age.old { color: #7d7563; }
-.prices tr.own td { background: rgba(111, 214, 192, 0.1); }
-.prices .you { color: #6fd6c0; }
+.prices td.age.fresh { color: var(--good); }
+.prices td.age.old { color: var(--muted); }
+.prices tr.own td { background: var(--good-pane); }
+.prices .you { color: var(--good); }
 .own-rank { margin: 0.15rem 0; font-size: 0.9em; }
-.any-roll { margin: 0.15rem 0; font-size: 0.9em; color: #c8c1ad; cursor: help; }
+.any-roll { margin: 0.15rem 0; font-size: 0.9em; color: var(--text2); cursor: help; }
 .own-rank .cur { height: 1em; vertical-align: -0.15em; margin-left: 0.15em; }
-.own-rank .behind { color: #f0a65a; }
+.own-rank .behind { color: var(--warn); }
 .rates { opacity: 0.75; font-weight: normal; margin-left: 0.2em; }
 .rates img { height: 1.05em; vertical-align: -0.2em; margin-left: 0.1em; }
 </style>

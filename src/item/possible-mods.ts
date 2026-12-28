@@ -1,4 +1,4 @@
-import type { FrenchData } from "./french";
+import type { FrenchData, LocalData } from "./french";
 // Works out which modifiers can still roll in an item's free affix slots,
 // using the crafting rules: base tags, item level and mod groups.
 
@@ -19,6 +19,8 @@ export interface ModDef {
   groups: string[];
   level: number;
   text: string;
+  /** Its text before a patch last changed its values: older items keep them until a Divine Orb. */
+  was?: string;
   /** Ordered [tag, weight]; the first tag the base has decides (weight > 0 = can roll). */
   spawn: [string, number][];
   /** Desecrated mods: the Abyssal lord it belongs to (Ulaman, Amanamu, Kurgal), if any. */
@@ -88,15 +90,22 @@ export interface ModData {
   /** Bloodforged mods: what a Bloodmark (Bloodvial) becomes when the item is reforged. */
   bloodforged?: ModDef[];
   essences: EssenceDef[];
+  /** Relic stat key -> its trade site id ("sanctum.stat_…"): never an equipment stat's, even with the same text. */
+  tradeRelics?: Record<string, string>;
   /** Omen name -> effect. */
   omens: Record<string, string>;
   /** Item name -> icon path on the official CDN (after /gen/image/). */
   icons: Record<string, string>;
   /** French texts (French game client and interface). */
   fr?: FrenchData;
+  es?: FrenchData;
+  /** The languages with a file of their own (src/data/local), never part of mod-data.json. */
+  ru?: LocalData;
+  ko?: LocalData;
+  "zh-Hant"?: LocalData;
   /** Real spawn weights, from poe2db (RePoE only has 0/1). */
   weights?: ModWeights;
-  /** Stat key -> official trade API stat ids, for "Search on the trade site" (see trade.ts). */
+  /** Stat key -> the official trade site's stat ids, for "Search on the trade site" (see trade.ts). */
   trade?: Record<string, TradeStatIds>;
   /** The trade site's exchange: item name -> exchange id (currency, essences, fragments…). */
   exchange?: Record<string, string>;
@@ -131,12 +140,20 @@ export interface ModWeights {
   bases: Record<string, string>;
   /** Pages with no weights of their own: their mods use their usual weight from other items. */
   estimated?: string[];
+  /** Pages older than the game data: a patch may have changed their weights since. */
+  dated?: string[];
 }
 
 /** The base's chances are estimated from other item classes (poe2db has none for it). */
 export function weightsEstimated(baseName: string, data: ModData): boolean {
   const page = data.weights?.bases[baseName];
   return !!page && !!data.weights?.estimated?.includes(page);
+}
+
+/** The base's weights were read before poe2db followed the last patch. */
+export function weightsDated(baseName: string, data: ModData): boolean {
+  const page = data.weights?.bases[baseName];
+  return !!page && !!data.weights?.dated?.includes(page);
 }
 
 export interface ModTier {
@@ -215,8 +232,14 @@ export function tierCount(item: ParsedItem, data: ModData, line: string): number
   const text = line.replace(RANGED, "($2-$3)");
   if (!name || text === line) return undefined;
   const pool = modPool(name, data);
-  const mod = pool.find((m) => m.text === text);
+  // Case aside: a copy in another language comes back as the trade site's lower-case English (LazyTrader 2).
+  const mod = pool.find((m) => m.text.toLowerCase() === text.toLowerCase());
   return mod ? pool.filter((m) => m.type === mod.type && m.kind === mod.kind).length : undefined;
+}
+
+/** A relic of the Trial of the Sekhemas: its own modifiers, trade stats and no gear slot or crafting. */
+export function isRelic(item: ParsedItem, data: ModData): boolean {
+  return /^Relics?$/.test(item.itemClass) || data.bases[findBaseName(item, data) ?? ""]?.domain === "sanctum_relic";
 }
 
 /** Finds the base; magic item names wrap the base name with affix names. */
@@ -257,6 +280,29 @@ export function currentModTiers(item: ParsedItem, data: ModData): (ModTier[] | u
     if (!def) return undefined;
     const family = pool.filter((d) => d.kind === def.kind && d.type === def.type).sort((a, b) => b.level - a.level);
     return familyTiers(family, weightOf(baseName!, data));
+  });
+}
+
+const RANGE = /\([+-]?\d+(?:[.,]\d+)?-[+-]?\d+(?:[.,]\d+)?\)/g;
+const rangesOf = (text: string) => (text.match(RANGE) ?? []).map((r) => r.replace(/,/g, "."));
+/**
+ * The lines of each of the item's modifiers with today's roll ranges. Only a range the data knows as
+ * replaced changes: any other one is the game's own, maybe newer than this data. Prospero's Coins keep
+ * theirs: GGG's 1.0.1 notes say their changes don't affect existing items.
+ */
+export function currentRanges(item: ParsedItem, data: ModData): string[][] {
+  const baseName = findBaseName(item, data);
+  const pool = baseName && data.bases[baseName]?.domain !== "assassin_coin" ? modPool(baseName, data) : [];
+  return item.mods.map((mod) => {
+    const def = pool.find((d) => d.was && d.kind === mod.kind && d.name === mod.name);
+    const old = def?.was?.split("\n").map(rangesOf), now = def?.text.split("\n").map(rangesOf);
+    if (!old || !now || old.length !== mod.lines.length) return mod.lines;
+    return mod.lines.map((line, i) => {
+      const shown = rangesOf(line);
+      if (!shown.length || shown.join() !== old[i]!.join() || now[i]!.length !== shown.length) return line;
+      let n = 0;
+      return line.replace(RANGE, () => now[i]![n++]!);
+    });
   });
 }
 

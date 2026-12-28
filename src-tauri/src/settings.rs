@@ -14,7 +14,8 @@ use crate::log;
 #[serde(rename_all = "camelCase")]
 pub struct Binding {
     /// W3C key code ("KeyV", "F5", "AltLeft"…) or a mouse button
-    /// ("MouseLeft", "MouseRight", "MouseMiddle", "MouseBack", "MouseForward").
+    /// ("MouseLeft", "MouseRight", "MouseMiddle", "MouseBack", "MouseForward"). For letters, digits
+    /// and punctuation: the key typed (its place on a QWERTY keyboard), not the place pressed.
     pub code: String,
     /// Windows virtual-key code of `code` (mouse buttons included).
     pub vk: u32,
@@ -53,6 +54,27 @@ impl Binding {
     }
 }
 
+/// A chat command of the user's own (Options → Chat commands). A list, not fields of `Shortcuts`:
+/// whatever goes through the shortcuts must go through it too.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ChatCommand {
+    /// Tells the commands apart whatever their order; never two the same (`number_commands`).
+    pub id: u32,
+    /// As typed by the user, checked each time it is sent (chat_command.rs). Can hold a player's
+    /// name: never in the log nor the diagnostics.
+    pub text: String,
+    pub enabled: bool,
+    pub key: Binding,
+    pub alt_key: Binding,
+}
+
+impl Default for ChatCommand {
+    fn default() -> Self {
+        Self { id: 0, text: String::new(), enabled: false, key: Binding::none(), alt_key: Binding::none() }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Shortcuts {
@@ -85,6 +107,12 @@ pub struct Shortcuts {
     /// both sides) and shows it in the overlay. One read per press.
     #[serde(default = "default_book_read")]
     pub book_read: Binding,
+    /// Copies the hovered item and opens Advanced Crafting on it. Not set by default.
+    pub advanced_crafting: Binding,
+    /// Copies the hovered item, if any, and opens Advanced Trading. Not set by default.
+    pub advanced_trading: Binding,
+    /// Opens the local notepad; unassigned by default.
+    pub notepad: Binding,
 }
 
 impl Default for Shortcuts {
@@ -95,17 +123,30 @@ impl Default for Shortcuts {
             keep_open: Binding::key("AltLeft", 0x12, &[], "Alt"),
             close_overlay: Binding::key("Escape", 0x1B, &[], "Escape"),
             show_window: Binding::none(),
+            notepad: Binding::none(),
             trade_search: default_trade_search(),
             trade_site: default_trade_site(),
             hideout: default_hideout(),
             screen_read: default_screen_read(),
             compare: Binding::none(),
             book_read: default_book_read(),
+            advanced_crafting: Binding::none(),
+            advanced_trading: Binding::none(),
         }
     }
 }
 
 impl Shortcuts {
+    /// Every shortcut that acts when pressed (all but `keep_open`, held), with its name for the log.
+    fn pressed(&mut self) -> [(&'static str, &mut Binding); 13] {
+        // Every field named: a new shortcut doesn't compile until it is listed here.
+        let Self { mod_check, mod_check_sticky, keep_open: _, close_overlay, show_window, trade_search, trade_site, hideout, screen_read, compare, advanced_crafting, advanced_trading, notepad, book_read } = self;
+        [
+            ("mod check", mod_check), ("mod check (stays open)", mod_check_sticky), ("close overlay", close_overlay), ("open window", show_window),
+            ("price check", trade_search), ("trade site", trade_site), ("hideout", hideout), ("screen read", screen_read), ("compare", compare), ("advanced crafting", advanced_crafting), ("advanced trading", advanced_trading), ("notepad", notepad), ("order book", book_read),
+        ]
+    }
+
     /// No key at all: the alternate shortcuts' default.
     pub fn none() -> Self {
         Self {
@@ -114,14 +155,111 @@ impl Shortcuts {
             keep_open: Binding::none(),
             close_overlay: Binding::none(),
             show_window: Binding::none(),
+            notepad: Binding::none(),
             trade_search: Binding::none(),
             trade_site: Binding::none(),
             hideout: Binding::none(),
             screen_read: Binding::none(),
             compare: Binding::none(),
             book_read: Binding::none(),
+            advanced_crafting: Binding::none(),
+            advanced_trading: Binding::none(),
         }
     }
+}
+
+/// Punctuation keys by virtual-key code. The last two have no code of their own on a QWERTY
+/// keyboard ("Oem8": the ! of an AZERTY one). Same list as src/settings.ts.
+const PUNCTUATION: [(u32, &str); 13] = [
+    (0xBA, "Semicolon"), (0xBB, "Equal"), (0xBC, "Comma"), (0xBD, "Minus"), (0xBE, "Period"), (0xBF, "Slash"), (0xC0, "Backquote"),
+    (0xDB, "BracketLeft"), (0xDC, "Backslash"), (0xDD, "BracketRight"), (0xDE, "Quote"), (0xDF, "Oem8"), (0xE2, "IntlBackslash"),
+];
+
+/// The code of a key a keyboard layout can move (letters, digits, punctuation), from what it types.
+fn typed_code(vk: u32) -> Option<String> {
+    match vk {
+        0x41..=0x5A => Some(format!("Key{}", vk as u8 as char)),
+        0x30..=0x39 => Some(format!("Digit{}", vk as u8 as char)),
+        _ => PUNCTUATION.iter().find(|(v, _)| *v == vk).map(|(_, code)| (*code).to_string()),
+    }
+}
+
+/// What such a code types: the reverse of `typed_code`.
+fn typed_vk(code: &str) -> Option<u32> {
+    (0x30..=0xE2).find(|vk| typed_code(*vk).is_some_and(|c| c == code))
+}
+
+/// The character a key types alone on the user's keyboard.
+fn layout_char(vk: u32) -> Option<char> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MapVirtualKeyW};
+    // SAFETY: plain Win32 call. The top bit only marks an accent key (^).
+    let c = unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) } & 0xFFFF;
+    char::from_u32(c).filter(|c| !c.is_control() && *c != ' ')
+}
+
+/// Shortcuts saved up to 0.3.31 kept the place of the key pressed (the A of an AZERTY keyboard was
+/// saved, shown and reserved as Q) beside the key typed, `vk`: the key typed wins. Nothing changes
+/// where both agree (QWERTY), nor for the keys no layout moves, mouse buttons and unknown codes.
+/// Two shortcuts never end up on the same key: the one already there stays, the other keeps the key
+/// it worked with so far. Returns whether something changed.
+fn migrate_shortcuts(main: &mut Shortcuts, alt: &mut Shortcuts, layout: impl Fn(u32) -> Option<char>) -> bool {
+    // Held, not pressed: it can share its key with a shortcut.
+    let mut changed = false;
+    for hold in [&mut main.keep_open, &mut alt.keep_open] {
+        if let Some(fixed) = typed_binding(hold, &layout) {
+            *hold = fixed;
+            changed = true;
+        }
+    }
+    let same_key = |a: &Binding, b: &Binding| a.is_set() && a.vk == b.vk && ["Ctrl", "Alt", "Shift"].iter().all(|m| a.has(m) == b.has(m));
+    let mut all: Vec<(String, &mut Binding)> = main.pressed().into_iter().map(|(n, b)| (n.to_string(), b)).collect();
+    all.extend(alt.pressed().into_iter().map(|(n, b)| (format!("{n} (alternate)"), b)));
+    let moved: Vec<Option<Binding>> = all.iter().map(|(_, b)| typed_binding(b, &layout)).collect();
+    let mut taken: Vec<Binding> = all.iter().zip(&moved).filter(|(_, m)| m.is_none()).map(|((_, b), _)| (**b).clone()).collect();
+    let mut refused = Vec::new();
+    for (i, fixed) in moved.into_iter().enumerate() {
+        let Some(fixed) = fixed else { continue };
+        changed = true;
+        if taken.iter().any(|t| same_key(t, &fixed)) {
+            refused.push((i, fixed));
+            continue;
+        }
+        log::line(format!("Settings: shortcut {} moved from {} to {}, the key typed.", all[i].0, all[i].1.code, fixed.code));
+        taken.push(fixed.clone());
+        *all[i].1 = fixed;
+    }
+    for (i, fixed) in refused {
+        let (name, binding) = &mut all[i];
+        let mut kept = binding.clone();
+        kept.vk = typed_vk(&kept.code).unwrap_or(kept.vk);
+        if same_key(&kept, &fixed) || taken.iter().any(|t| same_key(t, &kept)) {
+            log::line(format!("Settings: shortcut {name} removed, both {} and {} are used by other shortcuts.", kept.code, fixed.code));
+            kept = Binding::none();
+        } else {
+            log::line(format!("Settings: shortcut {name} stays on {}, {} is used by another shortcut.", kept.code, fixed.code));
+            taken.push(kept.clone());
+        }
+        **binding = kept;
+    }
+    changed
+}
+
+/// The binding on the key typed; None when it already is (or isn't a key a layout moves).
+fn typed_binding(binding: &Binding, layout: &impl Fn(u32) -> Option<char>) -> Option<Binding> {
+    if typed_vk(&binding.code).is_none() && !matches!(binding.code.as_str(), "IntlRo" | "IntlYen") {
+        return None;
+    }
+    let code = typed_code(binding.vk).filter(|code| *code != binding.code)?;
+    let letter_or_digit = |code: &str| code.strip_prefix("Key").or(code.strip_prefix("Digit")).map(String::from);
+    let old_name = binding.label.rsplit(" + ").next().unwrap_or_default();
+    let name = letter_or_digit(&code)
+        // Punctuation was already shown as typed, unless it took a letter's or digit's place, or is an accent key.
+        .or_else(|| (letter_or_digit(&binding.code).is_none() && old_name != binding.code).then(|| old_name.to_string()))
+        .or_else(|| layout(binding.vk).map(|c| c.to_uppercase().collect()))
+        .unwrap_or_else(|| code.clone());
+    let modifiers = binding.modifiers.iter().map(String::as_str);
+    let label = modifiers.chain([name.as_str()]).collect::<Vec<_>>().join(" + ");
+    Some(Binding { code, label, ..binding.clone() })
 }
 
 fn default_hideout() -> Binding {
@@ -341,12 +479,15 @@ pub struct ItemCheck {
     /// Missing from a saved file: false (not the struct's default), so they're added at the next load.
     #[serde(default)]
     pub tablets_left_out: bool,
+    /// Relics added once; missing saved fields must trigger migration.
+    #[serde(default)]
+    pub relics_left_out: bool,
 }
 
 /// Item types left out of the gear score and of the price check's colours by default: uniques
-/// (hard to scale), charms, flasks and coins (they would always look bad).
+/// (hard to scale), charms, flasks, coins, tablets and relics (they would always look bad).
 fn default_skip() -> Vec<String> {
-    ["Unique", "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets"].map(String::from).to_vec()
+    ["Unique", "Charms", "Life Flasks", "Mana Flasks", "Coins", "Tablets", "Relics"].map(String::from).to_vec()
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -381,6 +522,12 @@ impl ItemCheck {
             }
             self.tablets_left_out = true;
         }
+        if !self.relics_left_out {
+            for list in [&mut self.score_skip, &mut self.trade_skip] {
+                if !list.iter().any(|s| s == "Relics") { list.push("Relics".into()); }
+            }
+            self.relics_left_out = true;
+        }
     }
 }
 
@@ -410,6 +557,7 @@ impl Default for ItemCheck {
             weapon_sets: "swap".into(),
             active_set: 1,
             tablets_left_out: true,
+            relics_left_out: true,
         }
     }
 }
@@ -482,13 +630,22 @@ pub const BASIC_CURRENCIES: [&str; 5] = ["transmute", "aug", "regal", "alch", "e
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    pub theme: String,
+    #[serde(default)]
+    pub theme_migrated: bool,
+    /// Amethyst was the default until 0.3.38: moved to Stained glass once, after which a choice of it stays.
+    #[serde(default)]
+    pub glass_migrated: bool,
+    /// User text, stored locally without interpretation. Never included in diagnostics.
+    pub notepad: Vec<String>,
+    pub note_details: Vec<crate::note_overlay::NoteDetails>,
     pub shortcuts: Shortcuts,
     /// A second key for each shortcut (Options → Shortcuts, "Alternate"); none by default.
     #[serde(default = "Shortcuts::none")]
     pub alt_shortcuts: Shortcuts,
     pub overlay: OverlaySettings,
     pub hot_corner: HotCorner,
-    /// Interface language: "auto" (Windows language), "en" or "fr".
+    /// Interface language: "auto" (Windows language, English or French), "en", "fr", "es", "ru", "ko" or "zh-Hant".
     pub language: String,
     /// Experimental: chance of each possible mod, from poe2db's weights. On by default.
     pub show_chances: bool,
@@ -514,9 +671,14 @@ pub struct Settings {
     pub item_check: ItemCheck,
     /// The user's own gear, saved by hand from a copy in game (slot → item text), to compare with.
     pub my_gear: std::collections::HashMap<String, String>,
-    /// Chat commands (F5 = /hideout): against GGG's one-action-per-key-press rule, so off until
-    /// the user turns them on, at their own risk.
+    /// Chat commands (F5 = /hideout): one press sends one command, once. Off until the user
+    /// turns them on.
     pub chat_commands: bool,
+    /// Wealth's "Send /played" button: a chat command too, with its own switch, so that neither
+    /// turns the other on.
+    pub played_command: bool,
+    /// The user's own chat commands, each with its keys and its switch. None by default.
+    pub custom_commands: Vec<ChatCommand>,
     /// Order of the option sections (ids), as the user arranged them; missing ones go last.
     pub options_order: Vec<String>,
     /// Option sections the user collapsed.
@@ -525,6 +687,8 @@ pub struct Settings {
     pub options_hidden: Vec<String>,
     /// Looks for a new version on GitHub once a day.
     pub check_updates: bool,
+    /// Quits LazyPoe2 once Path of Exile 2, seen running this session, has been closed for a while.
+    pub quit_with_game: bool,
     /// Last update check, in seconds since 1970.
     pub last_update_check: u64,
     /// LazyTrader 2: the admin's copy (set by hand in settings.json), which looks each day for
@@ -538,6 +702,12 @@ pub struct Settings {
     /// The version whose "What's new" the user has seen. Empty in settings from before it existed
     /// (so an update shows it); a new install starts at its own version (nothing to show).
     pub last_seen_version: String,
+    /// Travel to a seller's hideout (trade_session.rs): the version of its warning the user accepted,
+    /// 0 = off. Only `travel_turn_on` and `travel_turn_off` change it: not a window's save, nor a backup.
+    pub travel_accepted: u32,
+    /// The trade-site login was saved on its own, for the searches, travel turned on or not: the version of
+    /// what is said before saving it, 0 = never. Changed by trade_session.rs only, as the one above.
+    pub trade_login: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -549,6 +719,11 @@ pub struct SupporterCode {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            theme: "glass".into(),
+            theme_migrated: true,
+            glass_migrated: true,
+            notepad: Vec::new(),
+            note_details: Vec::new(),
             shortcuts: Shortcuts::default(),
             alt_shortcuts: Shortcuts::none(),
             overlay: OverlaySettings::default(),
@@ -569,15 +744,20 @@ impl Default for Settings {
             item_check: ItemCheck::default(),
             my_gear: Default::default(),
             chat_commands: false,
+            played_command: false,
+            custom_commands: Vec::new(),
             options_order: Vec::new(),
             options_collapsed: Vec::new(),
             options_hidden: Vec::new(),
             check_updates: true,
+            quit_with_game: false,
             last_update_check: 0,
             admin: false,
             save_book_captures: true,
             supporter: None,
             last_seen_version: String::new(),
+            travel_accepted: 0,
+            trade_login: 0,
         }
     }
 }
@@ -646,6 +826,13 @@ fn apply_changes(settings: &mut Settings, changes: serde_json::Value) -> Result<
     if next.last_seen_version.is_empty() {
         next.last_seen_version = std::mem::take(&mut settings.last_seen_version);
     }
+    // Only turned on through its warning.
+    next.travel_accepted = settings.travel_accepted;
+    next.trade_login = settings.trade_login;
+    if next.custom_commands.len() > settings.custom_commands.len().max(crate::chat_command::MAX_COMMANDS) {
+        return Err("too many chat commands".into());
+    }
+    next.number_commands();
     *settings = next;
     Ok(())
 }
@@ -676,6 +863,37 @@ fn weapon_slots(class: &str) -> Option<&'static [&'static str]> {
         Some(&["Offhand 1", "Offhand 2"])
     } else {
         None
+    }
+}
+
+impl Settings {
+    /// See `migrate_shortcuts`; also run on imported settings.
+    pub fn migrate_keys(&mut self) -> bool {
+        migrate_shortcuts(&mut self.shortcuts, &mut self.alt_shortcuts, layout_char)
+    }
+
+    /// Gives another number to a chat command that has the number of one before it (a file changed by
+    /// hand): a key press must never send another command than its own.
+    pub fn number_commands(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        for command in &mut self.custom_commands {
+            if !seen.insert(command.id) {
+                command.id = (1..=u32::MAX).find(|id| !seen.contains(id)).unwrap_or_default();
+                seen.insert(command.id);
+            }
+        }
+    }
+
+    /// True when something changed. Minimal can only be a choice: it stays. So do the user's colours.
+    fn migrate_theme(&mut self) -> bool {
+        let known = matches!(self.theme.as_str(), "glass" | "slate" | "amethyst" | "minimal");
+        let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated);
+        if !self.theme_migrated || !known || (!self.glass_migrated && self.theme == "amethyst") {
+            self.theme = "glass".into();
+        }
+        self.theme_migrated = true;
+        self.glass_migrated = true;
+        before != (self.theme.clone(), true, true)
     }
 }
 
@@ -713,7 +931,14 @@ fn read_settings(path: &Path) -> Result<Settings, String> {
         match fs::read_to_string(path) {
             Ok(text) => {
                 let mut settings: Settings = serde_json::from_str(&text).map_err(|e| format!("unreadable ({e})"))?;
+                let theme_changed = settings.migrate_theme();
                 migrate(&mut settings);
+                let keys_changed = settings.migrate_keys();
+                settings.number_commands();
+                // Read correctly: used even if the converted copy can't be written (done again at the next start).
+                if (theme_changed || keys_changed) && let Err(e) = write_settings(path, &settings) {
+                    log::line(format!("Settings: converted settings not saved yet ({e})."));
+                }
                 return Ok(settings);
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err("missing".into()),
@@ -758,7 +983,9 @@ pub fn load(app: &AppHandle) -> Settings {
     }
     // An interrupted save leaves its temporary file; then the last good copy.
     for (name, file) in [("settings.json.tmp", path.with_extension("json.tmp")), ("settings.backup.json", backup)] {
-        if let Ok(settings) = read_settings(&file) {
+        if let Ok(mut settings) = read_settings(&file) {
+            // An older copy, maybe from before it was turned off.
+            settings.travel_accepted = 0;
             log::line(format!("Settings restored from {name}."));
             return settings;
         }
@@ -792,10 +1019,6 @@ pub fn update(app: &AppHandle, change: impl FnOnce(&mut Settings) -> Result<(), 
     update_with_write(app, change, |settings| write_settings(&settings_path(app).ok_or("no config folder")?, settings))
 }
 
-pub(crate) fn persist(app: &AppHandle, settings: &Settings) -> Result<(), String> {
-    write_settings(&settings_path(app).ok_or("no config folder")?, settings)
-}
-
 pub(crate) fn update_with_write(app: &AppHandle, change: impl FnOnce(&mut Settings) -> Result<(), String>, write: impl FnOnce(&Settings) -> Result<(), String>) -> Result<Settings, String> {
     let result = app.state::<SettingsState>().update(
         || load(app),
@@ -823,11 +1046,15 @@ pub(crate) fn update_with_write(app: &AppHandle, change: impl FnOnce(&mut Settin
 static SAVED_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn write_settings(path: &Path, settings: &Settings) -> Result<(), String> {
+    write_file(path, &serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?)
+}
+
+/// Writes a JSON file of the settings folder, whole or not at all.
+pub(crate) fn write_file(path: &Path, json: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    // Write then rename, so a crash mid-write never leaves a truncated settings file.
+    // Write then rename, so a crash mid-write never leaves a truncated file.
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, json).map_err(|e| e.to_string())?;
     // An antivirus scanning the new file can hold it a moment: try the rename again.
@@ -846,6 +1073,26 @@ fn write_settings(path: &Path, settings: &Settings) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn notepad_survives_disk_restart_without_changing_text() {
+        let path = std::env::temp_dir().join(format!("lazypoe2-notepad-{}.json", std::process::id()));
+        let texts = vec!["  /hideout  ".to_string(), r#""toto titi tata "ex" \d+\s"#.to_string(), "é漢字🙂\tend ".to_string()];
+        let mut saved = Settings::default();
+        apply_changes(&mut saved, serde_json::json!({"notepad": texts})).unwrap();
+        write_settings(&path, &saved).unwrap();
+        let loaded = read_settings(&path).unwrap();
+        assert_eq!(loaded.notepad, texts);
+        assert!(!loaded.shortcuts.notepad.is_set());
+        assert!(!loaded.alt_shortcuts.notepad.is_set());
+        apply_changes(&mut saved, serde_json::json!({"notepad": ["edited "]})).unwrap();
+        write_settings(&path, &saved).unwrap();
+        assert_eq!(read_settings(&path).unwrap().notepad, vec!["edited "]);
+        apply_changes(&mut saved, serde_json::json!({"notepad": []})).unwrap();
+        write_settings(&path, &saved).unwrap();
+        assert!(read_settings(&path).unwrap().notepad.is_empty());
+        std::fs::remove_file(path).unwrap();
+    }
+
     /// The DPS and the possible mods are what the overlay is for: shown unless the user hides them.
     #[test]
     fn overlay_shows_every_section_by_default() {
@@ -854,12 +1101,76 @@ mod tests {
         assert!(old.overlay.hidden_sections.is_empty());
     }
 
+    /// Each only by the user's own choice, never through the other.
+    #[test]
+    fn chat_commands_are_off_and_separate() {
+        for (saved, expected) in [
+            ("{}", (false, false)),
+            (r#"{"chatCommands":true}"#, (true, false)),
+            (r#"{"playedCommand":true}"#, (false, true)),
+        ] {
+            let s: Settings = serde_json::from_str(saved).unwrap();
+            assert_eq!((s.chat_commands, s.played_command), expected, "{saved}");
+        }
+        assert!(!Settings::default().played_command);
+    }
+
+    /// A file from before the user's own commands: none, and the other commands as they were.
+    #[test]
+    fn own_commands_start_empty_and_survive_a_restart() {
+        let path = std::env::temp_dir().join(format!("lazypoe2-commands-{}.json", std::process::id()));
+        fs::write(&path, r#"{"chatCommands":true,"playedCommand":true,"language":"fr","shortcuts":{"hideout":{"code":"F6","vk":117,"modifiers":[],"label":"F6"}}}"#).unwrap();
+        let mut s = read_settings(&path).unwrap();
+        assert!(s.custom_commands.is_empty() && Settings::default().custom_commands.is_empty());
+        assert_eq!((s.chat_commands, s.played_command, s.language.as_str(), s.shortcuts.hideout.code.as_str()), (true, true, "fr", "F6"));
+        apply_changes(&mut s, serde_json::json!({"customCommands": [
+            {"id": 1, "text": "/kills", "enabled": true, "key": {"code": "F7", "vk": 118, "modifiers": [], "label": "F7"}},
+            // Incomplete: loads, off and without a key.
+            {"id": 2},
+        ]})).unwrap();
+        write_settings(&path, &s).unwrap();
+        let read = read_settings(&path).unwrap().custom_commands;
+        assert_eq!(read, s.custom_commands);
+        assert_eq!((read[0].text.as_str(), read[0].enabled, read[0].key.code.as_str(), read[0].alt_key.is_set()), ("/kills", true, "F7", false));
+        assert_eq!(read[1], ChatCommand { id: 2, ..Default::default() });
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn own_commands_are_limited_and_never_share_a_number() {
+        let list = |n: usize| serde_json::json!({ "customCommands": vec![serde_json::json!({ "id": 1, "text": "/kills" }); n] });
+        let mut s = Settings::default();
+        apply_changes(&mut s, list(crate::chat_command::MAX_COMMANDS)).unwrap();
+        let mut ids: Vec<u32> = s.custom_commands.iter().map(|c| c.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), crate::chat_command::MAX_COMMANDS);
+        assert!(apply_changes(&mut s, list(crate::chat_command::MAX_COMMANDS + 1)).is_err());
+        assert_eq!(s.custom_commands.len(), crate::chat_command::MAX_COMMANDS);
+    }
+
+    #[test]
+    fn relics_left_out_once() {
+        let fresh = ItemCheck::default();
+        for list in [&fresh.score_skip, &fresh.trade_skip] { assert!(list.iter().any(|s| s == "Relics")); }
+        let mut old: ItemCheck = serde_json::from_str(r#"{"scoreSkip":["Custom"],"tradeSkip":[],"tabletsLeftOut":true}"#).unwrap();
+        old.migrate();
+        assert_eq!(old.score_skip, ["Custom", "Relics"]);
+        assert_eq!(old.trade_skip, ["Relics"]);
+        old.score_skip.retain(|s| s != "Relics");
+        old.trade_skip.clear();
+        let mut saved: ItemCheck = serde_json::from_str(&serde_json::to_string(&old).unwrap()).unwrap();
+        saved.migrate();
+        assert_eq!(saved.score_skip, ["Custom"]);
+        assert!(saved.trade_skip.is_empty());
+    }
+
     #[test]
     fn tablets_left_out_once() {
         let mut check: ItemCheck = serde_json::from_str(r#"{"scoreSkip":["Charms"],"tradeSkip":[]}"#).unwrap();
         check.migrate();
-        assert_eq!(check.score_skip, ["Charms", "Tablets"]);
-        assert_eq!(check.trade_skip, ["Tablets"]);
+        assert_eq!(check.score_skip, ["Charms", "Tablets", "Relics"]);
+        assert_eq!(check.trade_skip, ["Tablets", "Relics"]);
         // Ticked back by the user afterwards: not added again.
         check.trade_skip.clear();
         check.migrate();
@@ -903,6 +1214,7 @@ mod tests {
         assert!(!s.show_chances);
         // Fields added later take their defaults.
         assert!(s.check_updates);
+        assert!(!s.quit_with_game);
         assert!(s.overlay.two_columns);
         assert_eq!(s.text_colors.can_roll, TextColors::default().can_roll);
     }
@@ -1007,6 +1319,17 @@ mod update_tests {
     }
 
     #[test]
+    fn a_window_cannot_turn_travel_on_by_saving_settings() {
+        let mut settings = Settings::default();
+        apply_changes(&mut settings, serde_json::json!({ "travelAccepted": 1, "tradeLogin": 1, "language": "fr" })).unwrap();
+        assert_eq!((settings.travel_accepted, settings.trade_login, settings.language.as_str()), (0, 0, "fr"));
+        settings.travel_accepted = 1;
+        settings.trade_login = 1;
+        apply_changes(&mut settings, serde_json::json!({ "language": "es" })).unwrap();
+        assert_eq!((settings.travel_accepted, settings.trade_login), (1, 1));
+    }
+
+    #[test]
     fn null_removes_and_lists_are_replaced() {
         let mut s = Settings { last_seen_version: "0.3.26".into(), ..Default::default() };
         apply_changes(&mut s, json!({
@@ -1050,6 +1373,23 @@ mod update_tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn a_failed_write_during_the_conversion_keeps_the_settings_read() {
+        let dir = folder("conversion");
+        let path = dir.join("settings.json");
+        let old = r#"{"theme":"obsidian","language":"fr","notepad":["Keep"]}"#;
+        fs::create_dir_all(path.with_extension("json.tmp")).unwrap();
+        fs::write(&path, old).unwrap();
+        let s = read_settings(&path).unwrap();
+        assert_eq!((s.theme.as_str(), s.language.as_str(), s.notepad), ("glass", "fr", vec!["Keep".to_string()]));
+        assert_eq!(fs::read_to_string(&path).unwrap(), old);
+        // Written once it can be.
+        fs::remove_dir(path.with_extension("json.tmp")).unwrap();
+        read_settings(&path).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().contains("\"themeMigrated\": true"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     /// The hooks read the settings at each key: never while waiting for the disk or the windows.
     #[test]
     fn settings_can_be_read_while_they_are_saved() {
@@ -1075,5 +1415,208 @@ mod options_visibility_tests {
         settings.options_hidden.clear();
         let restored: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
         assert!(restored.options_hidden.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use super::Settings;
+    #[test]
+    fn migration_once_preserves_explicit_minimal_and_other_settings() {
+        for old in ["original", "obsidian", "minimal", "future"] {
+            let mut settings: Settings = serde_json::from_value(serde_json::json!({"theme":old,"notepad":["Keep"]})).unwrap();
+            settings.migrate_theme();
+            assert_eq!(settings.theme, "glass");
+            assert!(settings.theme_migrated && settings.glass_migrated);
+            settings.theme = "minimal".into();
+            let mut saved: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+            saved.migrate_theme();
+            assert_eq!(saved.theme, "minimal");
+            assert_eq!(saved.notepad, vec!["Keep"]);
+            // The sober theme: kept like any other choice.
+            saved.theme = "slate".into();
+            assert!(!saved.migrate_theme());
+            assert_eq!(saved.theme, "slate");
+            saved.theme = "invalid".into();
+            saved.migrate_theme();
+            assert_eq!(saved.theme, "glass");
+        }
+    }
+    #[test]
+    fn the_former_default_becomes_glass_once_and_every_choice_and_colour_stays() {
+        let colours = serde_json::json!({"currentMods":"#ff00aa","possibleMods":"#112233","canRoll":"#445566","destructive":"#778899","priceBars":"#abcdef"});
+        let old = |theme: &str| -> Settings { serde_json::from_value(serde_json::json!({"theme":theme,"themeMigrated":true,"textColors":colours})).unwrap() };
+        let mut settings = old("amethyst");
+        assert!(settings.migrate_theme());
+        assert_eq!(settings.theme, "glass");
+        assert_eq!(serde_json::to_value(&settings).unwrap()["textColors"], colours);
+        // Chosen again since: kept.
+        settings.theme = "amethyst".into();
+        assert!(!settings.migrate_theme());
+        assert_eq!(settings.theme, "amethyst");
+        let mut minimal = old("minimal");
+        assert!(minimal.migrate_theme());
+        assert_eq!(minimal.theme, "minimal");
+        assert!(!minimal.migrate_theme());
+    }
+    #[test]
+    fn theme_defaults_and_round_trips_without_losing_other_settings() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.theme, "glass");
+        settings.theme = "minimal".into();
+        settings.notepad = vec!["Retain my notes".into()];
+        let restored: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(restored.theme, "minimal");
+        assert_eq!(restored.notepad, settings.notepad);
+        // Future values remain readable; frontend normalization selects Original.
+        let unknown: Settings = serde_json::from_str(r#"{"theme":"future"}"#).unwrap();
+        assert_eq!(unknown.theme, "future");
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn advanced_views_start_without_a_key_and_old_settings_load_unchanged() {
+        let path = std::env::temp_dir().join(format!("lazypoe2-craft-{}.json", std::process::id()));
+        // A file saved before this shortcut existed.
+        let mut old = serde_json::to_value(Settings { language: "fr".into(), notepad: vec!["Keep".into()], ..Default::default() }).unwrap();
+        for set in ["shortcuts", "altShortcuts"] {
+            for key in ["advancedCrafting", "advancedTrading"] {
+                assert!(old[set].as_object_mut().unwrap().remove(key).is_some());
+            }
+        }
+        fs::write(&path, old.to_string()).unwrap();
+        let mut loaded = read_settings(&path).unwrap();
+        assert!(!loaded.shortcuts.advanced_crafting.is_set() && !loaded.alt_shortcuts.advanced_crafting.is_set());
+        assert!(!loaded.shortcuts.advanced_trading.is_set() && !loaded.alt_shortcuts.advanced_trading.is_set());
+        assert_eq!((loaded.language.as_str(), loaded.shortcuts.mod_check.label.as_str(), loaded.notepad.len()), ("fr", "Alt + V", 1));
+        apply_changes(&mut loaded, serde_json::json!({"shortcuts": {"advancedCrafting": bind("KeyG", 0x47, &["Alt"], "Alt + G"), "advancedTrading": bind("KeyJ", 0x4A, &["Alt"], "Alt + J")}})).unwrap();
+        write_settings(&path, &loaded).unwrap();
+        let again = read_settings(&path).unwrap();
+        assert_eq!(again.shortcuts.advanced_trading.label, "Alt + J");
+        assert_eq!((again.shortcuts.advanced_crafting.label.as_str(), again.shortcuts.mod_check.label.as_str()), ("Alt + G", "Alt + V"));
+        std::fs::remove_file(path).unwrap();
+    }
+    fn bind(code: &str, vk: u32, modifiers: &[&str], label: &str) -> Binding {
+        Binding::key(code, vk, modifiers, label)
+    }
+    /// The characters of an AZERTY keyboard's punctuation keys.
+    fn azerty(vk: u32) -> Option<char> {
+        match vk {
+            0xBC => Some(','),
+            0xDD => Some('^'),
+            _ => None,
+        }
+    }
+    fn migrate(main: &mut Shortcuts, alt: &mut Shortcuts) -> bool {
+        migrate_shortcuts(main, alt, azerty)
+    }
+    fn value(main: &Shortcuts, alt: &Shortcuts) -> serde_json::Value {
+        serde_json::json!([main, alt])
+    }
+
+    #[test]
+    fn codes_and_keys_match_both_ways() {
+        for vk in (0x30..=0x39).chain(0x41..=0x5A).chain(PUNCTUATION.map(|(vk, _)| vk)) {
+            assert_eq!(typed_vk(&typed_code(vk).unwrap()), Some(vk));
+        }
+        for vk in [0, 0x01, 0x12, 0x1B, 0x61, 0x74, 229, 0xFFFF] {
+            assert_eq!(typed_code(vk), None);
+        }
+    }
+
+    #[test]
+    fn defaults_qwerty_and_other_keys_stay_as_they_are() {
+        let mut main = Shortcuts::default();
+        let mut alt = Shortcuts {
+            mod_check: bind("KeyD", 0x44, &["Alt"], "Alt + D"),
+            mod_check_sticky: bind("Semicolon", 0xBA, &["Ctrl"], "Ctrl + ;"),
+            trade_search: bind("MouseBack", 0x05, &["Ctrl"], "Ctrl + Mouse back"),
+            trade_site: bind("Digit1", 0x31, &["Alt"], "Alt + 1"),
+            // Numpad with Num Lock off, an unknown key, one typed through an input method: kept.
+            compare: bind("Numpad1", 0x23, &[], "Num 1"),
+            notepad: bind("LaunchApp1", 0xB6, &["Alt"], "Alt + LaunchApp1"),
+            hideout: bind("KeyA", 229, &["Alt"], "Alt + A"),
+            keep_open: bind("AltRight", 0x12, &[], "Alt"),
+            ..Shortcuts::none()
+        };
+        let before = value(&main, &alt);
+        assert!(!migrate(&mut main, &mut alt));
+        assert_eq!(value(&main, &alt), before);
+        alt.keep_open = bind("ShiftLeft", 160, &[], "Shift");
+        main.keep_open = bind("MouseMiddle", 0x04, &[], "Middle click");
+        assert!(!migrate(&mut main, &mut alt));
+    }
+
+    #[test]
+    fn the_key_typed_wins_on_azerty_and_qwertz_once() {
+        let mut main = Shortcuts {
+            // AZERTY: A and Q swapped, M, a comma, an accent key, and the ! key.
+            mod_check: bind("KeyQ", 0x41, &["Alt"], "Alt + Q"),
+            trade_search: bind("KeyA", 0x51, &["Alt"], "Alt + A"),
+            trade_site: bind("Semicolon", 0x4D, &["Ctrl", "Shift"], "Ctrl + Shift + M"),
+            compare: bind("KeyM", 0xBC, &["Alt"], "Alt + M"),
+            notepad: bind("BracketLeft", 0xDD, &["Alt"], "Alt + BracketLeft"),
+            screen_read: bind("Slash", 0xDF, &["Alt"], "Alt + !"),
+            // Held alone.
+            keep_open: bind("KeyW", 0x5A, &[], "W"),
+            ..Shortcuts::none()
+        };
+        // QWERTZ: Z, and the ö key.
+        let mut alt = Shortcuts {
+            mod_check: bind("KeyY", 0x5A, &["Alt"], "Alt + Y"),
+            compare: bind("Semicolon", 0xC0, &["Alt"], "Alt + Ö"),
+            ..Shortcuts::none()
+        };
+        assert!(migrate(&mut main, &mut alt));
+        assert_eq!(main.mod_check, bind("KeyA", 0x41, &["Alt"], "Alt + A"));
+        assert_eq!(main.trade_search, bind("KeyQ", 0x51, &["Alt"], "Alt + Q"));
+        assert_eq!(main.trade_site, bind("KeyM", 0x4D, &["Ctrl", "Shift"], "Ctrl + Shift + M"));
+        assert_eq!(main.compare, bind("Comma", 0xBC, &["Alt"], "Alt + ,"));
+        assert_eq!(main.notepad, bind("BracketRight", 0xDD, &["Alt"], "Alt + ^"));
+        assert_eq!(main.screen_read, bind("Oem8", 0xDF, &["Alt"], "Alt + !"));
+        assert_eq!(main.keep_open, bind("KeyZ", 0x5A, &[], "Z"));
+        assert_eq!(alt.mod_check, bind("KeyZ", 0x5A, &["Alt"], "Alt + Z"));
+        assert_eq!(alt.compare, bind("Backquote", 0xC0, &["Alt"], "Alt + Ö"));
+        let once = value(&main, &alt);
+        assert!(!migrate(&mut main, &mut alt));
+        assert_eq!(value(&main, &alt), once);
+    }
+
+    #[test]
+    fn two_shortcuts_never_end_on_the_same_key() {
+        let there = bind("KeyA", 0x41, &["Alt"], "Alt + A");
+        let azerty_a = bind("KeyQ", 0x41, &["Alt"], "Alt + Q");
+        // Already on Alt + A: stays, whatever its place in the list; the other keeps the Q it worked with.
+        let (mut main, mut alt) = (Shortcuts { mod_check: azerty_a.clone(), ..Shortcuts::none() }, Shortcuts { compare: there.clone(), ..Shortcuts::none() });
+        assert!(migrate(&mut main, &mut alt));
+        assert_eq!((&main.mod_check, &alt.compare), (&bind("KeyQ", 0x51, &["Alt"], "Alt + Q"), &there));
+        assert!(!migrate(&mut main, &mut alt));
+        // Its old key is taken as well: removed rather than doubled.
+        let mut main = Shortcuts { mod_check: azerty_a.clone(), trade_search: there.clone(), trade_site: bind("KeyA", 0x51, &["Alt"], "Alt + A"), ..Shortcuts::none() };
+        let mut alt = Shortcuts::none();
+        assert!(migrate(&mut main, &mut alt));
+        assert!(!main.mod_check.is_set());
+        assert_eq!((main.trade_search.vk, main.trade_site.vk), (0x41, 0x51));
+        // Other modifiers, or the held key: not the same shortcut.
+        let mut main = Shortcuts { mod_check: azerty_a, trade_search: bind("KeyA", 0x41, &["Ctrl"], "Ctrl + A"), keep_open: there, ..Shortcuts::none() };
+        assert!(migrate(&mut main, &mut alt));
+        assert_eq!(main.mod_check.label, "Alt + A");
+    }
+
+    #[test]
+    fn migrated_shortcuts_are_saved_at_the_first_read() {
+        let dir = std::env::temp_dir().join(format!("lazypoe2-keys-{}", std::process::id()));
+        let path = dir.join("settings.json");
+        let mut saved = Settings { language: "fr".into(), ..Default::default() };
+        saved.shortcuts.mod_check = bind("KeyQ", 0x41, &["Alt"], "Alt + Q");
+        write_settings(&path, &saved).unwrap();
+        assert_eq!(read_settings(&path).unwrap().shortcuts.mod_check.label, "Alt + A");
+        let on_disk: Settings = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!((on_disk.shortcuts.mod_check.code.as_str(), on_disk.language.as_str()), ("KeyA", "fr"));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

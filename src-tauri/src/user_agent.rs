@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-const UPSTREAM: &str = concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (github.com/andyanthoine/LazyPoe2)");
+const UPSTREAM: &str = concat!("LazyPoe2/", env!("CARGO_PKG_VERSION"), " (contact: https://github.com/andyanthoine/LazyPoe2)");
 
 static AGENT: OnceLock<String> = OnceLock::new();
 
@@ -19,7 +19,7 @@ pub fn get() -> &'static str {
 
 fn agent_for(name: &str, version: &str) -> String {
     if name == "LazyTrader 2" {
-        format!("LazyTrader2/{version} (github.com/teknotonppa/LazyTrader2)")
+        format!("LazyTrader2/{version} (contact: https://github.com/teknotonppa/LazyTrader2)")
     } else {
         UPSTREAM.to_string()
     }
@@ -31,7 +31,7 @@ mod tests {
 
     #[test]
     fn names_lazytrader_by_its_own_page() {
-        assert_eq!(agent_for("LazyTrader 2", "1.0.3"), "LazyTrader2/1.0.3 (github.com/teknotonppa/LazyTrader2)");
+        assert_eq!(agent_for("LazyTrader 2", "1.0.3"), "LazyTrader2/1.0.3 (contact: https://github.com/teknotonppa/LazyTrader2)");
         assert!(agent_for("LazyPoe2", "0.3.27").starts_with("LazyPoe2/"));
     }
 }

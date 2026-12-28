@@ -17,10 +17,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetMessageW, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, SetWindowsHookExW,
     WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    WM_MOUSEHWHEEL, WM_MOUSEWHEEL,
 };
 
 use crate::{debug, overlay};
-use crate::settings::{self, Binding};
+use crate::settings::{self, Binding, Settings};
 use crate::win::{is_game_focused, is_key_down};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,12 +31,19 @@ pub enum Action {
     ModCheckSticky,
     CloseOverlay,
     ShowWindow,
+    Notepad,
+    /// Mod check that opens Advanced Crafting in the overlay (a simulation: nothing is crafted).
+    AdvancedCrafting,
+    /// Mod check that opens Advanced Trading in the overlay, with or without an item.
+    AdvancedTrading,
     /// Mod check that shows the price check in the overlay.
     TradeSearch,
     /// Mod check that opens the item's search on the trade site, in the browser.
     TradeSite,
-    /// Chat command /hideout (opt-in, against GGG's one-action rule: see chat_command.rs).
+    /// Chat command /hideout (opt-in: see chat_command.rs).
     Hideout,
+    /// A chat command of the user's own, by its number: its text is read when it is sent.
+    OwnCommand(u32),
     /// Reads the modifiers on screen (OCR); sends nothing to the game.
     ScreenRead,
     /// Mod check that opens the comparison with the user's saved gear.
@@ -48,6 +56,8 @@ pub enum Action {
 #[derive(Default)]
 pub struct Registered(Mutex<Vec<(Shortcut, Action)>>);
 
+/// None: a mouse button, or a key the plugin doesn't know (the ! of an AZERTY keyboard, the < of
+/// European ones…), handled by the keyboard hook.
 fn to_shortcut(binding: &Binding) -> Option<Shortcut> {
     if binding.is_mouse() || !binding.is_set() {
         return None;
@@ -65,8 +75,14 @@ fn to_shortcut(binding: &Binding) -> Option<Shortcut> {
 
 /// Bindings that should be active right now, with their action.
 fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
-    let current = settings::current(app);
-    let in_game = is_game_focused() || overlay::is_focused(app);
+    let game = is_game_focused();
+    let in_game = game || overlay::is_focused(app);
+    bindings_for(settings::current(app), game, in_game, in_game && overlay::is_visible(app))
+}
+
+/// The bindings active with the game in front (`game`), or the overlay too (`in_game`). The first one
+/// of a key wins: LazyPoe2's own shortcuts, then the user's chat commands in their order.
+fn bindings_for(current: Settings, game: bool, in_game: bool, overlay_shown: bool) -> Vec<(Binding, Action)> {
     let mut active = Vec::new();
     // LazyTrader 2: the order book keys, admin copy only, in the game. Taken before the loop moves
     // the shortcuts, pushed after it: an existing action on the same key wins.
@@ -79,19 +95,22 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
             active.push((shortcuts.trade_search, Action::TradeSearch));
             active.push((shortcuts.trade_site, Action::TradeSite));
             active.push((shortcuts.compare, Action::Compare));
+            active.push((shortcuts.advanced_crafting, Action::AdvancedCrafting));
+            active.push((shortcuts.advanced_trading, Action::AdvancedTrading));
             if current.screen_read {
                 active.push((shortcuts.screen_read, Action::ScreenRead));
             }
         }
         // Chat commands: only when turned on, and only to the game itself (the chat is there).
-        if current.chat_commands && is_game_focused() {
+        if current.chat_commands && game {
             active.push((shortcuts.hideout, Action::Hideout));
         }
-        if in_game && overlay::is_visible(app) {
+        if overlay_shown {
             active.push((shortcuts.close_overlay, Action::CloseOverlay));
         }
         // Works anywhere, not only in the game. A key is watched by `watch_show_window_key`
         // (never reserved); a mouse button goes through the mouse hook.
+        active.push((shortcuts.notepad, Action::Notepad));
         if shortcuts.show_window.is_set() && shortcuts.show_window.is_mouse() {
             active.push((shortcuts.show_window, Action::ShowWindow));
         }
@@ -103,7 +122,18 @@ fn active_bindings(app: &AppHandle) -> Vec<(Binding, Action)> {
             active.push((alternate, Action::BookRead));
         }
     }
-    active.retain(|(binding, _)| binding.is_set());
+    if game {
+        for command in current.custom_commands {
+            if command.enabled && crate::chat_command::checked(&command.text).is_some() {
+                active.push((command.key, Action::OwnCommand(command.id)));
+                active.push((command.alt_key, Action::OwnCommand(command.id)));
+            }
+        }
+    }
+    active.retain(|(binding, action)| {
+        let chat = matches!(action, Action::Hideout | Action::OwnCommand(_));
+        binding.is_set() && !(chat && crate::chat_command::presses_itself(binding))
+    });
     active
 }
 
@@ -115,6 +145,8 @@ pub fn run_action(app: &AppHandle, action: Action) {
         Action::TradeSite => crate::on_mod_check(app, false, crate::Trade::Site),
         Action::Compare => crate::on_mod_check(app, true, crate::Trade::Compare),
         Action::BookRead => crate::exchange::book_capture::on_book_read(app),
+        Action::AdvancedCrafting => crate::on_mod_check(app, true, crate::Trade::Craft),
+        Action::AdvancedTrading => crate::on_mod_check(app, true, crate::Trade::Advanced),
         Action::ScreenRead => crate::on_screen_read(app),
         Action::Hideout => {
             debug::line("[chat] /hideout pressed");
@@ -124,7 +156,26 @@ pub fn run_action(app: &AppHandle, action: Action) {
                 }
             });
         }
-        Action::CloseOverlay => overlay::hide(app),
+        Action::OwnCommand(id) => {
+            // Its number only, here and in what follows: the text can hold a player's name.
+            debug::line(format!("[chat] own command #{id} pressed"));
+            let app = app.clone();
+            std::thread::spawn(move || {
+                let current = settings::current(&app);
+                let Some(text) = crate::chat_command::own(&current.custom_commands, id) else {
+                    debug::line(format!("[chat] own command #{id}: deleted, turned off or can't be sent, nothing sent"));
+                    return;
+                };
+                if let Err(e) = crate::chat_command::send(text) {
+                    debug::line(format!("[chat] own command #{id} failed: {e}"));
+                }
+            });
+        }
+        Action::CloseOverlay => overlay::hide(app, "its close shortcut"),
+        Action::Notepad => {
+            crate::tray::show_main_window(app);
+            let _ = app.emit_to("main", "open-notepad", ());
+        }
         Action::ShowWindow => crate::tray::show_main_window(app),
     }
 }
@@ -145,6 +196,7 @@ pub fn sync_keyboard_shortcuts(app: AppHandle) {
     let mut outside_was_focused = false;
     loop {
         overlay::dismiss_without_game(&app);
+        crate::game_exit::tick(&app, crate::win::find_game_window().is_some());
         let outside_focused = !crate::win::foreground_is_ours();
         if outside_focused && !outside_was_focused {
             let _ = app.emit_to("main", "outside-focused", ());
@@ -235,12 +287,18 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
             _ => None,
         };
         let injected = info.flags & LLMHF_INJECTED != 0;
+        if !injected && matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
+            crate::labels::note_input();
+        }
         if !injected {
             if let Some(button) = button {
                 let action = active_bindings(app)
                     .into_iter()
                     .find(|(b, _)| b.code == button && modifiers_match(b))
                     .map(|(_, a)| a);
+                if action != Some(Action::ScreenRead) {
+                    crate::labels::note_input();
+                }
                 if let Some(action) = action {
                     debug::line(format!("[keys] mouse button {button} -> {action:?} (the click is kept from other apps)"));
                     SWALLOW_UP.fetch_or(mouse_bit(button), Ordering::SeqCst);
@@ -299,9 +357,11 @@ pub fn watch_show_window_key(app: AppHandle) {
 /// Why a shortcut is reserved now (for the problem recording).
 fn reserve_reason(app: &AppHandle, action: Action) -> &'static str {
     match action {
+        Action::Notepad => "the notepad shortcut is configured",
         Action::ShowWindow => "a mouse button, always",
         Action::CloseOverlay => "the overlay is shown and the game is in front",
         Action::Hideout => "chat commands are turned on and the game is in front",
+        Action::OwnCommand(_) => "a chat command of the user's own is turned on and the game is in front",
         _ if overlay::is_focused(app) => "the overlay is in front",
         _ => "the game is in front",
     }
@@ -352,6 +412,12 @@ fn either_side(vk: u32) -> u32 {
     }
 }
 
+/// A key the player pressed that may close or change the page under the price labels: any but Ctrl,
+/// Alt, Shift and Windows, the repeats of a shortcut key still held, and the screen read's own key.
+fn touches_page(vk: u32, held_shortcut: bool, screen_read: bool) -> bool {
+    !matches!(either_side(vk), 0x10..=0x12 | 0x5B | 0x5C) && !held_shortcut && !screen_read
+}
+
 unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 && matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
         // SAFETY: for WH_KEYBOARD_LL, lparam points to a KBDLLHOOKSTRUCT.
@@ -359,12 +425,25 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         if info.flags.0 & LLKHF_INJECTED.0 == 0 {
             let slot = &SWALLOW_REPEATS[(info.vkCode & 0xFF) as usize];
             if let Some(app) = HOOK_APP.get() {
-                let matched = active_bindings(app).iter().any(|(binding, _)| {
-                    binding.vk == info.vkCode && !binding.is_mouse() && modifiers_match(binding)
-                        && to_shortcut(binding).is_some_and(|shortcut| {
-                            app.state::<Registered>().0.lock().unwrap().iter().any(|(s, _)| *s == shortcut)
-                        })
+                let pressed: Vec<_> = active_bindings(app)
+                    .into_iter()
+                    .filter(|(binding, _)| binding.vk == info.vkCode && !binding.is_mouse() && modifiers_match(binding))
+                    .map(|(binding, action)| (to_shortcut(&binding), action))
+                    .collect();
+                if touches_page(info.vkCode, slot.load(Ordering::SeqCst), pressed.iter().any(|(_, action)| *action == Action::ScreenRead)) {
+                    crate::labels::note_input();
+                }
+                let matched = pressed.iter().any(|(shortcut, _)| {
+                    shortcut.is_some_and(|shortcut| app.state::<Registered>().0.lock().unwrap().iter().any(|(s, _)| *s == shortcut))
                 });
+                // A key the plugin can't register: acts from here and is kept from the game, as a mouse button.
+                let hooked = pressed.iter().find(|(shortcut, _)| shortcut.is_none()).map(|(_, action)| *action);
+                if let Some(action) = hooked.filter(|_| !matched && arm_press(slot, true)) {
+                    debug::line(format!("[keys] key {:#x} -> {action:?} (kept from other apps)", info.vkCode));
+                    let app = app.clone();
+                    std::thread::spawn(move || run_action(&app, action));
+                    return LRESULT(1);
+                }
                 // The first down still reaches RegisterHotKey. Only subsequent physical
                 // downs are swallowed, independently of modifier release and copy timing.
                 if arm_press(slot, matched) {
@@ -622,6 +701,69 @@ fn matches_modifiers(binding: &Binding, ctrl: bool, alt: bool, shift: bool) -> b
 }
 
 #[cfg(test)]
+mod own_command_tests {
+    use super::*;
+    use crate::settings::ChatCommand;
+
+    fn key(code: &str, vk: u32) -> Binding {
+        Binding { code: code.into(), vk, modifiers: Vec::new(), label: code.into() }
+    }
+    fn command(id: u32, text: &str, key: Binding, alt_key: Binding) -> ChatCommand {
+        ChatCommand { id, text: text.into(), enabled: true, key, alt_key }
+    }
+    /// The commands' bindings, the game in front.
+    fn own(custom_commands: Vec<ChatCommand>) -> Vec<(String, u32)> {
+        let all = bindings_for(Settings { custom_commands, ..Default::default() }, true, true, false);
+        all.into_iter().filter_map(|(b, a)| if let Action::OwnCommand(id) = a { Some((b.code, id)) } else { None }).collect()
+    }
+
+    #[test]
+    fn main_alternate_mouse_and_layout_keys_all_act() {
+        // The ! of an AZERTY keyboard goes through the keyboard hook, a button through the mouse one.
+        let list = vec![command(1, "/kills", key("F7", 0x76), key("MouseBack", 5)), command(2, "thanks", key("Oem8", 0xDF), Binding::none())];
+        assert_eq!(own(list), [("F7".to_string(), 1), ("MouseBack".to_string(), 1), ("Oem8".to_string(), 2)]);
+        assert!(to_shortcut(&key("F7", 0x76)).is_some() && to_shortcut(&key("Oem8", 0xDF)).is_none());
+    }
+
+    #[test]
+    fn off_incomplete_or_refused_commands_leave_their_key_to_the_game() {
+        let mut off = command(1, "/kills", key("F7", 0x76), Binding::none());
+        off.enabled = false;
+        let list = vec![off, command(2, "/ kills", key("F8", 0x77), Binding::none()), command(3, "/a\n/b", key("F9", 0x78), Binding::none()),
+            command(4, "", key("F10", 0x79), Binding::none()), command(5, "/exit", Binding::none(), Binding::none()), command(6, "/exit", key("Enter", 0x0D), Binding::none())];
+        assert!(own(list).is_empty());
+    }
+
+    #[test]
+    fn only_with_the_game_itself_in_front() {
+        let settings = Settings { custom_commands: vec![command(1, "/kills", key("F7", 0x76), Binding::none())], ..Default::default() };
+        for (game, in_game) in [(false, false), (false, true)] {
+            assert!(bindings_for(settings.clone(), game, in_game, in_game).iter().all(|(_, a)| !matches!(a, Action::OwnCommand(_))));
+        }
+    }
+
+    /// One key, one action: LazyPoe2's own shortcut, else the first command.
+    #[test]
+    fn a_key_used_twice_does_one_thing() {
+        let f5 = || key("F5", 0x74);
+        let custom_commands = vec![command(1, "/kills", f5(), key("F7", 0x76)), command(2, "/exit", key("F7", 0x76), Binding::none())];
+        let first = |settings: Settings, code: &str| bindings_for(settings, true, true, false).into_iter().find(|(b, _)| b.code == code).map(|(_, a)| a);
+        let on = Settings { chat_commands: true, custom_commands, ..Default::default() };
+        assert_eq!(first(on.clone(), "F5"), Some(Action::Hideout));
+        assert_eq!(first(on.clone(), "F7"), Some(Action::OwnCommand(1)));
+        assert_eq!(first(Settings { chat_commands: false, ..on }, "F5"), Some(Action::OwnCommand(1)));
+    }
+
+    #[test]
+    fn a_held_key_sends_once() {
+        let slot = AtomicBool::new(false);
+        let matched = own(vec![command(1, "/kills", key("Oem8", 0xDF), Binding::none())]).len() == 1;
+        let presses = (0..50).filter(|_| arm_press(&slot, matched)).count();
+        assert_eq!(presses, 1);
+    }
+}
+
+#[cfg(test)]
 mod sequence_tests {
     use super::*;
     #[test]
@@ -643,6 +785,30 @@ mod sequence_tests {
                 assert!(!matches_modifiers(&binding, ctrl, !alt, shift));
             }
         }
+    }
+    #[test]
+    fn only_the_players_other_keys_touch_the_page() {
+        // Escape, Tab, I, F5, a digit, Caps Lock.
+        for vk in [0x1B, 0x09, 0x49, 0x74, 0x31, 0x14] {
+            assert!(touches_page(vk, false, false));
+        }
+        // Ctrl, Alt and Shift (either side), Windows.
+        for vk in (0x10..=0x12).chain(0xA0..=0xA5).chain([0x5B, 0x5C]) {
+            assert!(!touches_page(vk, false, false));
+        }
+        assert!(!touches_page(0x42, false, true)); // the screen read's own press…
+        assert!(!touches_page(0x42, true, false)); // …and its repeats, Alt released first
+    }
+    /// The key reserved is the key typed (`vk`), which the hook and the held-key checks compare.
+    #[test]
+    fn the_reserved_key_is_the_one_typed() {
+        use tauri_plugin_global_shortcut::Code;
+        let binding = |code: &str, vk| Binding { code: code.into(), vk, modifiers: vec!["Alt".into()], label: String::new() };
+        assert_eq!(to_shortcut(&binding("KeyA", 0x41)).unwrap().key, Code::KeyA);
+        assert_eq!(to_shortcut(&binding("Semicolon", 0xBA)).unwrap().key, Code::Semicolon);
+        // Unknown to the plugin: left to the keyboard hook.
+        assert!(to_shortcut(&binding("Oem8", 0xDF)).is_none());
+        assert!(to_shortcut(&binding("IntlBackslash", 0xE2)).is_none());
     }
     #[test]
     fn delayed_worker_cannot_rearm_a_released_key() {
