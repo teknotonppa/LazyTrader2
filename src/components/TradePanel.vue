@@ -55,6 +55,7 @@ import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confi
 import { formatPrice, priceLabel, prices, PRICE_UNITS } from "../prices";
 import { saveSettings } from "../settings";
 import NumberBox from "./NumberBox.vue";
+import TradeError from "./TradeError.vue";
 import TravelButton from "./TravelButton.vue";
 import { watchTravel } from "../travel";
 import { LEAGUE_UNKNOWN } from "../league";
@@ -1154,7 +1155,7 @@ function openListing(l: Listing) {
     <p v-if="slow && (loading || loosening)" class="slow">{{ t("The trade site is answering slowly…") }}</p>
 
     <section v-if="results || priceError" class="prices">
-      <p v-if="priceError" class="error">{{ priceError }}</p>
+      <TradeError v-if="priceError" :key="priceError" :error="priceError" />
       <template v-if="results">
         <p v-if="results.unique" class="prices-of">{{ t("{name}, identified copies", { name: results.unique.name }) }}</p>
         <p v-else-if="uniques.length" class="prices-of">{{ t("Unidentified items of this base") }}</p>

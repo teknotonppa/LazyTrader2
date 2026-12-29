@@ -89,6 +89,8 @@ versioon on muutettu ja miksi.
   osakseen kaikki modit, joiden tekstissä oli puolustuksen nimi, joten tämä modi (samoin deflection ja ES recharge) jäi
   piiloon "counted modifiers" -riveihin. Nyt mukaan lasketaan vain modit, jotka muuttavat arvoa (`changesDefence`, trade.ts).
   Armour to elemental on lisäksi `IMPORTANT_MODS`issa: Similar ruksaa sen aina, tierin alarajasta. Testi: `trade.test.ts`.
+- **29.12.2026: trade-sivun hakuraja näkyy taas laskurina** ("try again in 42 s"): 0.3.50-yhdistämisen jälkeen
+  hintapaneeli näytti raa'an koodin `until:1798…`. Paneeli käyttää nyt tekijän `TradeError.vue`:ta. Testi: `search-again-view.test.ts`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

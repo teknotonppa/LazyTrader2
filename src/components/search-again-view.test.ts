@@ -98,8 +98,7 @@ it.skip("price check: changed ticks send nothing, and have to be searched rather
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("the wait is counted down, then only said to be over", async () => {
+it("the wait is counted down, then only said to be over", async () => {
   search = () => { throw "wait:42"; };
   const { root, close } = await open(TradePanel as Component);
   const shown = () => root.all("p", "error").map((p) => p.text);
