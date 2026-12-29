@@ -85,6 +85,10 @@ versioon on muutettu ja miksi.
 - **28.12.2026: Gear score samalla tavalla omalle ja listauksille**: `modTypes` tunnistaa modin nimen lisäksi tekstistä
   (samannimiset "of Amanamu", "of Blood"; runen avaamat modit kuten "Kolr's"), joten modeja ei jää ilman pisteitä.
   Hintapaneelin listaukset lasketaan modeittain (`listing-score.ts`), hybridi kerran. Testit: `gear-score.test.ts`.
+- **29.12.2026: "Armour also applies to Elemental Damage" mukaan hintahakuun**: Armour/Evasion/Energy Shield -rivi laski
+  osakseen kaikki modit, joiden tekstissä oli puolustuksen nimi, joten tämä modi (samoin deflection ja ES recharge) jäi
+  piiloon "counted modifiers" -riveihin. Nyt mukaan lasketaan vain modit, jotka muuttavat arvoa (`changesDefence`, trade.ts).
+  Armour to elemental on lisäksi `IMPORTANT_MODS`issa: Similar ruksaa sen aina, tierin alarajasta. Testi: `trade.test.ts`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

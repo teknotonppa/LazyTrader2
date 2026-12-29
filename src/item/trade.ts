@@ -453,6 +453,14 @@ function runesOnLine(line: string, data: ModData): number {
 /** Local increased defences: "#% increased Energy Shield", hybrids ("Armour and Energy Shield"), a rune's three. */
 const DEFENCE_INCREASE = /^#% (increased|reduced) ((?:armour|evasion rating|evasion|energy shield)(?:(?:, | and )(?:armour|evasion rating|evasion|energy shield))*)$/;
 
+/** Flat local defences: "# to Armour", "# to maximum Energy Shield", "# to Armour and Evasion Rating". */
+const DEFENCE_FLAT = /^# to (?:maximum )?(?:armour|evasion rating|energy shield)(?: and (?:maximum )?(?:armour|evasion rating|energy shield))*$/;
+/**
+ * A modifier an armour piece's defence values already show. Others only name a defence ("#% of
+ * Armour also applies to Elemental Damage", Deflection from Evasion Rating…): searched themselves.
+ */
+const changesDefence = (english: string) => DEFENCE_INCREASE.test(english) || DEFENCE_FLAT.test(english);
+
 /** An armour piece's own local "#% increased" to one defence (`word`), its modifiers and runes together; "reduced" counts down. */
 function increasedDefence(item: ParsedItem, word: RegExp, data: ModData): number {
   let sum = 0;
@@ -881,7 +889,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     for (const d of DEFENCES) {
       const shown = item.defences[d.key];
       if (!shown) continue;
-      const parts = lines.filter((x) => x.group !== "implicit" && x.id && d.word.test(x.english) && !/^#% to/.test(x.english));
+      const parts = lines.filter((x) => x.group !== "implicit" && x.id && d.word.test(x.english) && changesDefence(x.english));
       // Quality is its own multiplier in PoE2, not added to the local "increased" (checked
       // against the trade site's ar / ev / es, December 2026).
       const value = canQuality ? (shown * 120) / (100 + quality) : shown;
@@ -1061,6 +1069,7 @@ const IMPORTANT_MODS = [
   /^#% increased attack speed$/,
   /^#% increased rarity of items found$/,
   /^# to maximum energy shield$/,
+  /^#% of armour also applies to elemental damage$/,
 ];
 
 /**

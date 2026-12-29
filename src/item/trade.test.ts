@@ -62,6 +62,29 @@ describe("tradeRows", () => {
     expect(id("40% increased Armour")).toEqual({ kind: "stat", id: "explicit.stat_1062208444" });
   });
 
+  it("counts in a defence only the modifiers that change it, not every line naming it", () => {
+    const shield = (suffix: string) => parseItem([
+      "Item Class: Shields", "Rarity: Rare", "Dread Rock", "Vaal Tower Shield", "--------",
+      "Block chance: 26%", "Armour: 742 (augmented)", "--------", "Requires: Level 75, 74 Str", "--------", "Item Level: 82", "--------",
+      "{ Prefix Modifier \"Reinforced\" (Tier: 2) — Defences, Armour }", "+175 to Armour",
+      "{ Prefix Modifier \"Layered\" (Tier: 3) — Defences, Armour }", "77% increased Armour",
+      "{ Prefix Modifier \"Virile\" (Tier: 2) — Life }", "+158 to maximum Life",
+      "{ Suffix Modifier \"of Furring\" (Tier: 2) — Defences, Armour, Elemental }", suffix,
+    ].join("\n"))!;
+    const elemental = tradeRows(shield("+39(38-43)% of Armour also applies to Elemental Damage"), data);
+    const row = (label: string) => elemental.rows.find((r) => r.label.includes(label))!;
+    expect(row("+175 to Armour").partOf).toEqual(["d-ar"]);
+    expect(row("77% increased Armour").partOf).toEqual(["d-ar"]);
+    expect(row("also applies").partOf).toBeUndefined();
+    // Worth much by itself: ticked whatever its tier, from the bottom of the tier.
+    expect(presetPicks(elemental, "similar", DEFAULT_TRADE_OPTIONS)[row("also applies").key]).toEqual({ checked: true, min: 38 });
+    // Shown, but up to the user under T1.
+    const deflection = tradeRows(shield("Gain Deflection Rating equal to 15% of Evasion Rating"), data);
+    const other = deflection.rows.find((r) => r.label.includes("Deflection"))!;
+    expect(other.partOf).toBeUndefined();
+    expect(presetPicks(deflection, "similar", DEFAULT_TRADE_OPTIONS)[other.key]!.checked).toBe(false);
+  });
+
   it("searches items needing at most the item's level when asked", () => {
     const bow = parseItem(rareCrossbow)!;
     expect(bow.requiredLevel).toBe(75);
