@@ -318,7 +318,8 @@ const GROUPS: RowGroup[] = ["trial", "weapon", "defence", "socket", "total", "im
 const KINDS: Partial<Record<RowGroup, string>> = { implicit: "implicit", prefix: "prefix", suffix: "suffix", rune: "rune" };
 /** Modifiers already counted in a total or a DPS (unticked): hidden unless shown. */
 const showCounted = ref(false);
-const isCounted = (r: TradeRow) => !!r.partOf?.length && !picks.value[r.key]?.checked;
+/** A Fractured one always shows: no total can ask for it fractured. */
+const isCounted = (r: TradeRow) => !!r.partOf?.length && !r.fractured && !picks.value[r.key]?.checked;
 const countedRows = computed(() => found.value.rows.filter(isCounted).length);
 /** The rows in groups; sockets are a chip at the top. */
 const groups = computed(() =>
@@ -387,6 +388,12 @@ function dpsDetail(r: TradeRow): string {
 /** A total or a defence shows its value; a modifier line already has it. */
 const isComputed = (r: TradeRow) => r.group === "trial" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "open" || r.group === "socket";
 const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
+
+/** A Fractured modifier: only items with it fractured, or fractured or not. Ticks the row. */
+function toggleFractured(r: TradeRow) {
+  const p = picks.value[r.key];
+  picks.value[r.key] = { ...p, checked: true, fractured: p?.checked ? !p.fractured : true };
+}
 
 /** Slider bounds: the tier's roll range, what the unique can roll (a total, a defence, a DPS), or half the value up to the value. */
 function bounds(r: TradeRow): [number, number] | null {
@@ -1236,6 +1243,11 @@ function openListing(l: Listing) {
               :title="t('Searched with {runes} in the empty sockets. The item as it is: {now}.', { runes: r.runes, now: Math.round((r.now ?? 0) * 10) / 10 })"
             >+{{ shortRunes(r.runes) }}</span>
             <span v-if="KINDS[r.group]" class="kind">{{ t(KINDS[r.group]!) }}</span>
+            <button
+              v-if="r.fractured" type="button" class="fractured" :class="{ on: picks[r.key]?.checked && picks[r.key]?.fractured }" :aria-pressed="!!(picks[r.key]?.checked && picks[r.key]?.fractured)"
+              :title="picks[r.key]?.checked && !picks[r.key]?.fractured ? t('Searched fractured or not. Click: only items with this modifier fractured.') : t('Fractured: ticked, only items with this very modifier fractured are searched. Click to change it.')"
+              @click.prevent.stop="toggleFractured(r)"
+            >◈ {{ t("Fractured") }}</button>
           </span>
           <span v-if="r.tier" class="tier">T{{ r.tier }}</span>
           <span v-if="!r.flag" class="pair">
@@ -1545,6 +1557,8 @@ function openListing(l: Listing) {
 .none-listed { color: var(--warn); font-size: 0.85em; }
 .group + .group { border-top: 1px solid var(--line); margin-top: 0.15rem; padding-top: 0.15rem; }
 .kind { margin-left: 0.35rem; font-size: 0.72em; color: var(--muted); font-variant: small-caps; }
+.text .fractured { margin-left: 0.35rem; padding: 0 0.3rem; background: none; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); font: inherit; font-size: 0.75em; cursor: pointer; }
+.text .fractured.on { color: var(--fractured); border-color: var(--fractured); }
 .fold { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
 .fold button {
   background: var(--field); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0.1rem 0.5rem; cursor: pointer; font: inherit; font-size: 0.8em;

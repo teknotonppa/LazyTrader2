@@ -6,7 +6,7 @@
 import tradeData from "../data/trade-data.json";
 import type { ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import {
+import { searchedTarget,
   DEFAULT_TRADE_OPTIONS, presetPicks, startOptions, tradeQuery, tradeRows, tradeUrl,
   type Picks, type TradeOptions, type TradeRows,
 } from "./trade";
@@ -403,10 +403,11 @@ export function startFromPriceCheck(item: ParsedItem, found: TradeRows, picks: P
   const slide = (key: string, a: Adjustable | undefined) => { if (a) (sliders[key] ??= []).push(a); };
   const first = search.stats[0]!;
   for (const r of found.rows) {
-    for (const key of r.target.kind === "equipment" ? [`equipment_filters.${r.target.id}`] : [r.target.id, ...("alts" in r.target ? (r.target.alts ?? []) : [])]) slide(key, adjustable(r));
-    if (r.target.kind === "equipment") hints[`equipment_filters.${r.target.id}`] = r.value;
+    const target = searchedTarget(r, picks[r.key]);
+    for (const key of target.kind === "equipment" ? [`equipment_filters.${target.id}`] : [target.id, ...("alts" in target ? (target.alts ?? []) : [])]) slide(key, adjustable(r));
+    if (target.kind === "equipment") hints[`equipment_filters.${target.id}`] = r.value;
     else if (!picks[r.key]?.checked && !item.gem) {
-      first.rows.push({ id: r.target.id, disabled: true, ...(r.target.id.includes("|") ? {} : range(picks[r.key] ?? {})) });
+      first.rows.push({ id: target.id, disabled: true, ...(target.id.includes("|") ? {} : range(picks[r.key] ?? {})) });
     }
   }
   const hint = (key: string, value: number | undefined) => {

@@ -186,6 +186,8 @@ export const ZH_HANT: Record<string, string> = {
   "Rows ticked at first": "預先勾選的項目",
   "Tick all": "全部勾選",
   "More filters": "更多篩選",
+  "Searched fractured or not. Click: only items with this modifier fractured.": "不論是否破裂都會搜尋。點擊：僅限此詞綴為破裂的物品。",
+  "Fractured: ticked, only items with this very modifier fractured are searched. Click to change it.": "破裂：勾選後，僅搜尋此詞綴本身為破裂的物品。點擊即可變更。",
   "Fewer filters": "較少篩選",
   "Q 20%": "品質 20%",
   "Base, rarity, item level, required level, sockets, corrupted and others. Those in use always show.": "基底、稀有度、物品等級、需求等級、插槽、已汙染等。使用中的篩選一律顯示。",

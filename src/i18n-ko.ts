@@ -187,6 +187,8 @@ export const KO: Record<string, string> = {
   "Rows ticked at first": "처음에 선택되는 줄",
   "Tick all": "모두 선택",
   "More filters": "필터 더 보기",
+  "Searched fractured or not. Click: only items with this modifier fractured.": "분열 여부와 관계없이 검색합니다. 클릭: 이 속성이 분열된 아이템만.",
+  "Fractured: ticked, only items with this very modifier fractured are searched. Click to change it.": "분열됨: 선택하면 바로 이 속성이 분열된 아이템만 검색합니다. 바꾸려면 클릭하세요.",
   "Fewer filters": "필터 줄이기",
   "Q 20%": "퀄리티 20%",
   "Base, rarity, item level, required level, sockets, corrupted and others. Those in use always show.": "베이스, 희귀도, 아이템 레벨, 요구 레벨, 홈, 타락 등. 사용 중인 필터는 항상 표시됩니다.",

@@ -194,6 +194,8 @@ export const RU: Record<string, string> = {
   "Rows ticked at first": "Какие строки отмечены сначала",
   "Tick all": "Отметить всё",
   "More filters": "Ещё фильтры",
+  "Searched fractured or not. Click: only items with this modifier fractured.": "Ищется и расколотым, и нет. Щелчок: только предметы, где это свойство расколото.",
+  "Fractured: ticked, only items with this very modifier fractured are searched. Click to change it.": "Расколото: если отмечено, ищутся только предметы, где расколото именно это свойство. Щёлкните, чтобы изменить.",
   "Fewer filters": "Меньше фильтров",
   "Q 20%": "Кач. 20%",
   "Base, rarity, item level, required level, sockets, corrupted and others. Those in use always show.": "Основа, редкость, уровень предмета, требуемый уровень, гнёзда, осквернение и другое. Используемые видны всегда.",

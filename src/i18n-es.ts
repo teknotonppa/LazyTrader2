@@ -172,6 +172,8 @@ export const ES: Record<string, string> = {
   "Rows ticked at first": "Filas marcadas al inicio",
   "Tick all": "Marcar todo",
   "More filters": "Más filtros",
+  "Searched fractured or not. Click: only items with this modifier fractured.": "Se busca fracturado o no. Clic: solo objetos con este modificador fracturado.",
+  "Fractured: ticked, only items with this very modifier fractured are searched. Click to change it.": "Fracturado: al marcarlo, solo se buscan objetos con este mismo modificador fracturado. Haga clic para cambiarlo.",
   "Fewer filters": "Menos filtros",
   "Q 20%": "Cal. 20%",
   "Base, rarity, item level, required level, sockets, corrupted and others. Those in use always show.": "Base, rareza, nivel de objeto, nivel requerido, engarces, corrupto y otros. Los que están en uso siempre se muestran.",

@@ -882,6 +882,8 @@ const FR: Record<string, string> = {
   "None of them": "Aucune",
   "Tick all": "Tout cocher",
   "More filters": "Plus de filtres",
+  "Searched fractured or not. Click: only items with this modifier fractured.": "Cherché fracturé ou non. Clic : seulement les objets dont ce modificateur est fracturé.",
+  "Fractured: ticked, only items with this very modifier fractured are searched. Click to change it.": "Fracturé : une fois coché, seuls les objets dont ce modificateur précis est fracturé sont cherchés. Cliquez pour changer.",
   "Fewer filters": "Moins de filtres",
   "Q 20%": "Q 20%",
   "Base, rarity, item level, required level, sockets, corrupted and others. Those in use always show.": "Base, rareté, niveau d'objet, niveau requis, châsses, corrompu et autres. Ceux utilisés restent toujours affichés.",

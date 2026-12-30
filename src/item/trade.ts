@@ -8,7 +8,7 @@ import tradeData from "../data/trade-data.json";
 import { classLabel, englishOrder, knownStat, otherStats, statKey } from "./french";
 import { bareLine, everyWord } from "./game-words";
 import { readInstilled } from "./instilling";
-import { affixSlots, grantedSkill, isSimpleCopy, isTrialKey, type Defences, type ParsedItem } from "./parser";
+import { affixSlots, grantedSkill, isFractured, isSimpleCopy, isTrialKey, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, isRelic, itemLevelMatters, tierCount, type ModData, type PhysicalRune, type TradeStatIds } from "./possible-mods";
 import { ELEMENTS, elementalDps, physicalDpsWith, weaponDps, type Element, type Range, type WeaponDps } from "./weapon";
 import type { SaleType } from "../settings";
@@ -333,6 +333,8 @@ export interface TradeRow {
   /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…"), an equipment filter ("ev", "pdps"…) or a misc one ("area_level"). */
   /** alts: the same text's other stat ids, searched with id as one ("at least one of them"). */
   target: { kind: "stat"; id: string; alts?: string[] } | { kind: "equipment"; id: string } | { kind: "misc"; id: string };
+  /** A Fractured modifier's own stat ("fractured.stat_…", LazyTrader 2): `target` finds it fractured or not. */
+  fractured?: { id: string; alts?: string[] };
   /** The item's value (negative for a "reduced" line searched as "increased"). */
   value: number;
   /** Negative as written on the item ("-13% to Cold Resistance"): searched as a minimum. */
@@ -374,6 +376,8 @@ export interface RowPick {
   checked: boolean;
   min?: number;
   max?: number;
+  /** A Fractured modifier: only items with it fractured (`TradeRow.fractured`). */
+  fractured?: boolean;
 }
 export type Picks = Record<string, RowPick>;
 
@@ -527,6 +531,8 @@ const round = (n: number) => Math.round(n * 100) / 100;
 // --- Rows ------------------------------------------------------------------------------------
 
 interface StatLine {
+  /** The modifier is Fractured, and the trade site has it as such. */
+  fractured?: { id: string; alts?: string[] };
   sourceKeys?: string[];
   key: string;
   line: string;
@@ -601,6 +607,19 @@ function readEnchantStats() {
   }
   return found;
 }
+/** The trade site's stats a Fractured modifier can be searched by. */
+let fracturedStats: Set<string> | undefined;
+function fracturedTarget(id: string, alts?: string[]): { id: string; alts?: string[] } | undefined {
+  if (!fracturedStats) {
+    const group = tradeData.statGroups.findIndex((g) => g.id === "fractured");
+    fracturedStats = new Set((tradeData.stats as [string, string, number[]][]).filter(([, , groups]) => groups.includes(group)).map(([stat]) => `fractured.${stat}`));
+  }
+  const [first, ...rest] = [id, ...(alts ?? [])].map((x) => x.replace(/^explicit\./, "fractured.")).filter((x) => fracturedStats!.has(x));
+  return first ? { id: first, ...(rest.length ? { alts: rest } : {}) } : undefined;
+}
+/** What a row is searched by, as picked: a Fractured modifier as fractured, unless turned off. */
+export const searchedTarget = (r: TradeRow, p: RowPick | undefined): TradeRow["target"] => (r.fractured && p?.fractured ? { kind: "stat", ...r.fractured } : r.target);
+
 /** Enchantments the trade site lists under their other number only. */
 const ENCHANT_NUMBER: Record<string, string> = {
   "bow attacks fire an additional arrow": "bow attacks fire # additional arrows",
@@ -778,7 +797,9 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       const alts = others.length ? [...new Set([...(own ?? []), ...others])] : own;
       const { value, range } = lineValue(line, data, english);
       if (!id) unknown.push(line);
-      const same = id ? lines.find((x) => x.id === id && x.group === group) : undefined;
+      // A Fractured one stays a row of its own: it is searched as such.
+      const fractured = id && isFractured(mod) ? fracturedTarget(id, alts) : undefined;
+      const same = id ? lines.find((x) => x.id === id && x.group === group && !x.fractured && !fractured) : undefined;
       if (same && value !== undefined) {
         same.sourceKeys = [...(same.sourceKeys ?? [same.key]), `m${m}l${l}`];
         same.value = round(same.value + value * sign);
@@ -792,7 +813,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       // (a one-value stat: its value and range in place of its #).
       const inEnglish = item.language === "en" || !range ? bare : english.split("#").length === 2 ? english.replace("#", `${value}(${range[0]}-${range[1]})`) : undefined;
       const single = range && inEnglish ? tierCount(item, data, inEnglish) === 1 : false;
-      lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, reduced: sign < 0, single });
+      lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, reduced: sign < 0, single, ...(fractured ? { fractured } : {}) });
     });
   });
 
@@ -823,6 +844,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       group: x.group,
       label: x.line,
       target: { kind: "stat", id: x.id!, ...(x.alts ? { alts: x.alts } : {}) },
+      ...(x.fractured ? { fractured: x.fractured } : {}),
       value: x.value,
       range: x.range,
       floor: floorOf(x),
@@ -1195,7 +1217,9 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       if (r.parts) {
         checked = important(r) || totalTicked(r, (part) => isMod(part) && wanted(part));
       } else if (isMod(r)) {
-        checked = ownRow(r) && (important(r) || wanted(r));
+        // A Fractured one whatever its tier, even when a total counts it: it can't be changed, so a poor
+        // one sets the price as well, and a total can't ask for it fractured.
+        checked = !!r.fractured || (ownRow(r) && (important(r) || wanted(r)));
       } else if (r.group === "open") {
         // A Magic item is a crafting base: its free slots are much of its worth. A Rare one is
         // priced by its modifiers: asking for a free slot would leave out most items like it.
@@ -1229,7 +1253,7 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
       continue;
     }
     if (r.flag) {
-      picks[r.key] = { checked };
+      picks[r.key] = { checked, ...(r.fractured ? { fractured: true } : {}) };
       continue;
     }
     // A trial key's area level: its own or higher, never lowered by the percent.
@@ -1239,7 +1263,7 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     }
     // An enchantment has no tiers: its own value.
     const min = byFloor && r.group !== "enchant" && r.floor !== undefined && r.value > 0 ? minimum(r.floor, 100) : minimum(r.value, percent, r.negative);
-    picks[r.key] = min < 0 && !r.negative ? { checked, max: min } : { checked, min };
+    picks[r.key] = { ...(min < 0 && !r.negative ? { checked, max: min } : { checked, min }), ...(r.fractured ? { fractured: true } : {}) };
   }
   return picks;
 }
@@ -1289,13 +1313,14 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     const value: { min?: number; max?: number } = {};
     if (p.min !== undefined && Number.isFinite(p.min)) value.min = p.min;
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
-    if (r.target.kind === "equipment") equipment[r.target.id] = value;
-    else if (r.target.kind === "misc") misc[r.target.id] = value;
+    const target = searchedTarget(r, p);
+    if (target.kind === "equipment") equipment[target.id] = value;
+    else if (target.kind === "misc") misc[target.id] = value;
     else if (r.count)
       either.push({ type: "count", value: { min: r.count.n }, filters: r.count.ids.map((id) => ({ id, value, disabled: false })) });
-    else if (r.target.alts)
-      either.push({ type: "count", value: { min: 1 }, filters: [r.target.id, ...r.target.alts].map((id) => statFilter(id, value)) });
-    else filters.push(statFilter(r.target.id, value));
+    else if (target.alts)
+      either.push({ type: "count", value: { min: 1 }, filters: [target.id, ...target.alts].map((id) => statFilter(id, value)) });
+    else filters.push(statFilter(target.id, value));
   }
   const asUnique = item.unidentified && found.unique && found.resolved ? options.asUnique : undefined;
   const byCategory = !!found.category && (!found.resolved || (!found.unique && !options.sameBase));

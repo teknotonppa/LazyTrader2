@@ -27,7 +27,8 @@ describe("the state of the item searched", () => {
     { ...fractured, corrupted: true, mirrored: true, sanctified: true }, { ...gloves, rarity: "Unique", name: "Test" }, { ...gloves, unidentified: true },
     gem, { ...gem, corrupted: true },
   ];
-  const STATE_FILTER = /corrupted|mirrored|sanctified|fractured/;
+  // LazyTrader 2: a Fractured modifier is searched by its own "fractured.stat_…"; the state filter is "fractured_item".
+  const STATE_FILTER = /corrupted|mirrored|sanctified|fractured_item/;
   it("no kind of item is left out by itself: query, link and Advanced Trading, whatever the item and the preset", () => {
     for (const item of inEveryState) {
       const found = tradeRows(item, data);
