@@ -14,6 +14,7 @@ import { ELEMENTS, elementalDps, physicalDpsWith, weaponDps, type Element, type 
 import type { SaleType } from "../settings";
 import { gemQuery } from "./gem-trade";
 import type { PossibleUnique } from "./possible-uniques";
+import { isCraftingBase, normalQuality } from "./exceptional";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
 
@@ -330,9 +331,9 @@ export interface TradeRow {
   group: RowGroup;
   /** What is shown: the modifier line as copied, or a total ("Evasion Rating", "total maximum Life"). */
   label: string;
-  /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…"), an equipment filter ("ev", "pdps"…) or a misc one ("area_level"). */
+  /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…"), an equipment filter ("ev", "pdps"…), a misc one ("area_level") or a type one ("quality"). */
   /** alts: the same text's other stat ids, searched with id as one ("at least one of them"). */
-  target: { kind: "stat"; id: string; alts?: string[] } | { kind: "equipment"; id: string } | { kind: "misc"; id: string };
+  target: { kind: "stat"; id: string; alts?: string[] } | { kind: "equipment"; id: string } | { kind: "misc"; id: string } | { kind: "type"; id: string };
   /** A Fractured modifier's own stat ("fractured.stat_…", LazyTrader 2): `target` finds it fractured or not. */
   fractured?: { id: string; alts?: string[] };
   /** The item's value (negative for a "reduced" line searched as "increased"). */
@@ -369,6 +370,8 @@ export interface TradeRow {
   flag?: boolean;
   /** More sockets than an Artificer's Orb can give (LazyTrader 2): much of the price, searched at first. */
   extraSockets?: boolean;
+  /** Exceptional quality: what this kind of item normally stops at, the value being higher. */
+  usual?: number;
 }
 
 /** What the user picked on a row. */
@@ -401,6 +404,8 @@ export interface TradeRows {
   runes?: RuneSlots;
   /** Its modifiers are hidden: nothing ticked by itself, and no total or DPS, which they would change. */
   unidentified: boolean;
+  /** Normal or Magic and still to be crafted: its Exceptional quality is searched at first. */
+  craftable?: boolean;
 }
 
 export interface RuneSlots {
@@ -498,6 +503,8 @@ const num = (s: string) => Number(s.replace(",", "."));
  * A minus sign counts ("-13% to Cold Resistance"), but not the dash of "1-3" after a digit.
  */
 const ADDS = everyWord((w) => w.adds);
+/** Any other line with a hit's lowest and highest: "Allies in your Presence deal # to # added…", Thorns. */
+const FROM_TO = /(?:^|\s)# to #(?:\s|$)/;
 function lineValue(line: string, data: ModData, english?: string): { value?: number; range?: [number, number] } {
   const found = englishOrder(line, [...line.matchAll(VALUE)], data, english).map((m) => {
     const afterDigit = /\d/.test(line[(m.index ?? 0) - 1] ?? "");
@@ -508,7 +515,7 @@ function lineValue(line: string, data: ModData, english?: string): { value?: num
     };
   });
   if (!found.length) return {};
-  const pick = found.length >= 2 && ADDS.some((re) => re.test(line)) ? found.slice(0, 2) : found.slice(0, 1);
+  const pick = found.length >= 2 && (ADDS.some((re) => re.test(line)) || FROM_TO.test(english ?? englishStat(line, data))) ? found.slice(0, 2) : found.slice(0, 1);
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const value = avg(pick.map((f) => f.v));
   const ranged = pick.every((f) => f.lo !== undefined && f.hi !== undefined);
@@ -759,7 +766,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   // base. On the others, that line is the base itself, even one the data doesn't know yet.
   const known = findBaseName(item, data) ?? tradeBaseName(item.baseType, data);
   // An unidentified one has no affix name yet: its line is the base alone.
-  const plain = (item.rarity !== "Magic" || item.unidentified) && (item.language === "en" || item.baseLabel) ? item.baseType.replace(/^Superior /, "") : "";
+  const plain = (item.rarity !== "Magic" || item.unidentified) && (item.language === "en" || item.baseLabel) ? item.baseType.replace(item.rarity === "Normal" ? /^(?:Superior|Exceptional) / : /^Superior /, "") : "";
   const base = known ?? (plain || item.baseType);
   const resolved = !!(known || plain);
   const relic = isRelic(item, data);
@@ -972,6 +979,18 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       runeDefences.push({ key: row.key, value, now: shown, increasedNow });
     }
   }
+  // A sceptre's Spirit, its own "increased Spirit" in it: what it is bought for (LazyTrader 2).
+  if (item.spirit && !item.unidentified) {
+    const parts = lines.filter((x) => x.group !== "implicit" && x.id && /^#% increased spirit$/.test(x.english));
+    const row: TradeRow = { key: "d-spirit", group: "defence", label: "Spirit", target: { kind: "equipment", id: "spirit" }, value: item.spirit };
+    if (unique && parts.some(isRolled)) {
+      const now = parts.reduce((sum, x) => sum + x.value, 0);
+      const at = (end: 0 | 1) => Math.round(atRolls(item.spirit!, end, [], parts, now, 1));
+      row.rolls = [at(0), at(1)];
+    }
+    linkTo(row, parts);
+    rows.push(row);
+  }
   // Empty rune sockets of an armour piece: Iron Runes raise its defences (LazyTrader 2), on the
   // same terms as a weapon's (above).
   const armourRunes = (data.physicalRunes ?? []).filter((r) => r.defences);
@@ -1042,6 +1061,12 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   // total counts those, so both filters are offered with the same number.
   // More of them than the base can be given (a corruption, an exceptional base): the total one is
   // searched at first, as it is the one always true of the item (LazyTrader 2).
+  // Quality (LazyPoe2 0.3.61's rule): on a base still to be crafted, or above the usual maximum. A
+  // finished item's ordinary quality has no row: its defences and DPS are already searched at 20%.
+  const cap = /^(?:weapon|armour)\.(?!quiver)/.test(category ?? "") && item.quality && !item.qualityType ? normalQuality(item, base) : undefined;
+  const craftable = isCraftingBase(item);
+  if (cap !== undefined && (craftable || item.quality! > cap))
+    rows.push({ key: "s-quality", group: "socket", label: "Item Quality", target: { kind: "type", id: "quality" }, value: item.quality!, ...(item.quality! > cap ? { usual: cap } : {}) });
   if (item.augmentSockets) {
     const extra = tags.length > 0 && item.augmentSockets > maxSockets(tags);
     for (const [id, label] of [["total_augment_sockets", "Total Augment Sockets"], ["rune_sockets", "Augmentable Sockets"]] as const)
@@ -1070,7 +1095,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     }
   }
   return {
-    rows, unknown, base, resolved, searchable: resolved || !!category || !!item.gem, category, unique, unidentified: item.unidentified,
+    rows, unknown, base, resolved, searchable: resolved || !!category || !!item.gem, category, unique, unidentified: item.unidentified, craftable,
     rarity, itemLevelMatters: itemLevelMatters(item, data), runes,
   };
 }
@@ -1248,6 +1273,11 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     // Sockets: up to the user, whatever the preset and the options tick, unless the item has more
     // than its base can be given: those are searched at first, all of them (LazyTrader 2).
     if (r.group === "socket") checked = !!r.extraSockets && options.startTicks !== "none";
+    // Exceptional quality on a base: its own value, a share of it would be an ordinary one.
+    if (r.key === "s-quality") {
+      picks[r.key] = { checked: !!found.craftable && r.usual !== undefined && options.startTicks !== "none", min: r.value };
+      continue;
+    }
     if (r.extraSockets) {
       picks[r.key] = { checked, min: r.value };
       continue;
@@ -1281,7 +1311,7 @@ export const MAX_LOOSENING = 2;
  * a unique's lines. The panel's filters (item level 4, same base 5, same rarity 6) fit between.
  */
 export function looseningRank(r: TradeRow): number | undefined {
-  if (r.extraSockets) return undefined;
+  if (r.extraSockets || r.usual !== undefined) return undefined;
   if (r.group === "implicit") return 1;
   if (r.group === "open") return 2;
   if (r.group === "socket" || r.key === "w-aps" || r.key === "w-crit") return 3;
@@ -1307,6 +1337,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   const either: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};
   const misc: Record<string, { min?: number; max?: number }> = {};
+  const byType: typeof equipment = {};
   for (const r of found.rows) {
     const p = picks[r.key];
     if (!p?.checked) continue;
@@ -1316,6 +1347,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     const target = searchedTarget(r, p);
     if (target.kind === "equipment") equipment[target.id] = value;
     else if (target.kind === "misc") misc[target.id] = value;
+    else if (target.kind === "type") byType[target.id] = value;
     else if (r.count)
       either.push({ type: "count", value: { min: r.count.n }, filters: r.count.ids.map((id) => ({ id, value, disabled: false })) });
     else if (target.alts)
@@ -1349,7 +1381,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     status: { option: status },
     stats: [{ type: "and", filters }, ...either],
     filters: {
-      type_filters: { filters: { ...typeFilters, ...(Number.isInteger(options.minItemLevel) && options.minItemLevel! >= 1 && options.minItemLevel! <= 100 ? { ilvl: { min: options.minItemLevel } } : {}) } },
+      type_filters: { filters: { ...typeFilters, ...(Number.isInteger(options.minItemLevel) && options.minItemLevel! >= 1 && options.minItemLevel! <= 100 ? { ilvl: { min: options.minItemLevel } } : {}), ...byType } },
       ...(Object.keys(miscFilters).length ? { misc_filters: { filters: miscFilters } } : {}),
       ...(options.maxRequiredLevel ? { req_filters: { filters: { lvl: { max: options.maxRequiredLevel } } } } : {}),
       ...(Object.keys(equipment).length ? { equipment_filters: { filters: equipment } } : {}),

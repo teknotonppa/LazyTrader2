@@ -79,6 +79,8 @@ export interface ParsedItem {
   weapon?: WeaponStats;
   /** Armour, evasion and energy shield as shown (quality and the item's mods included). */
   defences?: Defences;
+  /** A sceptre's Spirit as shown (LazyTrader 2). */
+  spirit?: number;
   /** The properties section's lines as shown ("Monster Pack Size: +17% (augmented)"…). */
   properties?: string[];
   /** Stackable items (currency, essences…): how many are in the stack. */
@@ -221,10 +223,13 @@ export function parseItem(text: string): ParsedItem | null {
       const m = re.exec(line.trim());
       if (m) (item.defences ??= {})[key] = Number(m[1]);
     }
+    const spirit = firstMatch(SPIRITS, line.trim());
+    if (spirit) item.spirit = Number(spirit[1]);
   }
   return item;
 }
 
+const SPIRITS = everyWord((w) => w.spirit);
 const LEVELS = everyWord((w) => w.level), REQUIRES = everyWord((w) => w.requires), REQUIREMENTS = everyWord((w) => w.requirements);
 const STACKS = everyWord((w) => w.stack), SOCKETS = everyWord((w) => w.sockets), CATALYSTS = everyWord((w) => w.catalyst);
 

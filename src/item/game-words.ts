@@ -73,6 +73,8 @@ export interface GameWords {
   /** A line with two values, a hit's lowest and highest ("Adds 1 to 5"). */
   adds: RegExp;
   defences: Record<keyof Defences, RegExp>;
+  /** A sceptre's Spirit (LazyTrader 2). */
+  spirit: RegExp;
   weapon: { physical: RegExp; elemental: RegExp; chaos: RegExp; attacksPerSecond: RegExp; elements: Record<Element, RegExp> };
   /** The line put above the name of an item the character can't use. */
   cannotUse?: string;
@@ -116,6 +118,7 @@ export const GAME_WORDS: Record<GameLanguage, GameWords> = {
     resistances: { fire: /^to Fire Resistance$/i, cold: /^to Cold Resistance$/i, lightning: /^to Lightning Resistance$/i },
     unscalable: /\s*[—–-]\s*Unscalable Value$/i,
     adds: /\badds\b/i,
+    spirit: /^Spirit ?: (\d+)/,
     defences: { armour: /^Armour ?: (\d+)/, evasion: /^(?:Evasion Rating|Evasion) ?: (\d+)/, energyShield: /^Energy Shield ?: (\d+)/ },
     weapon: {
       physical: /^Physical Damage ?: (.+)$/i,
@@ -163,6 +166,7 @@ export const GAME_WORDS: Record<GameLanguage, GameWords> = {
     // Its words aren't known: the English ones.
     unscalable: /\s*[—–-]\s*Unscalable Value$/i,
     adds: /^Agrega de /i,
+    spirit: /^Espíritu ?: (\d+)/,
     defences: { armour: /^Armadura ?: (\d+)/, evasion: /^Índice de evasión ?: (\d+)/, energyShield: /^Escudo de energía ?: (\d+)/ },
     weapon: {
       physical: /^Daño físico ?: (.+)$/i,
@@ -208,6 +212,7 @@ export const GAME_WORDS: Record<GameLanguage, GameWords> = {
     resistances: { fire: /^à la R[ée]sistance au feu$/i, cold: /^à la R[ée]sistance au froid$/i, lightning: /^à la R[ée]sistance à la foudre$/i },
     unscalable: /\s*[—–-]\s*Valeur non modulable$/i,
     adds: /ajoute/i,
+    spirit: /^Esprit ?: (\d+)/,
     defences: { armour: /^Armure ?: (\d+)/, evasion: /^(?:Score d['’][ée]vasion|[ÉE]vasion) ?: (\d+)/, energyShield: /^Bouclier d['’][ée]nergie ?: (\d+)/ },
     weapon: {
       physical: /^D[ée]g[âa]ts physiques ?: (.+)$/i,
@@ -262,6 +267,7 @@ export const GAME_WORDS: Record<GameLanguage, GameWords> = {
     resistances: { fire: /^к сопротивлению огню$/i, cold: /^к сопротивлению холоду$/i, lightning: /^к сопротивлению молнии$/i },
     unscalable: /\s*[—–-]\s*Неизменяемое значение$/i,
     adds: /^Добавляет от /i,
+    spirit: /^Дух ?: (\d+)/,
     defences: { armour: /^Броня ?: (\d+)/, evasion: /^Уклонение ?: (\d+)/, energyShield: /^Энергетический щит ?: (\d+)/ },
     weapon: {
       physical: /^Физический урон ?: (.+)$/i,
@@ -318,6 +324,7 @@ export const GAME_WORDS: Record<GameLanguage, GameWords> = {
     resistances: { fire: /^화염 저항 \+?\(?\d[^%]*%$/, cold: /^냉기 저항 \+?\(?\d[^%]*%$/, lightning: /^번개 저항 \+?\(?\d[^%]*%$/ },
     unscalable: /\s*[—–-]\s*변경이 불가능한 값$/,
     adds: /~\S+ 추가(?![\p{L}])/u,
+    spirit: /^정신력 ?: (\d+)/,
     defences: { armour: /^방어도 ?: (\d+)/, evasion: /^회피 ?: (\d+)/, energyShield: /^에너지 보호막 ?: (\d+)/ },
     weapon: {
       physical: /^물리 피해 ?: (.+)$/,
@@ -377,6 +384,7 @@ export const GAME_WORDS: Record<GameLanguage, GameWords> = {
     resistances: { fire: /^火焰抗性$/, cold: /^冰冷抗性$/, lightning: /^閃電抗性$/ },
     unscalable: /\s*[—–-]\s*無法變動的值$/,
     adds: /附加\S*\d\S*至\S*\d/,
+    spirit: /^精魂 ?[:：] ?(\d+)/,
     defences: { armour: /^護甲值? ?[:：] ?(\d+)/, evasion: /^閃避值? ?[:：] ?(\d+)/, energyShield: /^能量護盾 ?[:：] ?(\d+)/ },
     weapon: {
       physical: /^物理傷害 ?[:：] ?(.+)$/,

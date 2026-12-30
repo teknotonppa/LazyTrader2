@@ -130,6 +130,12 @@ versioon on muutettu ja miksi.
 - **Kirjanlukija (Alt+X), jäsennin 7**: kurssi ja määrä äänestetään erikseen, ja kuusi lukemaa käänteisillä väreillä lisää. Mittaus 12 kuvalla: 79 % → 86 % tasoista, 0 väärin hyväksyttyä.
 - **Rauhallisempi hintapaneeli** (`TradePanel.vue`): ylhäällä vain Similar, Exact, Base only ja **More filters**. Valikossa ovat pohja, harvinaisuus, item level, vaadittu taso, socketit, tilat, Levelling sekä Tick all / Untick all; käytössä oleva suodatin näkyy aina. Min ja max ovat yhtenä parina, rivien välissä on ohut viiva, ja DPS-erittely sekä nykyinen arvo näkyvät vihjeessä. Tunnistamattomalla esineellä kaikki suodattimet näkyvät kuten ennen.
 - **Fractured-rollien haku**: fractured-modi haetaan kauppasivun `fractured.`-tunnisteella (ennen `explicit.`, joka löytää rollin fractured tai ei). Rivin **◈ Fractured** -nappi poistaa vaatimuksen; rivi näkyy aina ja on valittuna aluksi tieristä riippumatta (fractured-modia ei voi vaihtaa, joten huonokin vaikuttaa hintaan). Myös Advanced Trading saa oikean tunnisteen.
+- **Hintahaku: laatu, Spirit ja vahinkorivien keskiarvo (30.12.2026).** (1) Normal- ja Magic-pohjan laatu
+  yli 20 % on suodattimena valmiiksi päällä (Item Quality ≥ 24); muilla se on tarjolla More filters -valikossa.
+  Säännöt ja nimet tekijän 0.3.61:stä (`src/item/exceptional.ts`), jotta yhdistäminen on helppo. (2) Sceptren
+  Spirit luetaan kaikilla kielillä ja haetaan trade-sivun omalla suodattimella. (3) Vahinkorivit ilman
+  Adds-sanaa ("Allies in your Presence deal 1 to 66 added…", Thorns) haetaan keskiarvolla kuten trade-sivu
+  vertaa; ennen haettiin pienempi luku. Testit: `src/item/trade-quality-spirit.test.ts`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.
