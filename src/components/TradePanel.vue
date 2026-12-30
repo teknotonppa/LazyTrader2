@@ -188,6 +188,14 @@ function nextState(id: ItemState) {
 }
 /** "Corrupted", or "Corrupted: Yes" once chosen. */
 const stateText = (s: { id: ItemState; label: string }) => (states.value[s.id] === "any" ? t(s.label) : `${t(s.label)}: ${t(states.value[s.id] === "true" ? "Yes" : "No")}`);
+/** Every filter shown (More filters), else only those in use. */
+const moreFilters = ref(false);
+/** Filters in use since the item came or the menu was closed: one turned off stays in place under the pointer. */
+const keptFilters = ref<string[]>([]);
+function toggleMoreFilters() {
+  moreFilters.value = !moreFilters.value;
+  keptFilters.value = [...filtersOn.value];
+}
 const chosenStates = () => stateChoices.value.filter((s) => states.value[s.id] !== "any");
 /** Its identified copies' prices instead (the Identified prices button): worth identifying, or selling as it is? */
 const asIdentified = ref(false);
@@ -272,6 +280,8 @@ function setLevelling(on: boolean) {
 }
 /** The panel's filters and ticks at first, as the options and the profile say. */
 function resetFilters() {
+  moreFilters.value = false;
+  keptFilters.value = [];
   states.value = startStates();
   const o = opts.value;
   const start = startFilters(props.item, o, found.value.itemLevelMatters);
@@ -317,6 +327,26 @@ const groups = computed(() =>
     .filter((g) => g.rows.length),
 );
 const socketRows = computed(() => found.value.rows.filter((r) => r.group === "socket"));
+/** The filters that limit the search now (the chips, by id). */
+const filtersOn = computed(() => [
+  ...(sameBase.value ? ["base"] : []),
+  ...(sameRarity.value ? ["rarity"] : []),
+  ...(minItemLevel.value ? ["itemLevel"] : []),
+  ...(maxRequiredLevel.value ? ["requiredLevel"] : []),
+  ...chosenStates().map((s) => s.id),
+  ...socketRows.value.filter((r) => picks.value[r.key]?.checked).map((r) => r.key),
+]);
+/** An unidentified item has little else to choose: all of its filters. */
+const allFilters = computed(() => moreFilters.value || !!props.item.unidentified);
+const showsFilter = (id: string) => allFilters.value || filtersOn.value.includes(id) || keptFilters.value.includes(id);
+watch(
+  filtersOn,
+  (on) => {
+    const added = on.filter((id) => !keptFilters.value.includes(id));
+    if (added.length) keptFilters.value = [...keptFilters.value, ...added];
+  },
+  { immediate: true },
+);
 /** No modifier or stat ticked (sockets aside): the base alone is searched. */
 const statsIgnored = computed(() => {
   const stats = found.value.rows.filter((r) => r.group !== "socket");
@@ -324,7 +354,7 @@ const statsIgnored = computed(() => {
 });
 /** The filters folded away (the Collapse button), the results in view; open again for a new item. */
 const collapsed = ref(false);
-watch([collapsed, showCounted], () => nextTick(() => emit("layout")));
+watch([collapsed, showCounted, moreFilters, keptFilters], () => nextTick(() => emit("layout")));
 
 /** A row's name, translated, with its numbers ("Elemental Resistance × 2, each"). */
 const rowName = (r: TradeRow) => t(r.label, r.labelVars);
@@ -337,8 +367,9 @@ const countedIn = (r: TradeRow) =>
   r.partOf?.length ? t("Counted in {totals}", { totals: r.partOf.map((k) => labelOf({ key: k } as TradeRow)).join(", ") }) : "";
 /** Every tier of each of the item's modifiers (as in the item view), for the rows' hover text. */
 const modTiers = computed(() => currentModTiers(props.item, modData));
-/** A modifier row's hover text: what it's counted in, then every tier of its family. */
+/** A row's hover text: a Total DPS by kind; for a modifier, what it's counted in, then every tier of its family. */
 function rowTitle(r: TradeRow): string {
+  if (r.detail?.length) return dpsDetail(r);
   if (r.group === "open") return t("Only items with at least this many empty slots: a free slot can still be crafted, a full item can't.");
   if (r.group === "trial") return t("Only keys of this area level or higher. The number of trials can't be searched on the trade site: it is shown with each listing.");
   const m = /^m(\d+)l/.exec(r.key);
@@ -1115,16 +1146,23 @@ function openListing(l: Listing) {
       </button>
       <button :class="{ active: preset === 'exact' }" :title="t('Every modifier, at its exact value')" @click="apply('exact')">{{ t("Exact") }}</button>
       <button :class="{ active: preset === 'base' }" :title="t('Nothing ticked: the base alone')" @click="apply('base')">{{ t("Base only") }}</button>
-      <button class="all" @click="tickAll(true)">{{ t("Tick all") }}</button>
+      <button
+        class="more-filters" :class="{ active: moreFilters }" :aria-expanded="moreFilters"
+        :title="t('Base, rarity, item level, required level, sockets, corrupted and others. Those in use always show.')"
+        @click="toggleMoreFilters"
+      >{{ moreFilters ? t("Fewer filters") : t("More filters") }} {{ moreFilters ? "▴" : "▾" }}</button>
+    </div>
+    <div v-if="moreFilters" class="presets">
+      <button @click="tickAll(true)">{{ t("Tick all") }}</button>
       <button @click="tickAll(false)">{{ t("Untick all") }}</button>
     </div>
     <div class="chips">
-      <label v-if="!found.unique && found.category" class="chip" :class="{ on: sameBase }">
+      <label v-if="!found.unique && found.category && showsFilter('base')" class="chip" :class="{ on: sameBase }">
         <input v-model="sameBase" type="checkbox" />
         {{ t("Only {base}", { base: found.base }) }}
       </label>
       <label
-        v-if="found.rarity && !item.unidentified"
+        v-if="found.rarity && !item.unidentified && showsFilter('rarity')"
         class="chip"
         :class="{ on: sameRarity }"
         :title="t('A Normal or Magic item is a crafting base: items of another rarity with the same modifiers are priced differently.')"
@@ -1133,7 +1171,7 @@ function openListing(l: Listing) {
         {{ t(RARITY_LABELS[found.rarity]) }}
       </label>
       <label
-        v-if="item.itemLevel && !found.unique && found.itemLevelMatters"
+        v-if="item.itemLevel && !found.unique && found.itemLevelMatters && showsFilter('itemLevel')"
         class="chip"
         :class="{ on: minItemLevel }"
         :title="t('Only items of this item level or more: the item level decides which tiers can still roll, so a base is priced by it.')"
@@ -1143,7 +1181,7 @@ function openListing(l: Listing) {
         <NumberBox class="level" :min="1" :max="100" :value="ilvlLimit" @change="setIlvlLimit" @enter="searchPrices()" />
       </label>
       <label
-        v-if="item.requiredLevel"
+        v-if="item.requiredLevel && allFilters"
         class="chip"
         :class="{ on: levelling }"
         :title="t('Levelling: items needing under level 65 get a level limit at first. Turn it off in the endgame; it stays as you leave it.')"
@@ -1151,7 +1189,7 @@ function openListing(l: Listing) {
         <input type="checkbox" :checked="levelling" @change="setLevelling(($event.target as HTMLInputElement).checked)" />
         {{ t("Levelling") }}
       </label>
-      <label v-if="item.requiredLevel" class="chip" :class="{ on: maxRequiredLevel }" :title="t('Only items your character can use at the same level: for levelling gear.')">
+      <label v-if="item.requiredLevel && showsFilter('requiredLevel')" class="chip" :class="{ on: maxRequiredLevel }" :title="t('Only items your character can use at the same level: for levelling gear.')">
         <input v-model="maxRequiredLevel" type="checkbox" />
         {{ t("Requires level") }} ≤
         <NumberBox class="level" :min="1" :max="100" :value="levelLimit" @change="setLevelLimit" @enter="searchPrices()" />
@@ -1162,12 +1200,12 @@ function openListing(l: Listing) {
         <NumberBox class="level" :min="1" :value="tierLimit" @change="setTierLimit" @enter="searchPrices()" />
       </label>
       <button
-        v-for="s in stateChoices" :key="s.id" type="button" class="chip state" :class="{ on: states[s.id] !== 'any', without: states[s.id] === 'false' }"
+        v-for="s in stateChoices.filter((c) => showsFilter(c.id))" :key="s.id" type="button" class="chip state" :class="{ on: states[s.id] !== 'any', without: states[s.id] === 'false' }"
         :title="t('The search starts with every item, whatever its state. Corrupted, Mirrored, Sanctified and Fractured items may sell at other prices: choose Yes or No to filter them.')"
         @click="nextState(s.id)"
       >{{ stateText(s) }}</button>
       <span v-if="statsIgnored" class="chip ignored" :title="t('No modifier or stat is ticked: the search is for the base alone.')">{{ t("Stats ignored") }}</span>
-      <label v-for="r in socketRows" :key="r.key" class="chip" :class="{ on: picks[r.key]?.checked }">
+      <label v-for="r in socketRows.filter((s) => showsFilter(s.key))" :key="r.key" class="chip" :class="{ on: picks[r.key]?.checked }">
         <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
         {{ rowName(r) }} ≥
         <NumberBox class="level" :min="0" :value="picks[r.key]?.min" :from="r.value" @change="(v) => setBound(r, 'min', v)" @enter="searchPrices()" />
@@ -1187,22 +1225,20 @@ function openListing(l: Listing) {
           <span class="text">
             <template v-if="isComputed(r)">{{ rowName(r) }}: <strong>{{ shownValue(r) }}</strong><span v-if="r.rolls" class="now" :title="t('The lowest and highest this unique can roll')">({{ r.rolls[0] }}–{{ r.rolls[1] }})</span></template>
             <template v-else>{{ r.label }}</template>
-            <span v-if="r.detail?.length" class="detail">({{ dpsDetail(r) }})</span>
             <span
               v-if="r.note === 'Q20'"
               class="note q20"
               :title="t('Searched at 20% quality, as the trade site counts it. The item has less quality: {now} now.', { now: Math.round((r.now ?? 0) * 10) / 10 })"
-            >{{ t("at 20% quality") }}</span>
+            >{{ t("Q 20%") }}</span>
             <span
               v-if="r.runes"
               class="note runes"
               :title="t('Searched with {runes} in the empty sockets. The item as it is: {now}.', { runes: r.runes, now: Math.round((r.now ?? 0) * 10) / 10 })"
             >+{{ shortRunes(r.runes) }}</span>
-            <span v-if="(r.note === 'Q20' || r.runes) && r.now !== undefined" class="now">{{ t("now {value}", { value: Math.round(r.now * 10) / 10 }) }}</span>
             <span v-if="KINDS[r.group]" class="kind">{{ t(KINDS[r.group]!) }}</span>
           </span>
           <span v-if="r.tier" class="tier">T{{ r.tier }}</span>
-          <template v-if="!r.flag">
+          <span v-if="!r.flag" class="pair">
             <NumberBox
               class="min"
               :step="step(r)"
@@ -1222,7 +1258,7 @@ function openListing(l: Listing) {
               @change="(v) => setBound(r, 'max', v)"
               @enter="searchPrices()"
             />
-          </template>
+          </span>
         </label>
         <input
           v-if="picks[r.key]?.checked && bounds(r)"
@@ -1463,9 +1499,10 @@ function openListing(l: Listing) {
   background: var(--raised); color: var(--text2); border: 1px solid var(--line); border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; font: inherit; font-size: 0.85em;
 }
 .presets button.active { border-color: var(--good); color: var(--good); }
-.presets button.all { margin-left: auto; }
+.presets .more-filters { margin-left: auto; }
 /* The panel's own filters: chips, lit when on; a click on the chip (not its number) switches it. */
 .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0 0.2rem; }
+.chips:empty { display: none; }
 .chip {
   display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.45rem; border: 1px solid var(--line); border-radius: 4px;
   background: var(--field); color: var(--muted); font-size: 0.8em; cursor: pointer; user-select: none;
@@ -1517,6 +1554,7 @@ function openListing(l: Listing) {
 .fold .counted-toggle { margin-left: auto; }
 .fold .counted-toggle.on { color: var(--good); }
 .row { padding: 0.15rem 0.3rem; border-radius: 3px; }
+.row + .row { border-top: 1px solid var(--line); border-radius: 0; }
 .row.on { background: var(--good-pane); }
 .row.covered { opacity: 0.55; }
 .line { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
@@ -1525,7 +1563,6 @@ function openListing(l: Listing) {
 .row:not(.on) .text { color: var(--muted); }
 .note { margin-left: 0.3rem; font-size: 0.75em; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 0.2rem; }
 .note.q20 { color: var(--accent); border-color: var(--line2); cursor: help; white-space: nowrap; }
-.detail { margin-left: 0.3rem; font-size: 0.75em; color: var(--muted); white-space: nowrap; }
 .note.runes { color: var(--info); border-color: var(--line2); cursor: help; white-space: nowrap; }
 .chips.runes { align-items: center; margin: 0.1rem 0 0.4rem; }
 .runes-label { font-size: 0.85em; color: var(--muted); }
@@ -1536,7 +1573,11 @@ button.chip { font-family: inherit; cursor: pointer; }
 .now { margin-left: 0.3rem; font-size: 0.75em; color: var(--muted); white-space: nowrap; }
 .tier + .tier { margin-left: -0.25rem; }
 .tier { font-size: 0.75em; color: var(--warn); border: 1px solid var(--line2); border-radius: 3px; padding: 0 0.25rem; }
+/* The lowest and highest value: one box in two halves, in a column of its own. */
+.pair { display: inline-flex; flex: none; }
 .min { width: 5rem; font-size: 0.85em; }
+.pair .min:first-child { border-radius: 3px 0 0 3px; }
+.pair .min + .min { margin-left: -1px; border-radius: 0 3px 3px 0; }
 /* A thin bar in the user's colour (Options → Overlay), filled up to the handle. */
 .slider {
   --bar: var(--price-bars);

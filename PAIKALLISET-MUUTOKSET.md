@@ -128,6 +128,7 @@ versioon on muutettu ja miksi.
 - **Käännökset**: LazyTrader 2:n omat 199 tekstiä myös espanjaksi, venäjäksi, koreaksi ja perinteiseksi kiinaksi (`src/i18n-es.ts`, `i18n-ru.ts`, `i18n-ko.ts`, `i18n-zh-Hant.ts`, lohko "LazyTrader 2's own texts"). `i18n-sources.test.ts`:n kolme ohitettua testiä ovat taas päällä.
 - **Skannerin nimet**: valuuttojen nimet haetaan ensin ohjelman mukana tulevasta pelidatasta (`src-tauri/src/exchange/names.json`, 1838 nimeä RePoE:sta; `scripts/build-exchange-names.mjs`), ja vasta sitä uudemmat tunnisteet kauppasivun kuvista. 540 nimetöntä markkinaa → 0. Aja skripti uudestaan, kun patch tuo uusia valuuttoja.
 - **Kirjanlukija (Alt+X), jäsennin 7**: kurssi ja määrä äänestetään erikseen, ja kuusi lukemaa käänteisillä väreillä lisää. Mittaus 12 kuvalla: 79 % → 86 % tasoista, 0 väärin hyväksyttyä.
+- **Rauhallisempi hintapaneeli** (`TradePanel.vue`): ylhäällä vain Similar, Exact, Base only ja **More filters**. Valikossa ovat pohja, harvinaisuus, item level, vaadittu taso, socketit, tilat, Levelling sekä Tick all / Untick all; käytössä oleva suodatin näkyy aina. Min ja max ovat yhtenä parina, rivien välissä on ohut viiva, ja DPS-erittely sekä nykyinen arvo näkyvät vihjeessä. Tunnistamattomalla esineellä kaikki suodattimet näkyvät kuten ennen.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

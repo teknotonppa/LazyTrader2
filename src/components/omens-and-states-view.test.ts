@@ -66,10 +66,12 @@ const flush = async () => { for (let i = 0; i < 40; i++) await Promise.resolve()
 it("the price check starts with every item, in every preset, and keeps the state chosen by hand", async () => {
   const item = { ...parseItem(rareGloves)!, mirrored: true };
   const { root, problems, close } = open(TradePanel as Component, { item, league: "Standard" });
+  expect(states(root)).toEqual([]);
+  await click(root.all("button", "more-filters")[0]!);
   expect(states(root).map((b) => b.text)).toEqual(["Corrupted", "Mirrored", "Sanctified", "Fractured"]);
   await flush();
   expect(lastFilters()).toBeUndefined();
-  const presets = root.all("div", "presets")[0]!.all("button");
+  const presets = root.all("div", "presets").flatMap((d) => d.all("button")).filter((b) => !b.text.includes("filters"));
   expect(presets).toHaveLength(5);
   for (const button of presets) {
     await click(button);
@@ -91,6 +93,12 @@ it("the price check starts with every item, in every preset, and keeps the state
   expect(root.all("div", "loosen")[0]!.text).toContain("Mirrored: Yes");
   await click(states(root)[3]!);
   expect(states(root)[3]!.text).toBe("Fractured");
+  // The menu closed: the filter in use still shows, and stays in place when turned off.
+  await click(root.all("button", "more-filters")[0]!);
+  expect(states(root).map((b) => b.text)).toEqual(["Mirrored: Yes"]);
+  await click(states(root)[0]!);
+  await click(states(root)[0]!);
+  expect(states(root).map((b) => b.text)).toEqual(["Mirrored"]);
   expect(problems).toEqual([]);
   close();
 });
@@ -100,6 +108,7 @@ it("a gem: Corrupted ones are in too, and can be filtered by hand", async () => 
   const { root, problems, close } = open(TradePanel as Component, { item: gem, league: "Standard" });
   await flush();
   expect(lastFilters()).toEqual({ gem_level: { min: 13, max: 13 } });
+  await click(root.all("button", "more-filters")[0]!);
   expect(states(root)).toHaveLength(1);
   await click(states(root)[0]!);
   await click(states(root)[0]!);

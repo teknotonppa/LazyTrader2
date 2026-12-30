@@ -90,6 +90,7 @@ it("price check: a reused result says its age, and only Refresh sends the search
 it("price check: changed ticks send nothing, and have to be searched rather than refreshed", async () => {
   const { root, close } = await open(TradePanel as Component);
   expect(root.all("button", "search-refresh")).toHaveLength(1);
+  await click(root.all("button", "more-filters")[0]!); // LazyTrader 2: in the More filters menu
   await click(root.all("button").find((b) => b.text === "Tick all")!);
   await flush();
   expect(searches()).toEqual([false]);
