@@ -1,8 +1,19 @@
-//! Item names for the Currency Exchange API's metadata ids, from the trade site's static data.
+//! Item names for the Currency Exchange API's metadata ids: from the game's data (names.json), else, for
+//! an id newer than it, from the trade site's static data.
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+/// The game's own names by id, without "Metadata/Items/" (scripts/build-exchange-names.mjs).
+static GAME: LazyLock<HashMap<String, String>> = LazyLock::new(|| serde_json::from_str(include_str!("names.json")).expect("names.json"));
+
+/// An id's name in the game's data.
+pub fn game_name(id: &str) -> Option<String> {
+    GAME.get(id.strip_prefix("Metadata/Items/")?).cloned()
+}
 
 /// Names that matching can't find reliably (tiers sharing one picture).
 const KNOWN: &[(&str, &str)] = &[
@@ -126,6 +137,20 @@ mod tests {
 
     fn entry(text: &str, art: &str) -> StaticEntry {
         StaticEntry::new(text, art)
+    }
+
+    #[test]
+    fn the_game_data_names_what_pictures_cannot() {
+        let name = |id: &str| game_name(&format!("Metadata/Items/{id}"));
+        assert_eq!(name("SoulCores/SoulCoreMaxMana").as_deref(), Some("Soul Core of Zalatl"));
+        assert_eq!(name("Currency/DistilledEmotion1").as_deref(), Some("Diluted Liquid Ire"));
+        assert_eq!(name("Currency/CurrencyAddModToMagic3").as_deref(), Some("Perfect Orb of Augmentation"));
+        assert_eq!(name("Currency/NotInTheGame"), None);
+        assert_eq!(game_name("CurrencyAddModToMagic3"), None);
+        // The names matching relies on are the game's.
+        for (id, known) in KNOWN {
+            assert_eq!(game_name(id).as_deref(), Some(*known));
+        }
     }
 
     #[test]

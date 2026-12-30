@@ -126,6 +126,7 @@ versioon on muutettu ja miksi.
 - **30.12.2026: pohjat nimen tooltipissä hintapaneelissa** (tekijän 0.3.47): hiiri esineen nimen päällä näyttää saman
   lajin pohjat, oma merkittynä, kuten modinäkymässä. Testi: `bases-tooltip-view.test.ts`.
 - **Käännökset**: LazyTrader 2:n omat 199 tekstiä myös espanjaksi, venäjäksi, koreaksi ja perinteiseksi kiinaksi (`src/i18n-es.ts`, `i18n-ru.ts`, `i18n-ko.ts`, `i18n-zh-Hant.ts`, lohko "LazyTrader 2's own texts"). `i18n-sources.test.ts`:n kolme ohitettua testiä ovat taas päällä.
+- **Skannerin nimet**: valuuttojen nimet haetaan ensin ohjelman mukana tulevasta pelidatasta (`src-tauri/src/exchange/names.json`, 1838 nimeä RePoE:sta; `scripts/build-exchange-names.mjs`), ja vasta sitä uudemmat tunnisteet kauppasivun kuvista. 540 nimetöntä markkinaa → 0. Aja skripti uudestaan, kun patch tuo uusia valuuttoja.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

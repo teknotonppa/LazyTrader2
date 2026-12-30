@@ -77,11 +77,20 @@ pub struct SyncSummary {
     pub latest_hour: Option<u64>,
 }
 
-/// Names the league's currencies that have no name yet. Only names found are stored: an id not
-/// matched now is tried again at the next sync (one static-data request), so a better matcher in a
-/// later version names it.
+/// Names the league's currencies that have no name yet, from the game's data in the app; only ids
+/// newer than it take a request (the trade site's static data). Only names found are stored: an id
+/// not matched now is tried again at the next sync, so a later version names it.
 async fn name_new(client: &reqwest::Client, path: &std::path::Path, league: &str) -> Result<(), String> {
-    let missing = store::ids_without_name(&store::open(path).map_err(err)?, league).map_err(err)?;
+    let mut c = store::open(path).map_err(err)?;
+    let (mut found, mut missing) = (Vec::new(), Vec::new());
+    for id in store::ids_without_name(&c, league).map_err(err)? {
+        match names::game_name(&id) {
+            Some(name) => found.push((id, name)),
+            None => missing.push(id),
+        }
+    }
+    store::save_names(&mut c, &found).map_err(err)?;
+    drop(c);
     if missing.is_empty() {
         return Ok(());
     }
