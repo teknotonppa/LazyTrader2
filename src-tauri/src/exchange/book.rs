@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::collections::HashSet;
 
 /// Bumped when the reading changes: saved captures say which parser read them.
-pub const PARSER_VERSION: u32 = 6;
+pub const PARSER_VERSION: u32 = 7;
 
 // Why a read or a row is refused (English; translated in the overlay).
 pub const NOT_FOUND: &str = "Currency Exchange not found: open it and hold Alt before the key.";
@@ -595,6 +595,9 @@ struct RowRead {
     level: Level,
     ratio: Option<String>,
     stock: Option<u64>,
+    /// Whether the ratio, and the stock, passed every check of its own (a vote for it).
+    ratio_sound: bool,
+    stock_sound: bool,
 }
 
 /// Where the number of a "1 : n" ratio starts, when it is a piece of its own (no colon in it):
@@ -741,6 +744,8 @@ fn side_levels(ratios: &[Line], stocks: &[Line], grid: &Grid, place: &SidePlace,
         slots.push(slot as usize);
         levels.push(RowRead {
             y,
+            ratio_sound: row_refused.or(ratio_refused).is_none(),
+            stock_sound: row_refused.or(stock_refused).is_none(),
             ratio: ratio.as_ref().filter(|_| row_refused.is_none() && matches!(ratio_refused, None | Some(RATIO_PLACE))).map(|(text, _)| text.clone()),
             stock: stock.filter(|_| row_refused.is_none() && matches!(stock_refused, None | Some(STOCK_PLACE))),
             level: Level {
@@ -754,16 +759,30 @@ fn side_levels(ratios: &[Line], stocks: &[Line], grid: &Grid, place: &SidePlace,
     }
     for (i, r) in levels.iter_mut().enumerate() {
         if slots.iter().filter(|&&s| s == slots[i]).count() > 1 {
-            *r = RowRead { ratio: None, stock: None, level: Level { rejected: Some(ROW_PLACE.into()), ..r.level.clone() }, ..*r };
+            *r = RowRead { ratio: None, stock: None, ratio_sound: false, stock_sound: false, level: Level { rejected: Some(ROW_PLACE.into()), ..r.level.clone() }, ..*r };
         }
     }
     levels
 }
 
-/// The levels several reads (enlargements) agree on. Rows are matched by place; a row is trusted
-/// when at least `needed` reads give it the very same value and none gives another one, not even
-/// in the half of a row refused for its other half. OCR's misreads differ from one enlargement to
-/// another; agreeing ones are rare.
+/// What the reads of one half of a row (its ratio or its stock) agree on: a value at least `needed`
+/// sound reads give, while none gives another (a misplaced one counts against, never for).
+fn half<T: PartialEq>(reads: impl Iterator<Item = (Option<T>, bool)>, needed: usize) -> Result<T, &'static str> {
+    let given: Vec<(T, bool)> = reads.filter_map(|(v, sound)| v.map(|v| (v, sound))).collect();
+    if given.iter().any(|(v, _)| *v != given[0].0) {
+        return Err(DISAGREE);
+    }
+    if given.iter().filter(|(_, sound)| *sound).count() < needed.max(1) {
+        return Err(READ_ONCE);
+    }
+    given.into_iter().next().map(|(v, _)| v).ok_or(READ_ONCE)
+}
+
+/// The levels several reads (enlargements) agree on. Rows are matched by place; the ratio and the
+/// stock are voted on apart (`half`), as one read often sees only one of them: each is trusted when
+/// at least `needed` reads give it the very same value and none gives another one, and the row when
+/// both are. OCR's misreads differ from one enlargement to another; agreeing ones are rare. A
+/// majority isn't enough: a misread can come back in several reads (206 read 506 in 4 of 12).
 fn vote(reads: Vec<Vec<RowRead>>, pitch: i32, needed: usize) -> Vec<Level> {
     let mut all: Vec<RowRead> = reads.into_iter().flatten().collect();
     all.sort_by_key(|r| r.y);
@@ -774,22 +793,19 @@ fn vote(reads: Vec<Vec<RowRead>>, pitch: i32, needed: usize) -> Vec<Level> {
             _ => rows.push(vec![r]),
         }
     }
-    let key = |l: &Level| (l.ratio.clone(), l.stock, l.tail);
     let mut out = Vec::new();
     for row in rows {
-        let read: Vec<&Level> = row.iter().map(|r| &r.level).filter(|l| l.rejected.is_none()).collect();
-        let Some(&first) = read.first() else {
-            out.push(row[0].level.clone());
-            continue;
-        };
-        let agreeing = read.iter().filter(|l| key(l) == key(first)).count();
-        let contradicted = row.iter().any(|r| r.ratio.as_ref().is_some_and(|x| *x != first.ratio) || r.stock.is_some_and(|s| Some(s) != first.stock));
-        let level = if agreeing < read.len() || contradicted {
-            Level { rejected: Some(DISAGREE.into()), ..first.clone() }
-        } else if agreeing < needed {
-            Level { rejected: Some(READ_ONCE.into()), ..first.clone() }
-        } else {
-            first.clone()
+        let ratio = half(row.iter().map(|r| (r.ratio.clone(), r.ratio_sound)), needed);
+        let stock = half(row.iter().map(|r| (r.stock, r.stock_sound)), needed);
+        let shown = row.iter().map(|r| &r.level).find(|l| l.rejected.is_none()).unwrap_or(&row[0].level);
+        let level = match (ratio, stock) {
+            _ if row.iter().any(|r| r.level.tail != shown.tail) => Level { rejected: Some(DISAGREE.into()), ..shown.clone() },
+            (Ok(ratio), Ok(stock)) => Level { ratio, stock: Some(stock), rejected: None, ..shown.clone() },
+            (ratio, stock) => {
+                let differ = matches!(ratio, Err(DISAGREE)) || matches!(stock, Err(DISAGREE));
+                let why = if differ { DISAGREE.to_string() } else { shown.rejected.clone().unwrap_or(READ_ONCE.into()) };
+                Level { rejected: Some(why), ..shown.clone() }
+            }
         };
         out.push(level);
     }
@@ -907,7 +923,8 @@ pub fn assemble(a: &Anchors, grid: &Grid, c: &Columns, known: &HashSet<String>, 
 }
 
 /// The book from several second-pass reads of the same capture (different enlargements): a row
-/// counts only if two reads agree on it (one, when there is only one read), see `vote`.
+/// counts only if two reads agree on its ratio and two on its stock (one, when there is only one
+/// read), see `vote`.
 /// `reference`: the pair's market price (what is given for one of what is wanted), from the
 /// scanner; without it the book is refused (its prices couldn't be checked). A refused book
 /// refuses every level with its reason: nothing of it is trusted.
@@ -1796,6 +1813,20 @@ mod tests {
         let b = read_all(&[columns(), c, d]);
         assert_eq!(b.available[1].rejected.as_deref(), Some(READ_ONCE));
         assert_eq!(b.available[1].ratio, "1 : 12.39");
+        assert_eq!(accepted(&b.available).len(), 5);
+    }
+
+    #[test]
+    fn ratio_and_stock_may_be_agreed_on_by_different_reads() {
+        // Two reads see row 2's ratio only, two others its stock only: each is read twice.
+        let (mut no_stock, mut no_ratio) = (columns(), columns());
+        no_stock.available_stock[1].text = "1O0x".into();
+        no_ratio.available_ratio[1].text = "1 : 12.3.9".into();
+        let b = read_all(&[no_stock.clone(), no_stock.clone(), no_ratio.clone(), no_ratio.clone()]);
+        assert_eq!(accepted(&b.available)[1], ("1 : 12.39", Some(100), false));
+        // The stock seen by one read only: not trusted.
+        let b = read_all(&[no_stock.clone(), no_stock, no_ratio]);
+        assert!(b.available[1].rejected.is_some());
         assert_eq!(accepted(&b.available).len(), 5);
     }
 

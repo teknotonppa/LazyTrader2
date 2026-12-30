@@ -119,15 +119,15 @@ pub fn read_image(image: &Image, market: &Market) -> Read {
     read_image_with(image, market, READS)
 }
 
-/// How the second pass enlarges a column for the OCR. `READS` uses `Smooth` only; `Pixels` and
-/// `SmoothInverted` are kept for the measurement (`BOOK_READS`), to compare against.
+/// How the second pass enlarges a column for the OCR. `READS` uses `Smooth` and `SmoothInverted`;
+/// `Pixels` is kept for the measurement (`BOOK_READS`), to compare against.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Enlarge {
     /// Each pixel a square (`ocr::read`'s own enlargement). Measurement only.
     Pixels,
     /// Smoothly (bilinear): the thin colon and the 1 keep their shape.
     Smooth,
-    /// Smoothly, then grey with dark text on light. Measurement only.
+    /// Smoothly, then grey with dark text on light: reads some values `Smooth` misses.
     SmoothInverted,
 }
 
@@ -142,7 +142,8 @@ pub enum Shape {
 /// The second pass's reads: a shape, an enlargement and `scale_for`'s scale plus the number (at
 /// least twice); a row counts when two reads agree (`book::assemble_reads`). Chosen by measuring
 /// saved captures.
-/// (21.12.2026, 5 captures at 975 px: 85 % of the levels read, none wrong (parser 6); ~0.2 s a read.)
+/// (30.12.2026, 12 captures, 144 levels: 86 % read, none wrong (parser 7); the smooth ones alone 81 %.
+/// The inverted ones add ~0.7 s in a debug build.)
 const READS: &[(Shape, Enlarge, i32)] = &[
     (Shape::Columns, Enlarge::Smooth, -1),
     (Shape::Columns, Enlarge::Smooth, 0),
@@ -150,6 +151,12 @@ const READS: &[(Shape, Enlarge, i32)] = &[
     (Shape::Rows, Enlarge::Smooth, -1),
     (Shape::Rows, Enlarge::Smooth, 0),
     (Shape::Rows, Enlarge::Smooth, 1),
+    (Shape::Columns, Enlarge::SmoothInverted, -1),
+    (Shape::Columns, Enlarge::SmoothInverted, 0),
+    (Shape::Columns, Enlarge::SmoothInverted, 1),
+    (Shape::Rows, Enlarge::SmoothInverted, -1),
+    (Shape::Rows, Enlarge::SmoothInverted, 0),
+    (Shape::Rows, Enlarge::SmoothInverted, 1),
 ];
 
 /// Each pixel of `image` becomes `s` × `s`, blended with its neighbours (bilinear).
@@ -176,8 +183,8 @@ fn smooth(image: &Image, s: i32) -> Image {
     Image { width: w, height: h, pixels }
 }
 
-/// Grey, dark text on light (the game's light text on a dark panel, turned over). For
-/// `Enlarge::SmoothInverted`: measurement only.
+/// Grey, dark text on light (the game's light text on a dark panel, turned over), for
+/// `Enlarge::SmoothInverted`.
 fn inverted(image: &Image) -> Image {
     let mut pixels = image.pixels.clone();
     for p in pixels.chunks_mut(4) {
