@@ -59,42 +59,52 @@ it("the simple view: the same rule", async () => {
 });
 
 const lastFilters = () => sent[sent.length - 1].query.filters.misc_filters?.filters;
-const choose = async (select: ViewNode, value: string) => { (select.props["onUpdate:modelValue"] as (v: string) => void)(value); await nextTick(); };
+const states = (root: ViewNode) => root.all("button", "state");
+const flush = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); await nextTick(); };
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("the price check starts with every item, in every preset, and keeps the state chosen by hand", async () => {
+// LazyTrader 2: chips instead of lists; each click goes from with or without to Yes, then No.
+it("the price check starts with every item, in every preset, and keeps the state chosen by hand", async () => {
   const item = { ...parseItem(rareGloves)!, mirrored: true };
   const { root, problems, close } = open(TradePanel as Component, { item, league: "Standard" });
-  const selects = root.all("div", "states")[0]!.all("select");
-  expect(selects).toHaveLength(4);
-  await nextTick();
+  expect(states(root).map((b) => b.text)).toEqual(["Corrupted", "Mirrored", "Sanctified", "Fractured"]);
+  await flush();
   expect(lastFilters()).toBeUndefined();
   const presets = root.all("div", "presets")[0]!.all("button");
   expect(presets).toHaveLength(5);
   for (const button of presets) {
     await click(button);
     await click(root.all("button", "primary")[0]!);
+    await flush();
     expect([button.text, lastFilters()]).toEqual([button.text, undefined]);
   }
-  await choose(selects[1]!, "true");
-  await choose(selects[3]!, "false");
+  const before = sent.length;
+  await click(states(root)[1]!);
+  await click(states(root)[3]!);
+  await click(states(root)[3]!);
+  expect(states(root).map((b) => b.text)).toEqual(["Corrupted", "Mirrored: Yes", "Sanctified", "Fractured: No"]);
+  expect(sent.length).toBe(before);
   await click(presets[1]!);
   await click(root.all("button", "primary")[0]!);
+  await flush();
   expect(lastFilters()).toEqual({ mirrored: { option: "true" }, fractured_item: { option: "false" } });
+  // No result: each can be dropped, and a third click goes back to with or without.
+  expect(root.all("div", "loosen")[0]!.text).toContain("Mirrored: Yes");
+  await click(states(root)[3]!);
+  expect(states(root)[3]!.text).toBe("Fractured");
   expect(problems).toEqual([]);
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("a gem: Corrupted ones are in too, and can be filtered by hand", async () => {
+it("a gem: Corrupted ones are in too, and can be filtered by hand", async () => {
   const gem = parseItem("Item Class: Skill Gems\nRarity: Gem\nRepulsion\n--------\nLevel: 13\n--------\nCorrupted")!;
   const { root, problems, close } = open(TradePanel as Component, { item: gem, league: "Standard" });
-  await nextTick();
+  await flush();
   expect(lastFilters()).toEqual({ gem_level: { min: 13, max: 13 } });
-  const selects = root.all("div", "states")[0]!.all("select");
-  expect(selects).toHaveLength(1);
-  await choose(selects[0]!, "false");
+  expect(states(root)).toHaveLength(1);
+  await click(states(root)[0]!);
+  await click(states(root)[0]!);
   await click(root.all("button", "primary")[0]!);
+  await flush();
   expect(lastFilters()).toEqual({ gem_level: { min: 13, max: 13 }, corrupted: { option: "false" } });
   expect(problems).toEqual([]);
   close();

@@ -62,6 +62,19 @@ describe("overlay close button", () => {
     expect(refitted).toBeLessThan(overlayRust.indexOf("generation.fetch_add(1, Ordering::SeqCst) + 1"));
   });
 
+  it("another view or a new size never opens it again either (LazyTrader 2)", () => {
+    // Only an item, a screen read, the order book or coming back from the options opens the overlay.
+    const opens = [...overlayView.matchAll(/(?<![\w.])show\(([^()]*)\)/g)].map((m) => m[1]!);
+    expect(opens.filter((args) => args.includes("onlyShown: true"))).toHaveLength(2);
+    expect(overlayView).toMatch(/if \(!shown\.value\) return;[^\n]*\n\s*if \(detached\.value\) await onLayout\(\);\n\s*else await show\(false, undefined, \{ onlyShown: true \}\);/);
+    expect(overlayView).toContain("if (!how.refit && !how.onlyShown) opening = true;");
+    expect(overlayRust).toMatch(/if how\.only_shown && !already_shown \{\s*return Ok\(\(\)\);/);
+    // Rust leaves before the window is shown.
+    const left = overlayRust.indexOf("if how.only_shown {"), shownAt = overlayRust.indexOf("ShowWindow(hwnd, SW_SHOWNOACTIVATE)");
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(shownAt);
+  });
+
   it("Advanced Trading and Crafting stay wherever the mouse goes, whatever opened them", () => {
     expect(overlayView.match(/stays: advancedView\.value/g)).toHaveLength(3);
     expect(overlayRust).toContain("stays: anchor.sticky || state.stays.load(Ordering::SeqCst)");

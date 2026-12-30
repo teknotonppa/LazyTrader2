@@ -1,0 +1,25 @@
+Item Class: Body Armours
+Rarity: Unique
+Tetzlapokal's Desire
+Votive Raiment
+--------
+Energy Shield: 199 (augmented)
+--------
+Requires: Level 33, 54 Int
+--------
+Sockets: S 
+--------
+Item Level: 80
+--------
+{ Unique Modifier — Energy Shield }
+140(100-150)% increased Energy Shield
+{ Unique Modifier — Attribute }
++25(20-30) to Strength
+{ Unique Modifier — Attribute }
++22(20-30) to Intelligence
+{ Unique Modifier — Chaos, Resistance }
++23(17-23)% to Chaos Resistance
+{ Unique Modifier }
+Life Recharges — Unscalable Value
+--------
+A faith born of flesh.

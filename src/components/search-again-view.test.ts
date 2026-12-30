@@ -22,6 +22,7 @@ const { default: TradePanel } = await import("./TradePanel.vue");
 const { default: AdvancedTrading } = await import("./AdvancedTrading.vue");
 const { readItem } = await import("../mod-data");
 const { errorText, waitEnd } = await import("../item/listing");
+const { clearSearches } = await import("../item/search-cache");
 
 beforeAll(() => { vi.stubGlobal("document", { activeElement: null }); });
 afterAll(() => { vi.unstubAllGlobals(); });
@@ -35,6 +36,7 @@ const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve()
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  clearSearches();
   calls.invoke.mockReset();
   search = () => found;
   status = false;
@@ -60,8 +62,7 @@ async function open(view: Component, more: object = {}) {
 }
 const age = (root: ViewNode) => root.all("p", "search-age")[0]?.text ?? "";
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check: a reused result says its age, and only Refresh sends the search again", async () => {
+it("price check: a reused result says its age, and only Refresh sends the search again", async () => {
   search = ({ fresh }) => (fresh ? found : { ...found, age: 45 });
   const { root, problems, close } = await open(TradePanel as Component);
   expect(searches()).toEqual([false]);
@@ -77,17 +78,16 @@ it.skip("price check: a reused result says its age, and only Refresh sends the s
   await flush();
   expect(searches()).toEqual([false, true]);
   expect(age(root)).toContain("Searched 0 s ago.");
-  // The Search button may reuse.
+  // LazyTrader 2: the Search button always asks the trade site too.
   await click(root.all("button", "primary")[0]!);
   await flush();
-  expect(searches()).toEqual([false, true, false]);
+  expect(searches()).toEqual([false, true, true]);
   expect(problems).toEqual([]);
   close();
   expect(vi.getTimerCount()).toBe(0);
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check: changed ticks send nothing, and have to be searched rather than refreshed", async () => {
+it("price check: changed ticks send nothing, and have to be searched rather than refreshed", async () => {
   const { root, close } = await open(TradePanel as Component);
   expect(root.all("button", "search-refresh")).toHaveLength(1);
   await click(root.all("button").find((b) => b.text === "Tick all")!);
@@ -95,6 +95,32 @@ it.skip("price check: changed ticks send nothing, and have to be searched rather
   expect(searches()).toEqual([false]);
   expect(root.all("button", "search-refresh")).toHaveLength(0);
   expect(root.text).toContain("ticks changed: search again");
+  close();
+});
+
+it("price check: the same item opened again shows its prices with their age, and sends nothing (LazyTrader 2)", async () => {
+  const first = await open(TradePanel as Component);
+  expect(age(first.root)).toContain("Searched 0 s ago.");
+  first.close();
+  vi.advanceTimersByTime(30_000);
+  const again = await open(TradePanel as Component);
+  expect(age(again.root)).toContain("Same search as 30 s ago: result reused, nothing sent.");
+  expect(searches()).toEqual([false]);
+  again.close();
+});
+
+it("price check: Refresh keeps what the search was loosened by, and its Undo (LazyTrader 2)", async () => {
+  search = () => ({ ...found, total: 2, result: ["a", "b"] });
+  const { root, close } = await open(TradePanel as Component);
+  await flush();
+  const note = () => root.all("p", "loosened").map((p) => p.text);
+  expect(note()).toHaveLength(1);
+  const before = note();
+  const sent = searches().length;
+  await click(root.all("button", "search-refresh")[0]!);
+  await flush();
+  expect(searches().slice(sent)).toEqual([true]);
+  expect(note()).toEqual(before);
   close();
 });
 

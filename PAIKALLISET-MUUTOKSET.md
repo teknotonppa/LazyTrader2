@@ -91,6 +91,41 @@ versioon on muutettu ja miksi.
   Armour to elemental on lisäksi `IMPORTANT_MODS`issa: Similar ruksaa sen aina, tierin alarajasta. Testi: `trade.test.ts`.
 - **29.12.2026: trade-sivun hakuraja näkyy taas laskurina** ("try again in 42 s"): 0.3.50-yhdistämisen jälkeen
   hintapaneeli näytti raa'an koodin `until:1798…`. Paneeli käyttää nyt tekijän `TradeError.vue`:ta. Testi: `search-again-view.test.ts`.
+- **29.12.2026: tunnistamattoman uniquen vaihtoehdoista näkyy kuva** ("Uniques it can be"): pelissä kuva on oikea jo
+  ennen tunnistamista, joten vertaamalla näkee, kumpi se on. Kuvaosoitteet `src/data/unique-icons.json` (450 uniquea 527:stä,
+  muilla "?"), tehdään skriptillä `scripts/build-unique-icons.mjs` (lähde Exiled Exchange 2). Kuvat ladataan
+  web.poecdn.comista, joka oli jo sallittu. Uuden patchin jälkeen aja skripti uudestaan. Testi: `unidentified-view.test.ts`.
+  Käyttäjä 30.12.2026: kuva täsmäsi pelissä.
+- **30.12.2026: uniquen Price-nappi hakee tunnistamattomien hinnan** (tekijällä tunnistettujen): trade-sivu löytää
+  tunnistamattomat myös nimellä (kokeiltu: Sire of Shards 125 kpl, kuvat oikein). Paluunappi on "Back to all unidentified".
+  Testit: `possible-uniques.test.ts`, `unidentified-view.test.ts`.
+- **30.12.2026: haun ikä ja Refresh-nappi hintapaneelissa** (tekijän 0.3.47, `SearchAge.vue`): tulosten yllä lukee
+  "Searched 20 s ago." tai "Same search as 45 s ago: result reused, nothing sent.", ja Refresh hakee saman uudestaan
+  (piilossa, kun ruksit ovat muuttuneet). Löysennetyn haun huomautus ja Undo säilyvät. Meidän sääntö pidettiin: oma
+  "Search prices" kysyy aina trade-sivulta (tekijällä se voi näyttää tallessa olevan). Testit: `search-again-view.test.ts`.
+- **30.12.2026: listausten järjestäminen modirivillä** (tekijän 0.3.49): avatun listauksen modiriviä painamalla suurin
+  arvo ensin, uudestaan pienin ensin, kolmannella takaisin hintajärjestykseen; joka painallus on uusi haku. Kun järjestys
+  ei ole hinta, Top 5 -arvio, oma sija ja "Not worth listing" ovat piilossa ja jokainen listaus on omalla rivillään.
+  Testit: `listing-sort-view.test.ts`.
+- **30.12.2026: hintaikkuna ei pompi haun aikana**: tulosten korkeus pidetään, kunnes vastaus on valmis (`held` TradePanelissa),
+  vanhat hinnat himmennetään, ensimmäinen haku näyttää yhden rivin ja kasvaa kerran, hitaan sivun huomautus on napissa.
+  Tunnistamattoman uniquen selite on listan alla, pitkä varoitus otsikon tooltipissä. Testi: `unidentified-view.test.ts`.
+- **30.12.2026: uniquen summat, puolustusarvot ja DPS näyttävät rollien vaihteluvälin** ("total to Strength: 25 (20–30)"),
+  ja liukusäätimen päät ovat sen mukaiset (`rolls` TradeRow:ssa). Ennen oikea pää oli aina esineen oma arvo, joten
+  jokainen rolli näytti parhaalta. Hakuun menevät luvut eivät muuttuneet. Testi: `unique-rolls.test.ts`.
+- **30.12.2026: tunnistamattoman uniquen näkymä hinta edellä** (`compact` TradePanelissa): hinta kuvan vieressä ylimpänä,
+  napit sen alla. Yksi mahdollinen unique on valittu valmiiksi (haku nimellä); useista valitaan painamalla kuvaa
+  (uudestaan = kaikki). "Identified prices" hakee tunnistettujen hinnat (`asIdentified`). Selitteet tooltipissä,
+  ruksattavat piilossa aluksi, Search prices näkyy vain tarvittaessa. Testi: `unidentified-view.test.ts`.
+- **30.12.2026: Corrupted/Mirrored/Sanctified/Fractured-valinnat hintapaneelissa** (tekijän 0.3.36, meillä chipit valikoiden
+  sijaan): painallus vaihtaa kaikki → Yes → No. Aluksi mikään ei rajaa; valinta säilyy presetin vaihdossa ja nollautuu
+  uudella esineellä. Gemillä vain Corrupted. Testi: `omens-and-states-view.test.ts`.
+- **30.12.2026: suljettu overlay ei välähdä takaisin**: tekijä korjasi sisällön koon muutokset 23.12.; näkymän vaihto
+  (Advanced Crafting/Trading) ja ikkunan koon muutos reunasta pyysivät yhä tavallista avaamista. Nyt ne pyytävät
+  `onlyShown`, eikä Rust (`show_overlay`, `next_watch`) näytä sillä ikkunaa. Testit: `overlay-close.test.ts`, `overlay.rs`.
+- **30.12.2026: pohjat nimen tooltipissä hintapaneelissa** (tekijän 0.3.47): hiiri esineen nimen päällä näyttää saman
+  lajin pohjat, oma merkittynä, kuten modinäkymässä. Testi: `bases-tooltip-view.test.ts`.
+- **Käännökset**: LazyTrader 2:n omat 199 tekstiä myös espanjaksi, venäjäksi, koreaksi ja perinteiseksi kiinaksi (`src/i18n-es.ts`, `i18n-ru.ts`, `i18n-ko.ts`, `i18n-zh-Hant.ts`, lohko "LazyTrader 2's own texts"). `i18n-sources.test.ts`:n kolme ohitettua testiä ovat taas päällä.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.
@@ -160,7 +195,7 @@ versioon on muutettu ja miksi.
    - **Haun tila ja välimuisti** (1.0.3): nappi kertoo "Searching…" / "Fetching listings…", ja
      jos trade-sivu vastaa yli 3 s, napin alle tulee "The trade site is answering slowly…"
      (`timed` TradePanelissa). Saman itemin automaattinen haku (sama liiga, rastit ja listausmäärä)
-     minuutin sisällä näytetään tallesta ilman pyyntöjä (`search-cache.ts`, merkintä "· saved");
+     minuutin sisällä näytetään tallesta ilman pyyntöjä (`search-cache.ts`, merkintä "· saved", 30.12.2026 alkaen haun ikä);
      oma "Search prices" kysyy aina trade-sivulta. Syy: trade-sivu vastasi 19.12. noin 5 s per
      pyyntö (mitattu, ei rajoitusta päällä), eli hinnan haku kesti noin 10 s.
    - **Oma User-Agent** (1.0.3): trade-sivu, poe.ninja ja GitHub saavat

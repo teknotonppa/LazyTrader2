@@ -19,15 +19,13 @@ it("beta English-only texts are listed once and have no translation yet", () => 
 });
 const unescape = (text: string) => text.replace(/\\(.)/g, "$1");
 
-// LazyTrader 2: its own texts are in English and French only so far (the other languages fall back to English). Next: docs/lazytrader/seuraavaksi.md.
 
-it.skip.each([["Spanish", ES], ["Russian", RU], ["Korean", KO], ["Chinese", ZH_HANT]] as const)("French and %s translate the same texts", (_, texts) => {
+it.each([["Spanish", ES], ["Russian", RU], ["Korean", KO], ["Chinese", ZH_HANT]] as const)("French and %s translate the same texts", (_, texts) => {
   expect([...FR].filter((k) => !(k in texts))).toEqual([]);
   expect(Object.keys(texts).filter((k) => !FR.has(k))).toEqual([]);
 });
 
-// LazyTrader 2: its own texts are in English and French only so far (the other languages fall back to English). Next: docs/lazytrader/seuraavaksi.md.
-it.skip("every text written in a t() of the interface has a version in each language", () => {
+it("every text written in a t() of the interface has a version in each language", () => {
   const files = import.meta.glob(["./**/*.vue", "./**/*.ts", "!./**/*.test.ts", "!./i18n*.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const texts: string[] = [];
   for (const source of Object.values(files)) {
@@ -127,8 +125,7 @@ it("feature descriptions and literal help steps are translated in each language"
 });
 
 // The options' lists of shortcuts, modes, sections and choices: their texts reach t() through data too.
-// LazyTrader 2: its own texts are in English and French only so far (the other languages fall back to English). Next: docs/lazytrader/seuraavaksi.md.
-it.skip("every name, label and help written in the data of a component is translated", () => {
+it("every name, label and help written in the data of a component is translated", () => {
   const files = import.meta.glob(["./components/*.vue", "./views/*.vue", "./shortcuts.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const texts: string[] = [];
   for (const source of Object.values(files)) for (const m of source.matchAll(/(?<![\w-])(?:name|label|help|title|text):\s*"((?:\\.|[^"\\])+)"/g)) if (!m[1]!.startsWith("#")) texts.push(unescape(m[1]!));

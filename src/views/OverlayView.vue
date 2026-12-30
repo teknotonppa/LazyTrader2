@@ -225,8 +225,8 @@ let autoResizeUntil = 0;
 const markAutoResize = () => (autoResizeUntil = performance.now() + 600);
 /** Where the app last put the overlay, to tell whether the user's resize moved it. */
 let placedAt: { x: number; y: number } | null = null;
-/** refit: only the content changed; inPlace: the window stays where it is. stays: moving the mouse away doesn't close it. */
-interface How { refit?: boolean; inPlace?: boolean }
+/** onlyShown: at its usual place, but never opened by it: one closed meanwhile stays closed (LazyTrader 2). refit: only the content changed; inPlace: the window stays where it is. stays: moving the mouse away doesn't close it. */
+interface How { refit?: boolean; inPlace?: boolean; onlyShown?: boolean }
 /** Being opened, and not placed yet: a change of content that overtakes the opening opens it in its stead. */
 let opening = false;
 async function fitWindow(contentWidth: number, contentHeight: number, how: How, ticket = lifetime.ticket(), ocrSession?: number) {
@@ -247,7 +247,7 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   const ticket = lifetime.open();
   if (!lifetime.current(ticket)) return;
   shown.value = true;
-  if (!how.refit) opening = true;
+  if (!how.refit && !how.onlyShown) opening = true;
   if (pinned.value) {
     opening = false;
     // Pinned: keep the user's position, size and layout (the backend ignores the size).
@@ -299,7 +299,7 @@ function onResize() {
     const pos = await getCurrentWindow().outerPosition();
     if (!lifetime.current(ticket)) return;
     if (detached.value || !placedAt || pos.x !== placedAt.x || pos.y !== placedAt.y) await invoke("remember_overlay_position");
-    if (!detached.value && shown.value) await show();
+    if (!detached.value && shown.value) await show(false, undefined, { onlyShown: true });
   }, 400);
 }
 
@@ -878,8 +878,9 @@ async function leaveAdvanced() {
 /** Their width differs from the other views'; pinned, the window stays the user's. */
 async function refit() {
   await nextTick();
+  if (!shown.value) return; // Closed meanwhile.
   if (detached.value) await onLayout();
-  else await show();
+  else await show(false, undefined, { onlyShown: true });
 }
 
 /** Magnifier: the price check instead of the mods, and back. */

@@ -42,9 +42,7 @@ const titles = (view: Component, text: string) => {
   return found;
 };
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-
-it.skip.each([["magic", magicHelm, "Gladiatorial Helm"], ["normal", normalFlask, ""], ["rare", rareBoots, ""], ["unique", uniqueHelmet, ""], ["Spanish", rareDaggerEs, ""]])("%s item: the same list in both views", (_, text, base) => {
+it.each([["magic", magicHelm, "Gladiatorial Helm"], ["normal", normalFlask, ""], ["rare", rareBoots, ""], ["unique", uniqueHelmet, ""], ["Spanish", rareDaggerEs, ""]])("%s item: the same list in both views", (_, text, base) => {
   const list = basesTooltip(readItem(text)!, modData);
   expect(list.split("\n").length).toBeGreaterThan(2);
   expect(list.split("\n").filter((l) => l.includes("◀"))).toHaveLength(1);

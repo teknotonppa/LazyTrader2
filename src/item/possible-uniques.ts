@@ -1,6 +1,8 @@
 // The uniques an unidentified unique can be: those the trade site's own list names on its base
 // (src/data/trade-data.json, scripts/build-trade-data.mjs). Which one it is stays hidden in the game.
 import tradeData from "../data/trade-data.json";
+import uniqueIcons from "../data/unique-icons.json";
+import { CDN } from "./currency";
 import type { ParsedItem } from "./parser";
 import type { TradeRows } from "./trade";
 
@@ -12,6 +14,13 @@ export interface PossibleUnique {
 }
 /** The day the site's list was read ("2026-12-23"). */
 export const UNIQUES_READ_ON: string = tradeData.fetchedAt;
+
+/** A unique's picture on the official CDN (LazyTrader 2, scripts/build-unique-icons.mjs): the game shows
+ * it on an unidentified one too, so it tells which one it is. Undefined when it isn't known. */
+export function uniqueIcon(name: string): string | undefined {
+  const path = (uniqueIcons as Record<string, string>)[name];
+  return path && CDN + path;
+}
 
 /** On 29 weapon bases the site's list has a unique of this name: an unfinished one, left out.
  * A few copies are listed, at 999 Divine Orbs and more (27 December 2026). */

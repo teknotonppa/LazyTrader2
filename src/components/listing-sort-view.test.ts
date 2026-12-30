@@ -20,6 +20,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 const { default: TradePanel } = await import("./TradePanel.vue");
 const { default: AdvancedTrading } = await import("./AdvancedTrading.vue");
 const { readItem } = await import("../mod-data");
+const { clearSearches } = await import("../item/search-cache");
 
 beforeAll(() => { vi.stubGlobal("document", { activeElement: null }); });
 afterAll(() => { vi.unstubAllGlobals(); });
@@ -32,6 +33,7 @@ const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve()
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  clearSearches();
   calls.invoke.mockReset();
   search = () => ({ id: "s1", total: 3, result: answers.map((a) => a.id) });
   calls.invoke.mockImplementation(async (command: string, args: any) => {
@@ -68,8 +70,7 @@ async function openFirst(root: ViewNode) {
   await flush();
 }
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check: highest first, lowest first, then by price again without a request", async () => {
+it("price check: highest first, lowest first, then by price again without a request", async () => {
   const { root, problems, close } = await open(TradePanel as Component);
   expect(sent()).toEqual([{ price: "asc" }]);
   expect(lines(root)).toHaveLength(0);
@@ -106,14 +107,14 @@ it.skip("price check: highest first, lowest first, then by price again without a
   expect(note(root)).toBe("");
   expect(line(root, "Adds").props["aria-pressed"]).toBe(false);
   // The eye still works, and the house stays away while travel is off.
-  expect(root.all("button", "see").length).toBe(3);
+  // LazyTrader 2: by price, a seller's listings share a row.
+  expect(root.all("button", "see").length).toBe(1);
   expect(root.all("button", "travel")).toHaveLength(0);
   expect(problems).toEqual([]);
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check: a property sorts by what the site counts; Back to price order after 2 minutes searches again", async () => {
+it("price check: a property sorts by what the site counts; Back to price order after 2 minutes searches again", async () => {
   const { root, close } = await open(TradePanel as Component);
   await openFirst(root);
   await click(line(root, "Fire Damage:"));
@@ -129,8 +130,7 @@ it.skip("price check: a property sorts by what the site counts; Back to price or
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check: no other search while one is on its way", async () => {
+it("price check: no other search while one is on its way", async () => {
   const { root, close } = await open(TradePanel as Component);
   await openFirst(root);
   let answer!: (value: unknown) => void;
@@ -148,8 +148,7 @@ it.skip("price check: no other search while one is on its way", async () => {
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check: a refused search keeps the listings and their order, said as before", async () => {
+it("price check: a refused search keeps the listings and their order, said as before", async () => {
   const { root, close } = await open(TradePanel as Component);
   await openFirst(root);
   search = () => { throw "Trade site: Invalid query"; };
@@ -166,8 +165,7 @@ it.skip("price check: a refused search keeps the listings and their order, said 
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check: an empty answer still says the order and goes back by price", async () => {
+it("price check: an empty answer still says the order and goes back by price", async () => {
   const { root, close } = await open(TradePanel as Component);
   await openFirst(root);
   search = () => ({ id: "s3", total: 0, result: [] });
@@ -179,20 +177,22 @@ it.skip("price check: an empty answer still says the order and goes back by pric
   await flush();
   // The price answer of the first search, reused.
   expect(sent()).toHaveLength(2);
-  expect(root.all("button", "see")).toHaveLength(3);
+  // LazyTrader 2: by price, a seller's listings share a row.
+  expect(root.all("button", "see")).toHaveLength(1);
   close();
 });
 
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("price check: a new item is searched by price, and nothing of the last one is reused", async () => {
+it("price check: a new item's prices are by price again", async () => {
   const { root, close } = await open(TradePanel as Component);
   await openFirst(root);
   await click(line(root, "Adds"));
   await flush();
   item.value = readItem(rareGloves.replace("Item Level: ", "Item Level: 1"));
   await flush();
-  expect(sent()).toEqual([{ price: "asc" }, { [FIRE]: "desc" }, { price: "asc" }]);
+  // LazyTrader 2: the very same search of a moment ago is reused, whatever the item (search-cache.ts).
+  expect(sent()).toEqual([{ price: "asc" }, { [FIRE]: "desc" }]);
   expect(note(root)).toBe("");
+  expect(root.all("p", "search-age")[0]!.text).toContain("result reused, nothing sent");
   close();
 });
 
@@ -240,8 +240,7 @@ it("Advanced Trading: a refused order puts the menu back on the listings' order"
 });
 
 const DIAMOND = "Item Class: Jewels\nRarity: Unique\nDiamond\n--------\nItem Level: 82\n--------\nUnidentified";
-// LazyTrader 2: LazyPoe2's own price check panel (0.3.47–0.3.50); ours is kept, this comes over step by step (docs/lazytrader/seuraavaksi.md).
-it.skip("an unidentified unique: a possible unique's prices sort the same way, and back to the item's own prices sends nothing", async () => {
+it("an unidentified unique: a possible unique's prices sort the same way, and back to the item's own prices sends nothing", async () => {
   const { root, problems, close } = await open(TradePanel as Component, {}, DIAMOND);
   const lastSearch = () => calls.invoke.mock.calls.filter(([c]) => c === "trade_search").pop()![1] as any;
   const mega = root.all("section", "uniques")[0]!.all("li").find((li) => li.text.includes("Megalomaniac"))!.all("button")[0]!;
@@ -253,7 +252,7 @@ it.skip("an unidentified unique: a possible unique's prices sort the same way, a
   expect(lastSearch().query.query.name).toBe("Megalomaniac");
   expect(lastSearch().query.sort).toEqual({ [FIRE]: "desc" });
   expect(note(root)).toContain("highest first");
-  await click(root.all("button").find((b) => b.text.trim() === "Back to the unidentified item")!);
+  await click(root.all("button").find((b) => b.text.trim() === "Back to all unidentified")!);
   await flush();
   expect(sent()).toHaveLength(3);
   expect(note(root)).toBe("");

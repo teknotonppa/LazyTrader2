@@ -37,8 +37,10 @@ export interface TradeOptions {
   maxRequiredLevel?: number;
   /** Unidentified items only: the lowest tier shown on them; set in the panel. */
   minUnidentifiedTier?: number;
-  /** An unidentified unique: identified copies of this unique instead; chosen in the panel. */
+  /** An unidentified unique: unidentified copies of this unique only (LazyTrader 2; LazyPoe2: identified ones); chosen in the panel. */
   asUnique?: PossibleUnique;
+  /** With `asUnique`: its identified copies instead of the unidentified ones. */
+  asIdentified?: boolean;
   /** Each value is searched from this share of the item's, in percent: 100 = the exact value. */
   minPercent: number;
   /** Which listings (the trade site's "status"); Instant Buyout by default. */
@@ -337,6 +339,8 @@ export interface TradeRow {
   negative?: boolean;
   /** The tier's roll range, for a modifier from the advanced copy. */
   range?: [number, number];
+  /** A unique's total, defence or DPS (LazyTrader 2): its lowest and highest value over the unique's rolls. */
+  rolls?: [number, number];
   /** The lowest value of the same tiers: a modifier's tier floor, a total's from its modifiers' floors. */
   floor?: number;
   tier?: number;
@@ -538,6 +542,24 @@ interface StatLine {
   single?: boolean;
   /** A "reduced" line searched as a negative "increased". */
   reduced?: boolean;
+}
+
+/** A line's lowest and highest roll (its value when it isn't rolled). */
+function rollsOf(x: StatLine): [number, number] {
+  if (!x.range) return [x.value, x.value];
+  const ends = x.range.map((n) => (x.reduced ? -n : n));
+  return [Math.min(...ends, x.value), Math.max(...ends, x.value)];
+}
+const isRolled = (x: StatLine) => rollsOf(x)[0] !== rollsOf(x)[1];
+/**
+ * A value made of a base and `flat` lines, raised by the "increased" ones, at one end of the rolls
+ * (0 lowest, 1 highest). `now`: all its increased as it is, runes too; `each`: what 1 of a flat line
+ * adds before them (quality, attacks per second).
+ */
+function atRolls(value: number, end: 0 | 1, flat: StatLine[], increased: StatLine[], now: number, each: number): number {
+  if (100 + now <= 0) return value;
+  const shift = (list: StatLine[]) => list.reduce((sum, x) => sum + rollsOf(x)[end] - x.value, 0);
+  return ((value * 100) / (100 + now) + shift(flat) * each) * ((100 + now + shift(increased)) / 100);
 }
 
 /** A tablet's "10 uses remaining": the trade site lists the singular text only. */
@@ -850,6 +872,22 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       if (dps.chaos > 0) parts.push({ label: "chaos", value: round(dps.chaos) });
       if (total) total.detail = parts;
     }
+    // What the unique's rolls make of them (LazyTrader 2).
+    if (unique && [...physical, ...elemental].some(isRolled)) {
+      const increased = dmg(/^#% (?:increased|reduced) physical damage$/), added = dmg(/^adds # to # physical damage$/);
+      const sum = (list: StatLine[]) => list.reduce((n, x) => n + x.value, 0);
+      const perSecond = item.weapon!.attacksPerSecond;
+      const ends = ([0, 1] as const).map((end) => {
+        const faster = (100 + speed.reduce((n, x) => n + rollsOf(x)[end], 0)) / (100 + sum(speed));
+        const p = atRolls(dps.physicalAtQ20 ?? dps.physical, end, added, increased, sum(increased), perSecond * (q20 ? 1.2 : (100 + (item.quality ?? 0)) / 100)) * faster;
+        const e = atRolls(dps.elemental, end, dmg(/^adds # to # (?:fire|cold|lightning) damage$/), [], 0, perSecond) * faster;
+        return { "w-pdps": p, "w-edps": e, "w-dps": p + e + dps.chaos * faster } as Record<string, number>;
+      });
+      for (const row of rows) {
+        const low = ends[0]![row.key], high = ends[1]![row.key];
+        if (low !== undefined && high !== undefined) row.rolls = [Math.floor(low * 10 + 1e-6) / 10, Math.ceil(high * 10 - 1e-6) / 10];
+      }
+    }
     // The weapon's own speed, base and modifiers together: unticked at first (the DPS has it already),
     // for builds that need a speed. Not linked to the attack speed modifier, so it never ticks it.
     const aps = item.weapon?.attacksPerSecond;
@@ -901,9 +939,15 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
         value: Math.round(value),
         ...(canQuality ? { note: "Q20", now: Math.round(shown) } : {}),
       };
+      const increasedNow = increasedDefence(item, d.word, data);
+      if (unique && parts.some(isRolled)) {
+        const flat = parts.filter((x) => DEFENCE_FLAT.test(x.english)), increased = parts.filter((x) => DEFENCE_INCREASE.test(x.english));
+        const at = (end: 0 | 1) => Math.round(atRolls(value, end, flat, increased, increasedNow, canQuality ? 1.2 : (100 + quality) / 100));
+        row.rolls = [at(0), at(1)];
+      }
       linkTo(row, parts);
       rows.push(row);
-      runeDefences.push({ key: row.key, value, now: shown, increasedNow: increasedDefence(item, d.word, data) });
+      runeDefences.push({ key: row.key, value, now: shown, increasedNow });
     }
   }
   // Empty rune sockets of an armour piece: Iron Runes raise its defences (LazyTrader 2), on the
@@ -927,6 +971,13 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       totals.set(p.id, t);
     }
   }
+  /** A unique's total over its rolls (LazyTrader 2); undefined when nothing in it is rolled. */
+  const totalRolls = (t: { parts: StatLine[] }, id: string): [number, number] | undefined => {
+    if (!unique || !t.parts.some(isRolled)) return undefined;
+    const at = (end: 0 | 1) =>
+      round(t.parts.reduce((sum, x) => sum + rollsOf(x)[end] * (pseudoTargets(x.english, false).find((p) => p.id === id)?.times ?? 1), 0));
+    return [at(0), at(1)];
+  };
   // Life or Mana from attributes alone: no total row, the item has no Life or Mana of its own.
   for (const [id, t] of totals) if (!t.direct) totals.delete(id);
   // Any element (LazyTrader 2): as many elemental resistances as the item, each from its weakest
@@ -938,6 +989,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   if (elementIds.length && (options.resistances ?? "any") === "any") {
     const each = elementIds.map((id) => totals.get(id)!);
     const parts = [...new Set(each.flatMap((t) => t.parts))];
+    const rolled = elementIds.map((id, i) => totalRolls(each[i]!, id) ?? [each[i]!.value, each[i]!.value]);
     elementIds.forEach((id) => totals.delete(id));
     const id = "pseudo.pseudo_total_elemental_resistance";
     const n = elementIds.length;
@@ -951,10 +1003,13 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       value: round(Math.min(...each.map((t) => t.value))),
       floor: round(Math.min(...each.map((t) => t.floor))),
     };
+    if (unique && parts.some(isRolled)) elemental.rolls = [Math.min(...rolled.map((r) => r[0]!)), Math.min(...rolled.map((r) => r[1]!))];
     linkTo(elemental, parts);
   }
   for (const [id, t] of totals) {
     const row: TradeRow = { key: `t-${id}`, group: "total", label: t.label, target: { kind: "stat", id }, value: round(t.value), floor: round(t.floor) };
+    const rolls = totalRolls(t, id);
+    if (rolls) row.rolls = rolls;
     linkTo(row, t.parts);
     rows.push(row);
   }
@@ -1016,6 +1071,8 @@ export function inputStep(r: TradeRow): number {
  */
 export function withRunes(found: TradeRows, item: ParsedItem, choice: RuneChoice | undefined): TradeRows {
   if (!choice || !found.runes) return found;
+  // The runes' part of a value is the same whatever the unique's "increased" rolled.
+  const moved = (r: TradeRow, value: number) => (r.rolls ? { rolls: r.rolls.map((n) => round(n + value - r.value)) as [number, number] } : {});
   const added = found.runes.added ? ` + ${found.runes.added}× Artificer's Orb` : "";
   const label = `${choice.count}× ${choice.rune.name}${added}`;
   if (found.runes.kind === "armour") {
@@ -1024,7 +1081,8 @@ export function withRunes(found: TradeRows, item: ParsedItem, choice: RuneChoice
     const rows = found.rows.map((r) => {
       const d = by.get(r.key);
       if (!d || 100 + d.increasedNow <= 0) return r;
-      return { ...r, value: Math.round((d.value * (100 + d.increasedNow + more)) / (100 + d.increasedNow)), runes: label, now: d.now };
+      const value = Math.round((d.value * (100 + d.increasedNow + more)) / (100 + d.increasedNow));
+      return { ...r, value, ...moved(r, value), runes: label, now: d.now };
     });
     return { ...found, rows };
   }
@@ -1033,8 +1091,8 @@ export function withRunes(found: TradeRows, item: ParsedItem, choice: RuneChoice
   if (!now || !next) return found;
   const atQ20 = (d: WeaponDps) => d.physicalAtQ20 ?? d.physical;
   const rows = found.rows.map((r) => {
-    if (r.key === "w-pdps") return { ...r, value: round(atQ20(next)), runes: label, now: round(now.physical) };
-    if (r.key === "w-dps") return { ...r, value: round(next.total - next.physical + atQ20(next)), runes: label, now: round(now.total) };
+    if (r.key === "w-pdps") return { ...r, value: round(atQ20(next)), ...moved(r, round(atQ20(next))), runes: label, now: round(now.physical) };
+    if (r.key === "w-dps") return { ...r, value: round(next.total - next.physical + atQ20(next)), ...moved(r, round(next.total - next.physical + atQ20(next))), runes: label, now: round(now.total) };
     return r;
   });
   return { ...found, rows };
@@ -1254,11 +1312,11 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   const status = SALE_TYPES.some((s) => s.id === options.saleType) ? options.saleType : DEFAULT_TRADE_OPTIONS.saleType;
   const states = { ...startStates(), ...options.states };
   const asked: [string, object][] = ITEM_STATES.filter((s) => states[s.id] !== "any").map((s) => [s.id, { option: states[s.id] }]);
-  // Said in the search too, so that every price shown is really of an identified copy.
-  if (asUnique) asked.push(["identified", { option: "true" }]);
-  else if (item.unidentified) {
-    asked.push(["identified", { option: "false" }]);
-    if (options.minUnidentifiedTier) asked.push(["unidentified_tier", { min: options.minUnidentifiedTier }]);
+  // One of the uniques it can be too: the site finds unidentified copies by name (checked on 30 December
+  // 2026), and theirs is this item's price (LazyTrader 2; LazyPoe2 searches identified ones).
+  if (item.unidentified) {
+    asked.push(["identified", { option: asUnique && options.asIdentified ? "true" : "false" }]);
+    if (!asUnique && options.minUnidentifiedTier) asked.push(["unidentified_tier", { min: options.minUnidentifiedTier }]);
   }
   // The states asked, then the rows' own (a trial key's area level, LazyTrader 2).
   const miscFilters: Record<string, object> = { ...Object.fromEntries(asked), ...misc };

@@ -286,6 +286,14 @@ pub struct Shown {
     in_place: bool,
     /// See `OverlayState::stays`.
     stays: bool,
+    /// Another view of the overlay on screen, at its usual place: never opens one closed meanwhile (LazyTrader 2).
+    only_shown: bool,
+}
+
+/// The next watch of an overlay that was on screen at `generation`; none when it was closed or opened
+/// for something else since: that one keeps its own (LazyTrader 2).
+fn next_watch(generation: &AtomicU64, seen: u64) -> Option<u64> {
+    generation.compare_exchange(seen, seen + 1, Ordering::SeqCst, Ordering::SeqCst).ok().map(|_| seen + 1)
 }
 
 /// Positions and shows the overlay, sized to its content (logical pixels).
@@ -301,9 +309,14 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
         return Ok(());
     }
     let state = app.state::<OverlayState>();
+    // Read first: closing the overlay changes it.
+    let seen = state.generation.load(Ordering::SeqCst);
     let already_shown = state.visible.load(Ordering::SeqCst);
     if how.refit && !already_shown {
         return Ok(()); // Closed while the page was measuring: it isn't opened again.
+    }
+    if how.only_shown && !already_shown {
+        return Ok(()); // The same for another view of it.
     }
     state.stays.store(how.stays, Ordering::SeqCst);
     let anchor = state.anchor.lock().unwrap().ok_or("no anchor")?;
@@ -346,6 +359,15 @@ pub fn show_overlay(app: AppHandle, window: WebviewWindow, content_width: f64, c
     }
     if how.refit {
         return Ok(()); // On screen and watched already.
+    }
+    if how.only_shown {
+        // On screen already: only watched again, from its new place. Never shown from here, so one
+        // closed while it was being placed doesn't come back.
+        if let Some(generation) = next_watch(&state.generation, seen) {
+            let app = app.clone();
+            std::thread::spawn(move || watch_cursor(app, generation, anchor, scale, Some(before)));
+        }
+        return Ok(());
     }
     let hwnd = HWND(overlay_hwnd(&window).ok_or("no overlay handle")? as _);
     // SAFETY: valid window handle; show and raise without activating (the game keeps focus).
@@ -645,6 +667,19 @@ fn invalidate_missing_game(state: &OverlayState, game_exists: bool) -> bool {
 #[cfg(test)]
 mod lifecycle_tests {
     use super::*;
+
+    #[test]
+    fn an_overlay_closed_meanwhile_is_not_watched_nor_shown_again() {
+        let state = OverlayState::default();
+        let seen = state.generation.load(Ordering::SeqCst);
+        // Still there: one new watch, and the older one ends.
+        assert_eq!(next_watch(&state.generation, seen), Some(seen + 1));
+        // Closed between the page's request and the new watch.
+        let seen = state.generation.load(Ordering::SeqCst);
+        state.generation.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(next_watch(&state.generation, seen), None);
+        assert_eq!(state.generation.load(Ordering::SeqCst), seen + 1);
+    }
 
     #[test]
     fn game_exit_invalidates_visible_hidden_and_pinned_sessions() {

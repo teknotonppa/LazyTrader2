@@ -17,17 +17,18 @@ export interface CachedSearch<L> {
 
 const entries = new Map<string, { time: number; value: CachedSearch<unknown> }>();
 
-/** The search under this key, if made less than `SEARCH_TTL` ago. */
-export function cachedSearch<L>(key: string, now = Date.now()): CachedSearch<L> | undefined {
+/** The search under this key, if made less than `SEARCH_TTL` ago, and when it was made (`at`). */
+export function cachedSearch<L>(key: string, now = Date.now()): (CachedSearch<L> & { at: number }) | undefined {
   const e = entries.get(key);
   if (!e) return undefined;
   if (now - e.time > SEARCH_TTL) {
     entries.delete(key);
     return undefined;
   }
-  return e.value as CachedSearch<L>;
+  return { ...(e.value as CachedSearch<L>), at: e.time };
 }
 
+/** `now`: when the trade site answered it. */
 export function rememberSearch<L>(key: string, value: CachedSearch<L>, now = Date.now()): void {
   entries.delete(key);
   entries.set(key, { time: now, value });

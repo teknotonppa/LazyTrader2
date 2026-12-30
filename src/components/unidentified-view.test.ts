@@ -56,7 +56,8 @@ it("price check of a unique: said in words, no score, no preset, its listings wi
   const { root, problems, close } = await open(TradePanel as Component, DIAMOND);
   expect(lastQuery()).toMatchObject({ type: "Diamond", filters: { misc_filters: { filters: { identified: { option: "false" } } } } });
   expect(lastQuery().name).toBeUndefined();
-  const note = root.all("div", "hidden-mods")[0]!.text;
+  // LazyTrader 2: on the line that says what the prices are of.
+  const note = root.all("p", "prices-of")[0]!.props.title;
   expect(note).toContain("unidentified items of the same base");
   expect(note).toContain("Several uniques can share this base");
   expect([root.all("p", "own-score"), root.all("td", "score"), root.all("div", "presets"), root.all("div", "row")].map((x) => x.length)).toEqual([0, 0, 0, 0]);
@@ -75,34 +76,121 @@ it("the uniques it can be: listed without a search, priced on a click, and back 
   const { root, problems, close } = await open(TradePanel as Component, DIAMOND);
   const list = root.all("section", "uniques")[0]!;
   expect(list.all("li").length).toBeGreaterThanOrEqual(8);
-  expect(list.text).toContain("can't tell which one it is");
-  expect(list.text).toContain("may be incomplete");
+  // LazyTrader 2: on the heading, so that the list itself is short.
+  expect(list.all("h3")[0]!.props.title).toContain("can't tell which one it is");
+  expect(list.all("h3")[0]!.props.title).toContain("may be incomplete");
   expect(searches()).toBe(1);
   expect(root.all("p", "prices-of")[0]!.text).toBe("Unidentified items of this base");
 
   await click(row(root, "Megalomaniac").all("button")[0]!);
   await flush();
   expect(searches()).toBe(2);
-  expect(lastQuery()).toMatchObject({ name: "Megalomaniac", type: "Diamond", filters: { misc_filters: { filters: { identified: { option: "true" } } } } });
-  expect(root.all("p", "prices-of")[0]!.text).toBe("Megalomaniac, identified copies");
-  expect(list.text).toContain("Prices of identified copies of Megalomaniac: your item may be another unique.");
-  expect(row(root, "Megalomaniac").all("button")[0]!.text.trim()).toBe("Shown");
+  expect(lastQuery()).toMatchObject({ name: "Megalomaniac", type: "Diamond", filters: { misc_filters: { filters: { identified: { option: "false" } } } } });
+  expect(root.all("p", "prices-of")[0]!.text).toBe("Megalomaniac, unidentified copies");
+  expect(root.all("p", "prices-of")[0]!.props.title).toContain("Prices of unidentified copies of Megalomaniac: your item may be another unique.");
+  expect(row(root, "Megalomaniac").all("button")[0]!.props["aria-pressed"]).toBe(true);
   // What was said of the unidentified prices isn't said of these.
-  expect(root.all("div", "hidden-mods")[0]!.text).not.toContain("these are the prices of unidentified");
-  // Pressed again: nothing more is sent.
+  expect(root.all("p", "prices-of")[0]!.props.title).not.toContain("these are the prices of unidentified");
+  // Pressed again: all of them, as the button says; nothing more is sent either way.
   await click(row(root, "Megalomaniac").all("button")[0]!);
+  await flush();
+  expect(root.all("p", "prices-of")[0]!.text).toBe("Unidentified items of this base");
+  await click(row(root, "Megalomaniac").all("button")[0]!);
+  await flush();
   expect(searches()).toBe(2);
 
-  await click(button(root, "Back to the unidentified item"));
+  await click(button(root, "Back to all unidentified"));
   await flush();
   expect(searches()).toBe(2);
   expect(root.all("p", "prices-of")[0]!.text).toBe("Unidentified items of this base");
   expect(root.all("tr").length).toBeGreaterThan(0);
   expect(root.text).not.toContain("ticks changed: search again");
-  await click(button(root, "Search prices (0)"));
+  // Nothing to tick or to search again: Refresh is enough.
+  expect(button(root, "Search prices (0)")).toBeUndefined();
+  await click(root.all("button", "search-refresh")[0]!);
   expect(lastQuery().name).toBeUndefined();
   expect(problems).toEqual([]);
   close();
+});
+
+const MASK = "Item Class: Helmets\nRarity: Unique\nVeiled Mask\n--------\nItem Level: 80\n--------\nUnidentified";
+it("the only unique on its base: chosen already, no list, nothing useless; its identified prices on a click (LazyTrader 2)", async () => {
+  const { root, problems, close } = await open(TradePanel as Component, MASK);
+  const identified = () => lastQuery().filters.misc_filters.filters.identified.option;
+  expect(searches()).toBe(1);
+  expect(lastQuery()).toMatchObject({ name: "Atsak's Sight", type: "Veiled Mask" });
+  expect(identified()).toBe("false");
+  const title = () => root.all("p", "prices-of")[0]!;
+  expect(title().text).toBe("Atsak's Sight, unidentified copies");
+  expect(title().props.title).toContain("The list may be incomplete.");
+  expect(root.all("div", "hero")[0]!.all("img").map((i) => i.props.alt)).toContain("Atsak's Sight");
+  expect(root.all("section", "uniques")).toHaveLength(0);
+  expect(root.all("div", "fold")).toHaveLength(0);
+  expect(root.text).not.toContain("Several uniques can share this base");
+  expect(root.all("div", "actions")[0]!.all("button").map((b) => b.text.trim())).toEqual(["Identified prices", "Trade site ↗", "Back to the mods"]);
+
+  await click(button(root, "Identified prices"));
+  await flush();
+  expect(searches()).toBe(2);
+  expect(lastQuery().name).toBe("Atsak's Sight");
+  expect(identified()).toBe("true");
+  expect(title().text).toBe("Atsak's Sight, identified copies");
+  // Back within a minute: nothing is sent.
+  await click(button(root, "Unidentified prices"));
+  await flush();
+  expect(searches()).toBe(2);
+  expect(title().text).toBe("Atsak's Sight, unidentified copies");
+  expect(problems).toEqual([]);
+  close();
+});
+
+it("the overlay doesn't jump while a unique's prices are searched (LazyTrader 2)", async () => {
+  Object.defineProperty(ViewNode.prototype, "offsetHeight", { configurable: true, get: () => 300 });
+  try {
+    const { root, problems, close } = await open(TradePanel as Component, DIAMOND);
+    const box = () => root.all("section", "prices")[0]!;
+    const kept = () => (box().props.style as { minHeight?: string } | undefined)?.minHeight;
+    expect(kept()).toBeUndefined();
+    const answer = calls.invoke.getMockImplementation()!;
+    let send!: () => void;
+    calls.invoke.mockImplementation(async (command: string, args: any) => {
+      if (command === "trade_search") await new Promise<void>((resolve) => { send = resolve; });
+      return answer(command, args);
+    });
+    await click(row(root, "Megalomaniac").all("button")[0]!);
+    await flush();
+    // The room of the last prices, without them: they aren't this unique's.
+    expect(kept()).toBe("300px");
+    expect(root.all("div", "summary")[0]!.text).toBe("Megalomaniac, unidentified copiesSearching…");
+    expect((root.all("div", "summary")[0]!.props.style as { minHeight?: string }).minHeight).toBe("300px");
+    expect(root.all("table")).toHaveLength(0);
+    send();
+    await flush();
+    expect(kept()).toBeUndefined();
+    expect(root.all("p", "prices-of")[0]!.text).toBe("Megalomaniac, unidentified copies");
+    // What changes is under the pictures: they don't move.
+    const order = root.all("section", "trade")[0]!.children;
+    expect(order.indexOf(root.all("section", "uniques")[0]!)).toBeLessThan(order.indexOf(box()));
+    expect(problems).toEqual([]);
+    close();
+  } finally {
+    delete (ViewNode.prototype as any).offsetHeight;
+  }
+});
+
+it("the uniques it can be: with their pictures, to tell which one it is (LazyTrader 2)", async () => {
+  const { root, problems, close } = await open(TradePanel as Component, "Item Class: Helmets\nRarity: Unique\nTribal Mask\n--------\nItem Level: 80\n--------\nUnidentified");
+  const src = (name: string) => row(root, name).all("img").map((i) => String(i.props.src));
+  expect(src("Glimpse of Chaos")).toEqual([expect.stringMatching(/^https:\/\/web\.poecdn\.com\/gen\/image\/.+\/GlimpseOfChaos\.png$/)]);
+  expect(src("The Vertex")).toEqual([expect.stringMatching(/\/TheVertex\.png$/)]);
+  expect(root.all("section", "uniques")[0]!.text).toContain("Press the picture that matches your item, for its own price.");
+  expect(problems).toEqual([]);
+  close();
+  // One without a known picture says so, in the same room.
+  const diamond = await open(TradePanel as Component, DIAMOND);
+  expect(row(diamond.root, "Pale Sovereign's Demand").all("img")).toHaveLength(0);
+  expect(row(diamond.root, "Pale Sovereign's Demand").all("span", "art")).toHaveLength(1);
+  diamond.close();
 });
 
 it("a refused search never leaves other prices under the unique's name; none listed is said", async () => {
@@ -111,13 +199,16 @@ it("a refused search never leaves other prices under the unique's name; none lis
   calls.invoke.mockImplementation(async (command: string, args: any) => { if (command === "trade_search") throw "wait:30"; return answer(command, args); });
   await click(row(root, "The Adorned").all("button")[0]!);
   await flush();
-  expect(root.all("p", "prices-of")).toHaveLength(0);
+  // LazyTrader 2: its name stays, with no price under it, and a way to search again.
+  expect(root.all("p", "estimate")).toHaveLength(0);
+  expect(root.all("p", "total")).toHaveLength(0);
   expect(root.all("table")).toHaveLength(0);
+  expect(button(root, "Search prices (0)")).toBeDefined();
   calls.invoke.mockImplementation(answer);
   ids = [];
   await click(row(root, "From Nothing").all("button")[0]!);
   await flush();
-  expect(root.all("p", "none-listed")[0]!.text).toContain("No identified copy of this unique");
+  expect(root.all("p", "none-listed")[0]!.text).toContain("No unidentified copy of this unique");
   close();
 });
 
