@@ -7,7 +7,7 @@ import tradeData from "../data/trade-data.json";
 import type { ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
 import { searchedTarget,
-  DEFAULT_TRADE_OPTIONS, presetPicks, startOptions, tradeQuery, tradeRows, tradeUrl,
+  DEFAULT_TRADE_OPTIONS, impliedTotals, presetPicks, startOptions, tradeQuery, tradeRows, tradeUrl,
   type Picks, type TradeOptions, type TradeRows,
 } from "./trade";
 import { adjustable, wholeValue, type Adjustable } from "./value-slider";
@@ -195,8 +195,7 @@ export function searchFromQuery(source: object): AdvancedSearch {
       ...range(g.value ?? {}),
       ...(g.disabled ? { disabled: true } : {}),
       rows: g.filters.map((f: any): StatRow => ({
-        // The price check asks a stat with choices ("Allocates …") as id and option; the site's own list, as "id|option".
-        id: f.value?.option !== undefined ? `${f.id}|${f.value.option}` : f.id,
+        id: f.id,
         ...range(f.value ?? {}),
         ...(f.value?.weight !== undefined ? { weight: f.value.weight } : {}),
         ...(f.disabled ? { disabled: true } : {}),
@@ -402,14 +401,17 @@ export function startFromPriceCheck(item: ParsedItem, found: TradeRows, picks: P
   const sliders: ItemSliders = {};
   const slide = (key: string, a: Adjustable | undefined) => { if (a) (sliders[key] ??= []).push(a); };
   const first = search.stats[0]!;
+  // Left out of the search, their modifier already asks for them: there, but switched off.
+  const implied = impliedTotals(found.rows, picks);
   for (const r of found.rows) {
     // The item's quality, with its other plain values below.
     if (r.target.kind === "type") continue;
     const target = searchedTarget(r, picks[r.key]);
-    for (const key of target.kind === "equipment" ? [`equipment_filters.${target.id}`] : [target.id, ...("alts" in target ? (target.alts ?? []) : [])]) slide(key, adjustable(r));
-    if (target.kind === "equipment") hints[`equipment_filters.${target.id}`] = r.value;
-    else if (!picks[r.key]?.checked && !item.gem) {
-      first.rows.push({ id: target.id, disabled: true, ...(target.id.includes("|") ? {} : range(picks[r.key] ?? {})) });
+    const filter = target.kind === "equipment" ? `equipment_filters.${target.id}` : target.kind === "map" ? `map_filters.${target.id}` : undefined;
+    for (const key of filter ? [filter] : [target.id, ...("alts" in target ? (target.alts ?? []) : [])]) slide(key, adjustable(r));
+    if (filter) hints[filter] = r.value;
+    else if ((!picks[r.key]?.checked || implied.has(r.key)) && !item.gem) {
+      first.rows.push({ id: target.id, disabled: true, ...range(picks[r.key] ?? {}) });
     }
   }
   const hint = (key: string, value: number | undefined) => {

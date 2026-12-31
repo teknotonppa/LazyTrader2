@@ -136,6 +136,10 @@ versioon on muutettu ja miksi.
   Spirit luetaan kaikilla kielillä ja haetaan trade-sivun omalla suodattimella. (3) Vahinkorivit ilman
   Adds-sanaa ("Allies in your Presence deal 1 to 66 added…", Thorns) haetaan keskiarvolla kuten trade-sivu
   vertaa; ennen haettiin pienempi luku. Testit: `src/item/trade-quality-spirit.test.ts`.
+- **30.12.2026: tekijän 0.3.62 yhdistetty** (`origin/main` 952f6ce, haara `paivitys-0.3.62`). Tarkistettu ennen kääntämistä: ei uusia riippuvuuksia, ei näppäinten lähetystä peliin, ei uusia verkko-osoitteita.
+  - Tekijältä mukaan: trade-sivun kirjautumisen korjaukset, waystonen haku tierin ja tilastojen mukaan, Lineage-gemien poe.ninja-hinta, uniquen oma Corrupted-tila haun alussa, sama ehto lähetetään vain kerran, Alt-värit pelin tooltipissä, Expedition-huhut, gear scoren potentiaali, implicit-merkinnät, uudet Wealth-välilehdet, tunnistamattoman magic-esineen item level.
+  - Meidän omat pidetty: hintapaneelin ulkoasu ja More filters, Fractured-haku, sceptren Spirit, vahinkorivien keskiarvo, tunnistamattoman uniquen näkymä, sokettien haku kokonaismäärällä, kirjanlukija ja skanneri.
+  - Tekijältä jätetty pois: yhteinen "Minimum values" -liukusäädin (testi `minimum-values-view.test.ts` poistettu), tilojen pudotusvalikot, maksuvaluutan valinta. Tekijän testejä mukautettu näihin eroihin.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.
@@ -532,7 +536,7 @@ Omat muutokset ovat haarassa `paikallinen`. Ylläpitäjän LazyTrader 2 (admin) 
 tekijältä on tullut uusi LazyPoe2.
 
 1. `git fetch origin`
-2. **Tarkista muutokset ennen kääntämistä**: `git log -p 650fb29..origin/main` – erityisesti
+2. **Tarkista muutokset ennen kääntämistä**: `git log -p 952f6ce..origin/main` – erityisesti
    `src-tauri/`, `package.json`, `Cargo.toml`, `tauri.conf.json`, `capabilities/` ja
    `.github/workflows/`. Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
 3. Kokeiluhaara: `git checkout -b paivitys-<versio> paikallinen` ja `git merge origin/main`.

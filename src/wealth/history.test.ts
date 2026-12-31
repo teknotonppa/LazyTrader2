@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { packArchive, unpackArchive } from "./archive-file";
 import {
-  addReading, addTab, deleteAll, emptyArchive, loadArchive, OLD_KEY, pointsOf, RETENTION, removeTab, saveArchive, series, STORAGE_KEY,
-  tabsOf, totalOf, unitPrice, type Archive, type Quote,
+  addReading, addTab, deleteAll, emptyArchive, loadArchive, OLD_KEY, SECOND_KEY, pointsOf, RETENTION, removeTab, saveArchive, series, STORAGE_KEY,
+  tabsOf, totalOf, uncounted, firstNames, unitPrice, type Archive, type Quote,
 } from "./history";
 import type { ReadSlot } from "./reader";
 import type { Count } from "./count";
@@ -43,6 +44,20 @@ describe("totals in divines", () => {
   });
   it("refuses another league's prices", () => {
     expect(() => addReading(withTabs("t"), "t", [], { ...quote, league: "Other" }, 1, null)).toThrow(/league/);
+  });
+});
+
+describe("what is left out of the total", () => {
+  it("is named by reason, once for several tabs, and an empty slot is not in it", () => {
+    let a = addReading(withTabs("a", "b"), "a", [row("Regal Orb", { kind: "unknown" }), row("Vaal Orb", exact(3)), row("Exalted Orb", exact(0))], quote, 100, null);
+    a = addReading(a, "b", [row("Regal Orb", { kind: "unknown" }), row("Chaos Orb", { kind: "unknown" }), row("Divine Orb", exact(4))], quote, 200, null);
+    expect(uncounted(a.points[1]!)).toEqual({ unreadable: ["Regal Orb", "Chaos Orb"], unpriced: ["Vaal Orb"] });
+    expect(uncounted(a.points[1]!, "b")).toEqual({ unreadable: ["Regal Orb", "Chaos Orb"], unpriced: [] });
+  });
+  it("names the first three, then how many more", () => {
+    expect(firstNames(["A"])).toBe("A");
+    expect(firstNames(["A", "B", "C"])).toBe("A, B, C");
+    expect(firstNames(["A", "B", "C", "D", "E"])).toBe("A, B, C +2");
   });
 });
 
@@ -109,6 +124,44 @@ describe("storage", () => {
   });
 });
 
+describe("the saved file", () => {
+  const names = Array.from({ length: 470 }, (_, i) => `Some stash item number ${i}`);
+  const big = (at: number): Quote => ({ league: "Standard", fetchedAt: Math.floor(at / 13), units: { exalted: 2, divine: 600 }, values: { "Divine Orb": 600, ...Object.fromEntries(names.map((n, i) => [n, 1 / (i + 3 + Math.floor(at / 13))])) } });
+
+  it("converts the second format without loss, and leaves its entry as it was", () => {
+    let a = withTabs("t", "u");
+    for (let i = 0; i < 9; i++) a = addReading(a, i % 3 ? "t" : "u", [row("Chaos Orb", exact(i)), row("Regal Orb", { kind: "unknown" }), row("Divine Orb", { kind: "approximate", lower: 1200, upperExclusive: 1300 })], { ...quote, fetchedAt: i >> 1 }, i, i % 2 ? { at: i, seconds: i } : null);
+    a.points[4]!.quote = null;
+    const raw = JSON.stringify(a), s = storage({ [SECOND_KEY]: raw });
+    expect(loadArchive(s)).toEqual(a);
+    expect(JSON.stringify(loadArchive(s))).toBe(raw);
+    expect(s.map.get(SECOND_KEY)).toBe(raw);
+    // Later changes are in the new entry only; "Delete all" removes both.
+    saveArchive(s, removeTab(loadArchive(s), "t"));
+    expect(loadArchive(s).tabs.map((t) => t.id)).toEqual(["u"]);
+    deleteAll(s);
+    expect(loadArchive(s)).toEqual(emptyArchive());
+  });
+  it("keeps the order of a tab's slots, and prices that changed", () => {
+    let a = withTabs("t", "u");
+    a = addReading(a, "t", ["C", "A", "B"].map((n) => row(n, exact(1))), { ...quote, values: { A: 1, B: 2 } }, 1, null);
+    a = addReading(a, "u", ["B", "C", "D"].map((n) => row(n, exact(2))), { ...quote, values: { A: 1, B: 3, D: 4 } }, 2, null);
+    a = addReading(a, "u", [], { ...quote, values: { A: 1, D: 4 } }, 3, null);
+    const back = unpackArchive(packArchive(a));
+    expect(back).toEqual(a);
+    expect(Object.keys(back.points[1]!.readings.u!.counts)).toEqual(["B", "C", "D"]);
+    expect(Object.keys(back.points[1]!.readings.t!.counts)).toEqual(["C", "A", "B"]);
+  });
+  it("holds the most points of 13 tabs in what the WebView stores", () => {
+    let a = withTabs(...Array.from({ length: 13 }, (_, i) => `t${i}`));
+    for (let i = 0; i < RETENTION; i++) a = addReading(a, `t${i % 13}`, names.slice((i % 13) * 36, (i % 13) * 36 + 36).map((n) => row(n, exact(i))), big(i), i, null);
+    const s = storage();
+    expect(saveArchive(s, a)).toBe(a);
+    expect(s.map.get(STORAGE_KEY)!.length).toBeLessThan(2_000_000);
+    expect(loadArchive(s)).toEqual(a);
+  });
+});
+
 describe("migration from the first format", () => {
   const owner = { profile: "p", league: "Standard", mode: "trade" };
   const oldQuote = { fetchedAt: 1, values: quote.values, units: { exalted: 2, divine: 600 }, league: "Standard" };
@@ -134,7 +187,7 @@ describe("migration from the first format", () => {
     const s = storage({ [OLD_KEY]: raw });
     const a = loadArchive(s);
     expect(s.map.get(OLD_KEY)).toBe(raw);
-    expect(JSON.parse(s.map.get(STORAGE_KEY)!)).toEqual(a);
+    expect(unpackArchive(s.map.get(STORAGE_KEY)!)).toEqual(a);
     expect(tabsOf(a, "Standard").map((t) => t.name)).toEqual(["C", "C", "S (SSF)"]);
     // The unfinished survey counts too, with the latest reading of the tab it hadn't read.
     expect(series(a, "Standard").map((p) => [p.at, p.value])).toEqual([[20, 5], [40, 9]]);

@@ -66,6 +66,7 @@ pub fn build(app: &AppHandle, current: &Settings, profiles_only: bool, personal:
     // Local to this computer: not worth carrying over.
     copy.last_update_check = 0;
     copy.last_seen_version = String::new();
+    copy.tooltip_notices = Vec::new();
     backup.saved = Some(crate::saved::export(app, if personal { None } else { Some(&current.trade.account) })?.into());
     if !personal {
         copy.trade.account = String::new();
@@ -87,6 +88,16 @@ fn exported_settings(settings: &Settings) -> Result<serde_json::Value, String> {
     Ok(value)
 }
 
+/// Gives the profiles of a file numbers no profile here has or had, so that a change a window is still
+/// sending about one of its own never lands on them.
+fn renumber<'a>(profiles: impl Iterator<Item = &'a mut MapProfile>, current: &Settings) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let last = current.map_check.profiles.iter().map(|p| p.id).max().unwrap_or(0).max(now);
+    for (profile, id) in profiles.zip(last.saturating_add(1)..) {
+        profile.id = id;
+    }
+}
+
 /// The settings once a backup is applied over `current`.
 pub fn merged(current: &Settings, backup: &Backup) -> Result<Settings, String> {
     if backup.kind == "profiles" {
@@ -101,20 +112,33 @@ pub fn merged(current: &Settings, backup: &Backup) -> Result<Settings, String> {
             }
             next.map_check.profiles.push(profile);
         }
+        renumber(next.map_check.profiles.iter_mut().skip(current.map_check.profiles.len()), current);
         return Ok(next);
     }
     let value = backup.settings.clone().ok_or("This file holds no settings.")?;
+    // A file from before the colours on the game's tooltip says nothing about them: this computer's choice stays.
+    let has_tooltip_marks = value.get("tooltipMarks").is_some();
+    // Nor one from before the Expedition list about its changes.
+    let has_expedition = value.get("expedition").is_some();
     let mut next: Settings = serde_json::from_value(value).map_err(|_| "This file's settings can't be read.".to_string())?;
+    if !has_tooltip_marks {
+        next.tooltip_marks = current.tooltip_marks.clone();
+    }
+    if !has_expedition {
+        next.expedition = current.expedition.clone();
+    }
     next.migrate_keys();
     next.custom_commands.truncate(crate::chat_command::MAX_COMMANDS);
     next.custom_commands.iter_mut().for_each(|c| c.enabled = false);
     next.number_commands();
+    renumber(next.map_check.profiles.iter_mut(), current);
     next.notepad = current.notepad.clone();
     next.note_details = current.note_details.clone();
     next.travel_accepted = current.travel_accepted;
     next.trade_login = current.trade_login;
     next.last_update_check = current.last_update_check;
     next.last_seen_version = current.last_seen_version.clone();
+    next.tooltip_notices = current.tooltip_notices.clone();
     // Left out of the file: keep this computer's own.
     if next.trade.account.is_empty() {
         next.trade.account = current.trade.account.clone();
@@ -211,10 +235,11 @@ pub fn import_apply(app: AppHandle, apply: bool) -> Result<(), String> {
     }
     // First, as they only add: when it fails, nothing else changes; tried again, nothing comes twice.
     crate::saved::import(&app, saved_to_apply(&backup))?;
-    settings::update(&app, |s| {
+    let saved = settings::update(&app, |s| {
         *s = merged(s, &backup)?;
         Ok(())
     })?;
+    crate::alt_marks::settings_changed(&app, &saved);
     crate::log::line(format!("Settings imported ({}).", backup.kind));
     Ok(())
 }
@@ -237,6 +262,24 @@ mod tests {
     }
 
     #[test]
+    fn imported_profiles_get_numbers_of_their_own() {
+        let ids = |s: &Settings| s.map_check.profiles.iter().map(|p| p.id).collect::<Vec<_>>();
+        let current = Settings::default();
+        // A file from before the numbers, and one with this computer's own.
+        for profiles in [serde_json::json!([{"name": "A"}, {"name": "B"}]), serde_json::json!([{"id": 1, "name": "A"}, {"id": 2, "name": "B"}])] {
+            let shared: Backup = serde_json::from_value(serde_json::json!({"app": "LazyPoe2", "kind": "profiles", "profiles": profiles})).unwrap();
+            let next = merged(&current, &shared).unwrap();
+            assert_eq!(ids(&next)[0], ids(&current)[0]);
+            let all = Backup { kind: "all".into(), settings: Some(serde_json::json!({"mapCheck": {"active": 1, "profiles": profiles}})), ..shared };
+            let replaced = merged(&current, &all).unwrap();
+            assert_eq!((replaced.map_check.active, replaced.map_check.profiles.len()), (1, 2));
+            for new in [&ids(&next)[1..], &ids(&replaced)] {
+                assert!(new.len() == 2 && new[0] != new[1] && new.iter().all(|id| *id > 1), "{new:?}");
+            }
+        }
+    }
+
+    #[test]
     fn personal_data_left_out_is_kept_from_this_computer() {
         let mut file = Settings::default();
         file.language = "fr".into();
@@ -244,10 +287,44 @@ mod tests {
         let mut current = Settings::default();
         current.trade.account = "Me#1234".into();
         current.last_seen_version = "0.3.12".into();
+        current.tooltip_notices = vec!["ko".into()];
         let next = merged(&current, &backup).unwrap();
         assert_eq!(next.language, "fr");
         assert_eq!(next.trade.account, "Me#1234");
-        assert_eq!(next.last_seen_version, "0.3.12");
+        assert_eq!((next.last_seen_version.as_str(), next.tooltip_notices.len()), ("0.3.12", 1));
+    }
+
+    #[test]
+    fn an_older_file_gets_the_defaults_of_uniques_and_waystones_and_a_newer_one_keeps_its_choices() {
+        for (trade, expected) in [(serde_json::json!({"listings": 20}), ("item", "stats")), (serde_json::json!({"uniqueCorrupted": "any", "waystoneTicks": "mods"}), ("any", "mods"))] {
+            let backup = Backup { app: "LazyPoe2".into(), kind: "all".into(), settings: Some(serde_json::json!({"trade": trade})), ..Default::default() };
+            let trade = merged(&Settings::default(), &backup).unwrap().trade;
+            assert_eq!((trade.unique_corrupted.as_str(), trade.waystone_ticks.as_str()), expected);
+        }
+    }
+
+    #[test]
+    fn a_file_from_before_the_tooltip_colours_keeps_this_computers_choice() {
+        let mut current = Settings::default();
+        current.tooltip_marks.enabled = false;
+        current.tooltip_marks.delay_ms = 120;
+        let file = |settings| Backup { app: "LazyPoe2".into(), kind: "all".into(), settings: Some(settings), ..Default::default() };
+        let next = merged(&current, &file(serde_json::json!({"language": "fr"}))).unwrap();
+        assert_eq!((next.language.as_str(), &next.tooltip_marks), ("fr", &current.tooltip_marks));
+        // A file that has them decides.
+        let next = merged(&current, &file(serde_json::json!({"tooltipMarks": {"enabled": true, "delayMs": 80}}))).unwrap();
+        assert_eq!((next.tooltip_marks.enabled, next.tooltip_marks.delay_ms), (true, 80));
+    }
+
+    #[test]
+    fn the_expedition_changes_are_in_the_file_and_an_older_one_leaves_them() {
+        let edit = |tier: &str| std::collections::BTreeMap::from([("rumour:stardrinker".to_string(), settings::ExpeditionEdit { tier: Some(tier.into()), ..Default::default() })]);
+        let current = Settings { expedition: edit("S"), ..Default::default() };
+        let value = exported_settings(&current).unwrap();
+        assert_eq!(value["expedition"], serde_json::json!({"rumour:stardrinker": {"tier": "S"}}));
+        let file = |settings| Backup { app: "LazyPoe2".into(), kind: "all".into(), settings: Some(settings), ..Default::default() };
+        assert_eq!(merged(&Settings { expedition: edit("F"), ..Default::default() }, &file(value)).unwrap().expedition, edit("S"));
+        assert_eq!(merged(&current, &file(serde_json::json!({"language": "fr"}))).unwrap().expedition, edit("S"));
     }
 
     #[test]

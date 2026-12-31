@@ -35,9 +35,17 @@ export function markOf(profile: MapProfile, key: string): Mark | undefined {
   return undefined;
 }
 
+/** What a mark of this line is saved as; `english`: the English text of a line, when it is known. */
+const keyOf = (line: string, english: (line: string) => string | undefined) => english(line) ?? statKey(line);
+
+/** The mark of one line, as `mapLines` gives it. */
+export function activeMark(text: string, profile: MapProfile, english: (line: string) => string | undefined): Mark | undefined {
+  return markOf(profile, keyOf(bareLine(text), english));
+}
+
 /** Every modifier line of the item, with its mark (implicits included, as they change the map too). */
 export function mapLines(item: ParsedItem, profile: MapProfile, toEnglish: Record<string, string> | ((line: string) => string | undefined) = {}): MapLine[] {
-  const englishKey = (line: string) => (typeof toEnglish === "function" ? toEnglish(line) : toEnglish[statKey(line)]) ?? statKey(line);
+  const englishKey = (line: string) => keyOf(line, typeof toEnglish === "function" ? toEnglish : (l) => toEnglish[statKey(l)]);
   const out: MapLine[] = [];
   for (const mod of item.mods) {
     for (const text of mod.lines) {

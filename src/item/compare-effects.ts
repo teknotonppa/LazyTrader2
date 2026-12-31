@@ -1,6 +1,7 @@
 import type { ParsedItem } from "./parser";
 import { englishOrder, knownStat } from "./french";
 import { bareLine } from "./game-words";
+import { isBetter, lineStat } from "./compare-benefit";
 import type { ModData } from "./possible-mods";
 import { ELEMENTS, elementalDps, type Element } from "./weapon";
 import { RESISTANCES, addedElemental, lineResistances, tradeRows, type Resistance } from "./trade";
@@ -143,7 +144,8 @@ export function compareEffects(here: ParsedItem, mine: ParsedItem, data: ModData
       const y = b.splice(i, 1)[0];
       const n = x.num!, old = y.num!;
       out.push({ kind: "changed", line: x.line, here: n.display, mine: old.display,
-        diff: n.values.map((v, j) => signed(v - old.values[j])).join(n.range ? " to " : " / ") + n.unit });
+        diff: n.values.map((v, j) => signed(v - old.values[j])).join(n.range ? " to " : " / ") + n.unit,
+        better: isBetter(lineStat(x.line, here, data), lineStat(y.line, mine, data), [here, mine], data) });
     } else out.push({ kind: "added", line: x.line, here: x.num?.display ?? "Present", mine: "—", diff: "+ Added" });
   }
   for (const y of b) out.push({ kind: "removed", line: y.line, here: "—", mine: y.num?.display ?? "Present", diff: "− Removed" });
@@ -157,6 +159,8 @@ export interface EffectChange {
   here: string;
   mine: string;
   diff: string;
+  /** A changed line: whether it is the better roll (compare-benefit.ts); undefined when it can't be known. */
+  better?: boolean;
 }
 
 /** Presence colours describe additions/removals, never a judgment of benefit. */

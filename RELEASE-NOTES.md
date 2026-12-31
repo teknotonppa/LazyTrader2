@@ -1,79 +1,89 @@
-# Your own chat commands and messages, on a key
+# New: Expedition rumours with their tier, and how close each modifier is to its best roll
 
-## LazyPoe2 0.3.50 — English
+## LazyPoe2 0.3.62 — English
 
 > ⚠ **Spanish, Russian, Korean and Traditional Chinese — Beta: translated by AI. The developer doesn't speak these languages, so mistakes are likely. Please report them!**
 > Report a mistake: [GitHub](https://github.com/andyanthoine/LazyPoe2/issues/new/choose) · [Discord](https://discord.gg/97XVhFRtr5)
 
-- Options → Chat commands: add your own commands, such as /kills, and messages, such as thanks, up to 20 in all. Each has a main and an alternate key (mouse buttons too) and its own switch. There is none until you add one.
-- ⚠ A message goes to the channel open in the game’s chat, and everyone there may read it. To choose the channel, start it with % (party), & (guild), # (global), $ (trade) or @ and a character’s name (whisper).
-- One press sends one command or message, once, and only while the game is in front. They are exported with your settings; imported ones arrive turned off, so that you can read them first.
-- Fixed: Enter and Ctrl + V can no longer be chosen for a chat command, /hideout included. LazyPoe2 presses them itself to send it, and the command would have started again.
-- Fixed: “Press a key…” can be read in the Slate and gold theme.
+- New: on the Atlas, open Uncharted Waters and press Alt + B. Each island rumour shows with its tier, its zone and a short description, and the best one stands out. A rumour that isn't certain is said not to be recognised.
+- New: Options → Expedition lists the 20 rumours, 33 runes of the Remnants and 4 Sagas. Change any tier or text, delete entries, add your own, and reset when you want. The descriptions are in English. The runes and the Sagas are only listed there, not read on screen.
+- New, off by default: a small percentage beside each modifier tells how close its value is to the best one possible on that base, all tiers together. Turn it on in Options → Item check. The gear score doesn't change.
+- Fixed: with Alt held, a magic item with a long name, such as Ranger's Engraved Bracers of the Polar Bear, stayed without colours. Its name is now read whole.
+- Good to know: none of this was tried in the game itself yet. Rumours are read in a game in English, French or Spanish only, and only English was checked on a real screenshot. If something looks wrong, please tell us on Discord, with a screenshot if you can.
+
+**Also new in recent versions**
+
+- Your tier colours on the game's own tooltip while you hold Alt (0.3.58), waystones and tablets included (0.3.60).
+- One slider for every minimum value in the price check (0.3.60).
+- The gear score shows the potential of an item with free slots (0.3.57).
+- Wealth reads the other fixed stash tabs: Essences, Runes, Ritual, Breach's Catalysts and more (0.3.57).
+- Waystones are priced by their tier and stats (0.3.56).
+
+[Every change](https://github.com/andyanthoine/LazyPoe2/blob/main/CHANGELOG.md)
 
 Windows Defender may flag unsigned installers. No blanket false-positive guarantee is made; verify the downloaded file and detection before deciding to run it. Updater signing is separate from Windows Authenticode.
 
-## LazyPoe2 0.3.50 — 🇫🇷 Français
+## LazyPoe2 0.3.62 — 🇫🇷 Français
 
-**Vos commandes et messages de chat, sur une touche**
+**Nouveau : les rumeurs d'Expédition avec leur tier, et où en est chaque modificateur par rapport à son maximum**
 
 > ⚠ **Espagnol, russe, coréen et chinois traditionnel — Bêta : traduit par une IA. Le développeur ne parle pas ces langues : des erreurs sont probables. Merci de les signaler !**
 > Signaler une erreur : [GitHub](https://github.com/andyanthoine/LazyPoe2/issues/new/choose) · [Discord](https://discord.gg/97XVhFRtr5)
 
-- Options → Commandes de chat : ajoutez vos propres commandes, comme /kills, et messages, comme merci, 20 au maximum en tout. Chacun a une touche principale et une autre au choix (boutons de souris compris) et sa propre case. Il n’y en a aucun tant que vous n’en ajoutez pas.
-- ⚠ Un message part dans le canal ouvert dans le chat du jeu, et tout le monde peut peut-être l’y lire. Pour choisir le canal, commencez par % (groupe), & (guilde), # (global), $ (échange) ou @ et le nom d’un personnage (message privé).
-- Un appui envoie une seule commande ou un seul message, une seule fois, et seulement quand le jeu est au premier plan. Ils sont exportés avec vos réglages ; importés, ils arrivent désactivés, pour que vous puissiez les lire d’abord.
-- Corrigé : Entrée et Ctrl + V ne peuvent plus être choisies pour une commande de chat, /hideout compris. LazyPoe2 appuie lui-même dessus pour l’envoyer, et la commande se serait relancée.
-- Corrigé : « Appuyez sur une touche… » est lisible dans le thème Ardoise et or.
+- Nouveau : sur l'Atlas, ouvrez les Eaux inexplorées et appuyez sur Alt + B. Chaque rumeur des îles s'affiche avec son tier, sa zone et une courte description, et la meilleure ressort. Une rumeur qui n'est pas certaine est indiquée comme non reconnue.
+- Nouveau : Options → Expédition liste les 20 rumeurs, 33 runes des Vestiges et 4 Sagas. Changez un tier ou un texte, supprimez des entrées, ajoutez les vôtres, et réinitialisez quand vous voulez. Les descriptions sont en anglais. Les runes et les Sagas y sont seulement listées, pas lues à l'écran.
+- Nouveau, désactivé par défaut : un petit pourcentage à côté de chaque modificateur dit où en est sa valeur par rapport à la meilleure possible sur cette base, tous tiers confondus. Activez-le dans Options → Vérif. des objets. Le score d'équipement ne change pas.
+- Corrigé : avec Alt enfoncé, un objet magique au nom long, comme Ranger's Engraved Bracers of the Polar Bear, restait sans couleurs. Son nom est maintenant lu en entier.
+- À savoir : rien de tout cela n'a encore été essayé en jeu. Les rumeurs sont lues seulement dans un jeu en anglais, en français ou en espagnol, et seul l'anglais a été vérifié sur une vraie capture. Si quelque chose semble faux, dites-le-nous sur Discord, si possible avec une capture.
 
-## LazyPoe2 0.3.50 — Español
+## LazyPoe2 0.3.62 — Español
 
-**Sus comandos y mensajes de chat, en una tecla**
+**Novedades: los rumores de Expedición con su grado, y qué tan cerca está cada modificador de su mejor tirada**
 
 > ⚠ **Beta: traducido por IA. El desarrollador no habla este idioma, así que es probable que haya errores. ¡Por favor, avísele de ellos!**
 > Informar de un error: [GitHub](https://github.com/andyanthoine/LazyPoe2/issues/new/choose) · [Discord](https://discord.gg/97XVhFRtr5)
 
-- Opciones → Comandos de chat: agregue sus propios comandos, como /kills, y mensajes, como gracias, hasta 20 en total. Cada uno tiene una tecla principal y otra alternativa (también botones del ratón) y su propia casilla. No hay ninguno hasta que agregue uno.
-- ⚠ Un mensaje va al canal abierto en el chat del juego, y quizá todos puedan leerlo ahí. Para elegir el canal, empiécelo con % (grupo), & (gremio), # (global), $ (comercio) o @ y el nombre de un personaje (susurro).
-- Una pulsación envía un solo comando o mensaje, una sola vez, y solo mientras el juego está en primer plano. Se exportan con sus ajustes; los importados llegan desactivados, para que pueda leerlos antes.
-- Corregido: Intro y Ctrl + V ya no se pueden elegir para un comando de chat, incluido /hideout. El propio LazyPoe2 las pulsa para enviarlo, y el comando se habría vuelto a lanzar.
-- Corregido: «Pulse una tecla…» se lee bien en el tema Pizarra y oro.
+- Nuevo: en el Atlas, abra Mares inexplorados y pulse Alt + B. Cada rumor de las islas aparece con su grado, su zona y una descripción breve, y el mejor se destaca. Un rumor que no es seguro se indica como no reconocido.
+- Nuevo: Opciones → Expedición enumera los 20 rumores, 33 runas de los vestigios y 4 sagas. Cambie un grado o un texto, elimine entradas, añada las suyas y restablezca cuando quiera. Las descripciones están en inglés. Las runas y las sagas solo se enumeran ahí, no se leen en pantalla.
+- Nuevo, desactivado por defecto: un pequeño porcentaje junto a cada modificador indica qué tan cerca está su valor del mejor posible en esa base, con todos los grados. Actívelo en Opciones → Revisión de objetos. La puntuación del equipo no cambia.
+- Corregido: con Alt pulsado, un objeto mágico de nombre largo, como Ranger's Engraved Bracers of the Polar Bear, se quedaba sin colores. Ahora su nombre se lee entero.
+- Tenga en cuenta: nada de esto se ha probado todavía en el juego. Los rumores solo se leen con el juego en inglés, francés o español, y solo el inglés se comprobó con una captura real. Si algo parece incorrecto, díganoslo en Discord, si es posible con una captura.
 
-## LazyPoe2 0.3.50 — Русский
+## LazyPoe2 0.3.62 — Русский
 
-**Ваши команды и сообщения чата на клавише**
+**Новое: слухи Экспедиции с тирами и близость каждого свойства к лучшему значению**
 
 > ⚠ **Бета: переведено ИИ. Разработчик не говорит на этом языке, поэтому ошибки вероятны. Пожалуйста, сообщайте о них!**
 > Сообщить об ошибке: [GitHub](https://github.com/andyanthoine/LazyPoe2/issues/new/choose) · [Discord](https://discord.gg/97XVhFRtr5)
 
-- Настройки → Команды чата: добавляйте свои команды, например /kills, и сообщения, например «спасибо», всего до 20. У каждой записи есть основная и дополнительная клавиша (или кнопка мыши) и свой переключатель. Пока вы ничего не добавите, список пуст.
-- ⚠ Сообщение уходит в канал, открытый в чате игры, и там его, возможно, прочитают все. Чтобы выбрать канал, начните его с % (группа), & (гильдия), # (глобальный), $ (торговый) или с @ и имени персонажа (личное сообщение).
-- Одно нажатие отправляет одну команду или одно сообщение, один раз и только пока игра на переднем плане. Они экспортируются вместе с настройками; импортированные выключены, чтобы вы сначала могли их прочитать.
-- Исправлено: Enter и Ctrl + V больше нельзя выбрать для команды чата, в том числе для /hideout. LazyPoe2 сам нажимает их при отправке, и команда запустилась бы снова.
-- Исправлено: надпись «Нажмите клавишу…» теперь читается в теме «Сланец и золото».
+- Новое: откройте Uncharted Waters в Атласе и нажмите Alt + B. У каждого слуха об островах появятся тир, зона и короткое описание, а лучший будет выделен. Слух, в котором нет уверенности, помечается как нераспознанный.
+- Новое: в «Настройки → Экспедиция» перечислены 20 слухов, 33 руны и 4 саги. Меняйте тиры и тексты, удаляйте записи, добавляйте свои и сбрасывайте, когда захотите. Описания на английском. Руны и саги там только перечислены, с экрана они не читаются.
+- Новое, по умолчанию выключено: небольшой процент рядом с каждым свойством показывает, насколько его значение близко к лучшему возможному на этой основе по всем тирам. Включается в «Настройки → Проверка предметов». Оценка снаряжения не меняется.
+- Исправлено: при зажатом Alt волшебный предмет с длинным названием, например Ranger's Engraved Bracers of the Polar Bear, оставался без цветов. Теперь его название читается целиком.
+- Важно: всё это ещё не проверено в самой игре. Слухи читаются, только если игра на английском, французском или испанском, и лишь английский проверен на настоящем снимке экрана. Если что-то выглядит неверно, напишите нам в Discord, по возможности со снимком.
 
-## LazyPoe2 0.3.50 — 한국어
+## LazyPoe2 0.3.62 — 한국어
 
-**키 하나로 보내는 내 채팅 명령과 메시지**
+**새 기능: 등급이 표시되는 탐험 소문, 각 속성이 최고 수치에 얼마나 가까운지 표시**
 
 > ⚠ **베타: AI가 번역했습니다. 개발자는 이 언어를 할 줄 모르므로 오류가 있을 가능성이 높습니다. 오류를 발견하면 꼭 알려 주세요!**
 > 오류 신고: [GitHub](https://github.com/andyanthoine/LazyPoe2/issues/new/choose) · [Discord](https://discord.gg/97XVhFRtr5)
 
-- 옵션 → 채팅 명령: /kills 같은 명령과 감사합니다 같은 메시지를 모두 합쳐 20개까지 직접 추가할 수 있습니다. 각각 기본 키와 보조 키(마우스 버튼 포함), 그리고 스위치가 있습니다. 추가하기 전에는 아무것도 없습니다.
-- ⚠ 메시지는 게임 채팅에 열려 있는 채널로 전송되며, 그곳의 모든 사람이 읽을 수도 있습니다. 채널을 고르려면 %(파티), &(길드), #(전체), $(거래) 또는 @와 캐릭터 이름(귓속말)으로 시작하세요.
-- 한 번 누르면 게임이 앞에 있을 때만 명령이나 메시지 하나를 한 번 보냅니다. 설정과 함께 내보내지며, 가져온 것은 먼저 읽어 볼 수 있도록 꺼진 상태로 들어옵니다.
-- 수정: Enter와 Ctrl + V는 /hideout을 포함한 채팅 명령에 더 이상 지정할 수 없습니다. LazyPoe2가 전송할 때 직접 누르는 키라서 명령이 다시 실행될 수 있었습니다.
-- 수정: 슬레이트와 금 테마에서 "키를 누르세요…"가 잘 보입니다.
+- 새 기능: 아틀라스에서 Uncharted Waters를 열고 Alt + B를 누르세요. 각 섬의 소문에 등급, 지역, 짧은 설명이 표시되고 가장 좋은 소문이 강조됩니다. 확실하지 않은 소문은 인식되지 않았다고 표시합니다.
+- 새 기능: 옵션 → 탐험에 소문 20개, 유적의 룬 33개, 영웅담 4개가 있습니다. 등급과 텍스트를 바꾸고, 항목을 삭제하거나 직접 추가하고, 원할 때 초기화할 수 있습니다. 설명은 영어입니다. 룬과 영웅담은 목록에만 있으며 화면에서 읽지 않습니다.
+- 새 기능(기본값은 꺼짐): 각 속성 옆의 작은 백분율이 모든 등급을 통틀어 그 베이스에서 가능한 최고 수치에 얼마나 가까운지 알려 줍니다. 옵션 → 아이템 확인에서 켜세요. 장비 점수는 바뀌지 않습니다.
+- 수정: Alt를 누르고 있어도 Ranger's Engraved Bracers of the Polar Bear처럼 이름이 긴 마법 아이템에 색이 입혀지지 않던 문제. 이제 이름 전체를 읽습니다.
+- 알아 두세요: 아직 어느 것도 게임에서 직접 시험하지 않았습니다. 소문은 영어, 프랑스어, 스페인어 게임에서만 읽으며, 실제 스크린샷으로 확인한 것은 영어뿐입니다. 이상한 점이 있으면 Discord에서 알려 주세요. 가능하면 스크린샷도 함께 보내 주세요.
 
-## LazyPoe2 0.3.50 — 繁體中文
+## LazyPoe2 0.3.62 — 繁體中文
 
-**以按鍵傳送您自己的聊天指令與訊息**
+**新功能：顯示探險傳聞的階層，以及每個詞綴與最佳數值的接近程度**
 
 > ⚠ **測試版：由 AI 翻譯。開發者不會說這種語言，因此很可能有錯誤。發現錯誤請回報！**
 > 回報錯誤：[GitHub](https://github.com/andyanthoine/LazyPoe2/issues/new/choose) · [Discord](https://discord.gg/97XVhFRtr5)
 
-- 選項 → 聊天指令：可新增您自己的指令（例如 /kills）與訊息（例如謝謝），合計最多 20 個。每個都有主要與替代按鍵（滑鼠按鈕亦可）以及自己的開關。在您新增之前不會有任何項目。
-- ⚠ 訊息會傳送到遊戲聊天中目前開啟的頻道，該處所有人都可能看到。若要選擇頻道，請以 %（隊伍）、&（公會）、#（全域）、$（交易）開頭，或以 @ 加角色名稱傳送密語。
-- 按一次只傳送一個指令或一則訊息，且只傳送一次，並僅在遊戲位於前景時。它們會隨設定一起匯出；匯入的項目為關閉狀態，方便您先行閱讀。
-- 修正：Enter 與 Ctrl + V 不能再用於聊天指令，包括 /hideout。LazyPoe2 傳送時會自行按下它們，否則指令會再次啟動。
-- 修正：在「石板與金」主題中，「請按下按鍵…」現在清晰可讀。
+- 新功能：在輿圖上開啟 Uncharted Waters 並按下 Alt + B。每則島嶼傳聞會顯示階層、區域與簡短說明，最佳的一則會特別標示。無法確定的傳聞會標示為無法辨識。
+- 新功能：選項 → 探險列出 20 則傳聞、33 個遺物符文與 4 個傳奇。您可以變更階層或文字、刪除項目、新增自己的項目，並隨時重設。說明為英文。符文與傳奇僅列於清單中，不會從畫面讀取。
+- 新功能，預設關閉：每個詞綴旁的小百分比，說明其數值與該基底在所有階層中可能的最佳數值有多接近。請在選項 → 物品檢查中開啟。裝備評分不變。
+- 修正：按住 Alt 時，名稱較長的魔法物品（例如 Ranger's Engraved Bracers of the Polar Bear）沒有上色。現在會讀取完整名稱。
+- 請注意：以上內容都尚未在遊戲中實際試過。傳聞僅能在英文、法文或西班牙文的遊戲中讀取，且只有英文以真實截圖檢查過。如有異常，請在 Discord 告訴我們，可以的話請附上截圖。

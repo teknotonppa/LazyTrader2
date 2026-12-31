@@ -7,7 +7,9 @@
   ],
   "permissions": [
     "allow-wealth-capture",
+    "allow-fit-main-window",
     "allow-played-answers",
+    "allow-tooltip-readable",
     "allow-send-played",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
@@ -80,6 +82,7 @@
     "allow-trade-exchange",
     "allow-trade-travel",
     "allow-travel-status",
+    "allow-travel-login-again",
     "allow-travel-turn-on",
     "allow-travel-turn-off",
     "allow-travel-sign-in",
@@ -95,6 +98,7 @@
     "allow-import-apply",
     "allow-debug-record",
     "allow-debug-report",
-    "allow-open-debug-report"
+    "allow-open-debug-report",
+    "allow-open-debug-pictures"
   ]
 }

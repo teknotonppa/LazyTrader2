@@ -6,15 +6,16 @@ import skillsEs from "../data/granted-skills-es.json";
 import skillsFr from "../data/granted-skills-fr.json";
 import tradeData from "../data/trade-data.json";
 import { classLabel, englishOrder, knownStat, otherStats, statKey } from "./french";
-import { bareLine, everyWord } from "./game-words";
+import { bareLine, everyWord, WAYSTONE_STATS } from "./game-words";
 import { readInstilled } from "./instilling";
-import { affixSlots, grantedSkill, isFractured, isSimpleCopy, isTrialKey, type Defences, type ParsedItem } from "./parser";
+import { affixSlots, grantedSkill, isDesecrated, isFractured, isSimpleCopy, isTrialKey, type Defences, type ParsedItem } from "./parser";
 import { findBaseName, isRelic, itemLevelMatters, tierCount, type ModData, type PhysicalRune, type TradeStatIds } from "./possible-mods";
 import { ELEMENTS, elementalDps, physicalDpsWith, weaponDps, type Element, type Range, type WeaponDps } from "./weapon";
 import type { SaleType } from "../settings";
 import { gemQuery } from "./gem-trade";
 import type { PossibleUnique } from "./possible-uniques";
-import { isCraftingBase, normalQuality } from "./exceptional";
+import { isCraftingBase, normalQuality, normalSockets } from "./exceptional";
+import { everyKind, itemKinds, remarkedKeys, siteKeys } from "./site-remarks";
 
 export const TRADE_SITE = "https://www.pathofexile.com/trade2/search/poe2";
 
@@ -31,8 +32,7 @@ export interface TradeOptions {
   /** Only items of this rarity (not uniques: "any"). Set by Advanced Trading and for an unidentified
    *  item; the price check's own chip is `sameRarity` (LazyTrader 2). */
   rarity?: SearchRarity;
-  /** Corrupted, Mirrored…: with, without, or either. Unset (the price check, LazyTrader 2): the
-   *  item's own corruption, nothing else asked. */
+  /** Corrupted, Mirrored…: with, without, or either; set in the panel (see startStates). */
   states?: ItemStates;
   /** Only items needing at most this character level (levelling gear); set in the panel. */
   maxRequiredLevel?: number;
@@ -60,6 +60,10 @@ export interface TradeOptions {
   totals: TotalsMode;
   /** A unique's lines ticked at first: the rolled ones (they tell copies apart), all of them, or none. */
   uniqueTicks: UniqueTicks;
+  /** The Corrupted state a unique is searched in at first: its own, or any. */
+  uniqueCorrupted: UniqueCorrupted;
+  /** What of a waystone is ticked at first. */
+  waystoneTicks: WaystoneTicks;
   /** Rows ticked whatever the tiers of their modifiers. */
   alwaysTick: AlwaysTick[];
   /** Rows ticked at first: as the settings above say, or all / none of them (overriding them). */
@@ -148,9 +152,9 @@ export function startFilters(item: ParsedItem, options: TradeOptions, ilvlMatter
   const ilvl = options.ilvlFilter ?? "bases";
   const level = options.levelFilter ?? "levelling";
   const unique = item.rarity === "Unique";
-  // An unidentified item: its item level is offered, not asked at first (LazyPoe2 0.3.48).
+  // An unidentified item: its item level is offered, asked at first for a Magic one only (LazyPoe2 0.3.61).
   return {
-    minItemLevel: !unique && !item.unidentified && ilvlMatters && item.itemLevel && (ilvl === "always" || (ilvl === "bases" && base)) ? item.itemLevel : undefined,
+    minItemLevel: !unique && (!item.unidentified || item.rarity === "Magic") && ilvlMatters && item.itemLevel && (ilvl === "always" || (ilvl === "bases" && base)) ? item.itemLevel : undefined,
     maxRequiredLevel:
       item.requiredLevel && (level === "always" || (level === "levelling" && item.requiredLevel < LEVELLING_LEVEL)) ? levelLimitFor(item.requiredLevel) : undefined,
   };
@@ -169,6 +173,8 @@ export const LISTED_WITHIN: { id: ListedWithin; label: string }[] = [
   { id: "1month", label: "Up to a month ago" },
 ];
 
+/** "item": corrupted copies for a corrupted unique, uncorrupted ones for another. */
+export type UniqueCorrupted = "item" | "any";
 export type TotalsMode = "total" | "mods" | "both";
 /** "unique": only for an unidentified unique, whose name isn't known; the others are always searched as one. */
 export type SearchRarity = "any" | "normal" | "magic" | "rare" | "unique";
@@ -193,7 +199,21 @@ export const startSameBase = (item: ParsedItem, sameBase: boolean) => sameBase |
 /** The options a search starts with, for an item just copied. */
 export function startOptions(item: ParsedItem, options: Partial<TradeOptions> = {}): TradeOptions {
   const opts = { ...DEFAULT_TRADE_OPTIONS, ...options };
-  return { ...opts, rarity: opts.rarity ?? startRarity(item), sameBase: startSameBase(item, opts.sameBase) };
+  return {
+    ...opts,
+    rarity: opts.rarity ?? startRarity(item),
+    states: opts.states ?? startStates(item, opts.uniqueCorrupted),
+    sameBase: startSameBase(item, opts.sameBase),
+    minItemLevel: opts.minItemLevel ?? startItemLevel(item, opts.startTicks),
+  };
+}
+/** The kinds whose modifiers depend on the item level. Not jewels, waystones nor tablets: all of theirs are
+ *  open from item level 1 (mod data, December 2026). */
+const LEVELLED = /^(?:weapon|armour|accessory|flask)\.|^sanctum\.relic$/;
+/** The lowest item level searched at first: the item's own, for a base still to be crafted. Undefined: not asked. */
+export function startItemLevel(item: ParsedItem, startTicks?: StartTicks): number | undefined {
+  if (startTicks === "none" || !isCraftingBase(item) || !LEVELLED.test(COPIED_CATEGORIES.get(item.itemClass) ?? "")) return undefined;
+  return item.itemLevel;
 }
 
 /** Said with the prices of an unidentified item (texts for t()). `sameBase`: only its base is searched. */
@@ -217,12 +237,18 @@ export const ITEM_STATES: { id: ItemState; label: string }[] = [
   { id: "sanctified", label: "Sanctified" },
   { id: "fractured_item", label: "Fractured" },
 ];
-/** The states searched at first: no item is left out, whatever the state of the copied one. Only the
- *  user filters them. */
-export const startStates = (): ItemStates => ({ corrupted: "any", mirrored: "any", sanctified: "any", fractured_item: "any" });
+/** The states searched at first: no item is left out, whatever the state of the copied one, except for a
+ *  unique (unidentified ones too): corrupted copies and the others don't sell at the same price, so it starts
+ *  on its own Corrupted state. Only `uniqueCorrupted` decides it, not the rows ticked at first nor Base only. */
+export const startStates = (item: ParsedItem, uniqueCorrupted: UniqueCorrupted = "item"): ItemStates => ({
+  corrupted: item.rarity !== "Unique" || item.gem || uniqueCorrupted === "any" ? "any" : item.corrupted ? "true" : "false",
+  mirrored: "any", sanctified: "any", fractured_item: "any",
+});
 /** The states a gem can be filtered by. */
 export const GEM_STATES = ITEM_STATES.filter((s) => s.id === "corrupted");
 export type UniqueTicks = "rolled" | "all" | "none";
+/** "stats": its tier and all it shows (item rarity, pack size…); "tier": its tier; "mods": its modifiers, by their tiers as on other items. */
+export type WaystoneTicks = "stats" | "tier" | "mods";
 export type StartTicks = "settings" | "all" | "none";
 /** Defences (Armour, Evasion, Energy Shield), resistance, life and attribute totals, Total / Physical / Elemental DPS. */
 export type AlwaysTick = "defences" | "resistances" | "life" | "attributes" | "dps" | "pdps" | "edps";
@@ -251,6 +277,8 @@ export const DEFAULT_TRADE_OPTIONS: TradeOptions = {
   // By total: as buyers search (life, resistances…), more results than the modifiers too.
   totals: "total",
   uniqueTicks: "rolled",
+  uniqueCorrupted: "item",
+  waystoneTicks: "stats",
   alwaysTick: [],
   startTicks: "settings",
   account: "",
@@ -318,10 +346,17 @@ const CATEGORIES: Record<string, string> = {
 /** The same categories by the item class as copied ("Boots", "Relics"), for a base the data doesn't know. */
 const COPIED_CATEGORIES = new Map(Object.entries(CATEGORIES).map(([cls, category]) => [classLabel(cls), category]));
 
+const EVERY_KIND = everyKind(CATEGORIES);
+/** What the site's remarks ("(Jewel)") call an item, by its base or, for one the data doesn't know, its class. */
+function kindsOf(item: ParsedItem, base: string, data: ModData): Set<string> {
+  const known = data.bases[base]?.itemClass;
+  return itemKinds(known ? CATEGORIES[known] : COPIED_CATEGORIES.get(item.itemClass), known ?? item.itemClass);
+}
+
 /** Shown instead of searching for an item whose base and kind are both unknown. */
 export const UNKNOWN_BASE = "LazyPoe2 doesn't know this item's base type, so no search was sent.";
 
-export type RowGroup = "weapon" | "defence" | "total" | "socket" | "implicit" | "prefix" | "suffix" | "open" | "unique" | "enchant" | "skill" | "rune" | "trial";
+export type RowGroup = "weapon" | "defence" | "total" | "socket" | "implicit" | "prefix" | "suffix" | "open" | "unique" | "enchant" | "skill" | "rune" | "trial" | "map";
 
 /** One thing the search can ask for. */
 export interface TradeRow {
@@ -331,9 +366,9 @@ export interface TradeRow {
   group: RowGroup;
   /** What is shown: the modifier line as copied, or a total ("Evasion Rating", "total maximum Life"). */
   label: string;
-  /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…"), an equipment filter ("ev", "pdps"…), a misc one ("area_level") or a type one ("quality"). */
+  /** Trade filter: a stat id ("explicit.stat_…", "pseudo.…"), an equipment filter ("ev", "pdps"…), a misc one ("area_level") a type one ("quality") or a waystone one ("map_iir"). */
   /** alts: the same text's other stat ids, searched with id as one ("at least one of them"). */
-  target: { kind: "stat"; id: string; alts?: string[] } | { kind: "equipment"; id: string } | { kind: "misc"; id: string } | { kind: "type"; id: string };
+  target: { kind: "stat"; id: string; alts?: string[] } | { kind: "equipment"; id: string } | { kind: "misc"; id: string } | { kind: "type"; id: string } | { kind: "map"; id: string };
   /** A Fractured modifier's own stat ("fractured.stat_…", LazyTrader 2): `target` finds it fractured or not. */
   fractured?: { id: string; alts?: string[] };
   /** The item's value (negative for a "reduced" line searched as "increased"). */
@@ -366,6 +401,8 @@ export interface TradeRow {
   detail?: { label: string; value: number }[];
   /** Physical DPS of a weapon with no other damage: the total as well, no Total DPS row (LazyTrader 2). */
   alsoTotal?: boolean;
+  /** The value is a percentage, shown with its sign. */
+  percent?: boolean;
   /** No value to compare ("You are Immune to Bleeding"): searched as present or not. */
   flag?: boolean;
   /** More sockets than an Artificer's Orb can give (LazyTrader 2): much of the price, searched at first. */
@@ -406,6 +443,8 @@ export interface TradeRows {
   unidentified: boolean;
   /** Normal or Magic and still to be crafted: its Exceptional quality is searched at first. */
   craftable?: boolean;
+  /** Known by its tier and what it shows rather than by its modifiers. */
+  waystone?: boolean;
 }
 
 export interface RuneSlots {
@@ -505,6 +544,7 @@ const num = (s: string) => Number(s.replace(",", "."));
 const ADDS = everyWord((w) => w.adds);
 /** Any other line with a hit's lowest and highest: "Allies in your Presence deal # to # added…", Thorns. */
 const FROM_TO = /(?:^|\s)# to #(?:\s|$)/;
+const QUALITY = everyWord((w) => w.quality);
 function lineValue(line: string, data: ModData, english?: string): { value?: number; range?: [number, number] } {
   const found = englishOrder(line, [...line.matchAll(VALUE)], data, english).map((m) => {
     const afterDigit = /\d/.test(line[(m.index ?? 0) - 1] ?? "");
@@ -527,10 +567,11 @@ function lineValue(line: string, data: ModData, english?: string): { value?: num
 export function minimum(value: number, percent: number, negative = false): number {
   if (Math.abs(value) < 10) return Math.round(value * 100) / 100;
   // A negative roll ("-13% to Cold Resistance"): as bad or better, with the share's margin below.
-  if (negative) return percent >= 100 ? Math.trunc(value) : Math.floor(value * (2 - percent / 100));
+  if (negative) return percent >= 100 ? Math.trunc(value) : Math.floor((value * (200 - percent)) / 100);
   // Whole numbers from 10 up (83.22 DPS → 83), toward zero so the item itself still matches.
   if (percent >= 100) return Math.trunc(value);
-  return Math.floor(value * (percent / 100));
+  // Multiplied first: 57% of 100 is 57, not the 56.99… of 100 × 0.57.
+  return Math.floor((value * percent) / 100);
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -575,42 +616,77 @@ function atRolls(value: number, end: 0 | 1, flat: StatLine[], increased: StatLin
   return ((value * 100) / (100 + now) + shift(flat) * each) * ((100 + now + shift(increased)) / 100);
 }
 
-/** A tablet's "10 uses remaining": the trade site lists the singular text only. */
-const oneUse = (key: string) => key.replace(/# uses remaining$/, "# use remaining");
-function statId(english: string, kind: "explicit" | "implicit" | "rune", local: boolean, data: ModData): { id?: string; sign: number; alts?: string[] } {
-  const trade = data.trade ?? {};
-  let ids: TradeStatIds | undefined = trade[english] ?? trade[oneUse(english)];
+/** A stat with a choice: the site has one entry for each, "<stat>|<option>" ("Grants Lesser Molten Affinity"). */
+const isChoice = (id: string | undefined) => !!id?.includes("|");
+/** Whether a line has a value to compare. The number of a jewel that conquers its passives is a seed: neither
+ *  more nor less is better. */
+const hasValue = (value: number | undefined, id: string | undefined, english: string) => value !== undefined && !(isChoice(id) && /\bconquered by\b/.test(english));
+/** A tablet's "10 uses remaining", a belt's "Has 2 Charm Slots": the trade site lists the singular text only. */
+const oneUse = (key: string) => key.replace(/# uses remaining$/, "# use remaining").replace(/# charm slots$/, "# charm slot");
+/** The numbers the site lists as Desecrated ("stat_1604736568"). */
+let desecratedStats: Set<string> | undefined;
+function listedDesecrated(ids: TradeStatIds | undefined): boolean {
+  if (!desecratedStats) {
+    const group = tradeData.statGroups.findIndex((g) => g.id === "desecrated");
+    desecratedStats = new Set((tradeData.stats as [string, string, number[]][]).filter(([, , groups]) => groups.includes(group)).map(([id]) => id));
+  }
+  return !!ids?.e && desecratedStats.has(`stat_${ids.e}`);
+}
+
+/** What tells apart the site's entries with one text: the item's kinds (see site-remarks.ts), and whether the modifier is Desecrated. */
+interface StatPlace { kinds: ReadonlySet<string>; local: boolean; desecrated?: boolean }
+
+/** The site's entries a stat can be, the right one first, and -1 when it is listed as its opposite. */
+function siteEntries(table: Record<string, TradeStatIds>, english: string, place: StatPlace): { entries: TradeStatIds[]; sign: number } {
+  const find = (key: string) => siteKeys(table, key, place.kinds, EVERY_KIND);
+  let keys = find(english);
+  if (!keys.length) keys = find(oneUse(english));
   let sign = 1;
-  if (!ids) {
+  if (!keys.length) {
     // The trade site lists "#% increased X" only: a "reduced" line is a negative "increased".
     const opposite = english.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more");
-    if (opposite !== english && trade[opposite]) {
-      ids = trade[opposite];
+    if (opposite !== english) {
+      keys = find(opposite);
       sign = -1;
     }
   }
-  // "Grants Skill: Level # X": the skill's own filter. Runes: the explicit stat, as an augment.
-  if (ids?.s) return { id: ids.s, sign };
-  if (kind === "rune") {
-    // A rune's local stat has the same number as the explicit one ("rune.stat_210067635").
-    const rune = (local && ids?.el) || ids?.e;
-    return { id: rune && !rune.includes(".") ? `rune.stat_${rune}` : undefined, sign };
+  // The remark isn't always the item's: an amulet's Desecrated "Recover #% of maximum Mana on Kill" is the one
+  // marked "(Jewel)", the only one listed as Desecrated (checked against the site's answers, 29 December 2026).
+  if (place.desecrated && keys[0] && !listedDesecrated(table[keys[0]])) {
+    const own = remarkedKeys(table, keys[0]).filter((k) => listedDesecrated(table[k]));
+    if (own.length === 1) keys = [own[0]!, ...keys];
   }
-  const short = kind === "explicit" ? (local && ids?.el) || ids?.e : (local && ids?.il) || ids?.i;
-  // The same text with other ids: any of them may be the item's, so all are searched.
-  const alts = kind === "explicit" && short === ids?.e && ids?.ex?.length ? ids.ex.map((x) => `explicit.stat_${x}`) : undefined;
-  return { id: short ? (short.includes(".") ? short : `${kind}.stat_${short}`) : undefined, sign, ...(alts ? { alts } : {}) };
+  return { entries: keys.map((k) => table[k]!), sign };
 }
 
-/** The trade site's enchantments by text (see statKey), without the passives; `local`: its "(Local)" ones. */
-let enchantStats: { global: Map<string, string>; local: Map<string, string> } | undefined;
+function statId(english: string, kind: "explicit" | "implicit" | "rune", place: StatPlace, data: ModData): { id?: string; sign: number; alts?: string[] } {
+  const { entries, sign } = siteEntries(data.trade ?? {}, english, place);
+  // "Grants Skill: Level # X": the skill's own filter. Runes: the explicit stat, as an augment.
+  const skill = entries.find((ids) => ids.s)?.s;
+  if (skill) return { id: skill, sign };
+  if (kind === "rune") {
+    // A rune's local stat has the same number as the explicit one ("rune.stat_210067635").
+    const rune = entries.map((ids) => (place.local && ids.el) || ids.e).find(Boolean);
+    return { id: rune && !rune.includes(".") ? `rune.stat_${rune}` : undefined, sign };
+  }
+  for (const ids of entries) {
+    const short = kind === "explicit" ? (place.local && ids.el) || ids.e : (place.local && ids.il) || ids.i;
+    if (!short) continue;
+    // The same text with other ids: any of them may be the item's, so all are searched.
+    const alts = kind === "explicit" && short === ids.e && ids.ex?.length ? ids.ex.map((x) => `explicit.stat_${x}`) : undefined;
+    return { id: short.includes(".") ? short : `${kind}.stat_${short}`, sign, ...(alts ? { alts } : {}) };
+  }
+  return { sign };
+}
+
+/** The trade site's enchantments by text (see statKey), without the passives, whole ids; `el`: its "(Local)" ones. */
+let enchantStats: Record<string, TradeStatIds> | undefined;
 function readEnchantStats() {
   const group = tradeData.statGroups.findIndex((g) => g.id === "enchant");
-  const found = { global: new Map<string, string>(), local: new Map<string, string>() };
+  const found: Record<string, TradeStatIds> = {};
   for (const [id, text, groups] of tradeData.stats as [string, string, number[]][]) {
     if (!groups.includes(group) || id.includes("|")) continue;
-    const local = / \(Local\)$/.test(text);
-    found[local ? "local" : "global"].set(statKey(text.replace(/ \(Local\)$/, "")), `enchant.${id}`);
+    (found[statKey(text.replace(/ \(Local\)$/, ""))] ??= {})[/ \(Local\)$/.test(text) ? "el" : "e"] = `enchant.${id}`;
   }
   return found;
 }
@@ -633,18 +709,15 @@ const ENCHANT_NUMBER: Record<string, string> = {
   "charms gain # charges per second": "charms gain # charge per second",
 };
 /** An enchantment's stat: an instilled passive (by its number in the tree), or a corruption's. */
-function enchantId(line: string, english: string, local: boolean): { id?: string; sign: number; alts?: string[] } {
+function enchantId(line: string, english: string, place: StatPlace): { id?: string; sign: number; alts?: string[] } {
   const instilled = readInstilled(line);
   if (instilled) {
     // Two passives can have the same name: either one may be the item's.
     const [id, ...alts] = instilled.passives.map((p) => `enchant.stat_2954116742|${p.skill}`);
     return { id, sign: 1, ...(alts.length ? { alts } : {}) };
   }
-  const stats = (enchantStats ??= readEnchantStats());
-  const find = (key: string) => (local ? stats.local.get(key) ?? stats.global.get(key) : stats.global.get(key) ?? stats.local.get(key));
-  const key = ENCHANT_NUMBER[english] ?? english;
-  if (find(key)) return { id: find(key), sign: 1 };
-  return { id: find(key.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more")), sign: -1 };
+  const { entries, sign } = siteEntries((enchantStats ??= readEnchantStats()), ENCHANT_NUMBER[english] ?? english, place);
+  return { id: place.local ? entries[0]?.el ?? entries[0]?.e : entries[0]?.e ?? entries[0]?.el, sign };
 }
 
 /** Relic lines the trade site lists under their singular text only. */
@@ -771,6 +844,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   const resolved = !!(known || plain);
   const relic = isRelic(item, data);
   const category = CATEGORIES[data.bases[base]?.itemClass ?? ""] ?? (data.bases[base] ? undefined : COPIED_CATEGORIES.get(item.itemClass));
+  const kinds = kindsOf(item, base, data);
   const tags = data.bases[base]?.tags ?? [];
   const isArmour = tags.includes("armour");
   const isWeapon = tags.includes("weapon");
@@ -792,12 +866,12 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     if (!group) return;
     const joined = mod.lines.join(" ");
     const whole = bareLine(joined);
-    const modLines = knownStat(whole, data) || data.trade?.[oneUse(statKey(whole))] ? [joined] : mod.lines;
+    const modLines = knownStat(whole, data) || siteEntries(data.trade ?? {}, statKey(whole), { kinds, local: false }).entries.length ? [joined] : mod.lines;
     modLines.forEach((line, l) => {
       // "(implicit)", "(rune)"…, and " — Unscalable Value" (a unique's fixed line): added by the game.
       const bare = bareLine(line);
       const english = knownStat(bare, data, item) ?? statKey(bare).replace(/\u2019/g, "'");
-      const idOf = (key: string) => (relic ? relicStatId(key, data) : statId(key, /^allocates /.test(key) ? "explicit" : group === "implicit" ? "implicit" : "explicit", localStat(key), data));
+      const idOf = (key: string) => (relic ? relicStatId(key, data) : statId(key, /^allocates /.test(key) ? "explicit" : group === "implicit" ? "implicit" : "explicit", { kinds, local: localStat(key), desecrated: isDesecrated(mod) }, data));
       const { id, sign, alts: own } = idOf(english);
       // The same text for several stats, and nothing on the item to tell them apart: any of them.
       const others = relic ? [] : otherStats(bare, data, item).map(idOf).filter((x) => x.id && x.id !== id && x.sign === sign).map((x) => x.id!);
@@ -820,7 +894,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
       // (a one-value stat: its value and range in place of its #).
       const inEnglish = item.language === "en" || !range ? bare : english.split("#").length === 2 ? english.replace("#", `${value}(${range[0]}-${range[1]})`) : undefined;
       const single = range && inEnglish ? tierCount(item, data, inEnglish) === 1 : false;
-      lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: value === undefined, range, tier: mod.tier, reduced: sign < 0, single, ...(fractured ? { fractured } : {}) });
+      lines.push({ key: `m${m}l${l}`, line, english, group, id, alts, value: (value ?? 0) * sign, flag: !hasValue(value, id, english), range, tier: mod.tier, reduced: sign < 0, single, ...(fractured ? { fractured } : {}) });
     });
   });
 
@@ -830,11 +904,11 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     (list ?? []).forEach((line, l) => {
       const allocated = prefix === "alloc" ? readInstilled(line)?.passives : undefined;
       const english = (allocated?.length === 1 && statKey(`Allocates ${allocated[0]!.name}`)) || (group === "skill" && skillStat(line, item, data)) || (knownStat(bareLine(line), data, item) ?? statKey(bareLine(line)).replace(/’/g, "'"));
-      const { id, sign, alts } = kind === "enchant" ? enchantId(line, english, localStat(english)) : relic ? relicStatId(english, data) : statId(english, kind, localStat(english), data);
+      const { id, sign, alts } = kind === "enchant" ? enchantId(line, english, { kinds, local: localStat(english) }) : relic ? relicStatId(english, data) : statId(english, kind, { kinds, local: localStat(english) }, data);
       const { value, range } = lineValue(line, data, english);
       if (!id) return unknown.push(line);
       const more = kind === "enchant" ? { range, alts, reduced: sign < 0 } : {};
-      lines.push({ key: `${prefix}${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: value === undefined, ...more });
+      lines.push({ key: `${prefix}${l}`, line, english, group, id, value: (value ?? 0) * sign, flag: !hasValue(value, id, english), ...more });
     });
   // Allocations use the official explicit stat with a discrete option, never an invented ID.
   extra("alloc", "skill", item.allocations, "explicit");
@@ -843,6 +917,19 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   extra("rune", "rune", item.runes, "rune");
 
   const rows: TradeRow[] = [];
+  // A waystone's tier, then what it shows, by the name in the copy. Unidentified, it shows nothing and its base
+  // is searched, which says the tier. Its Monster Level is left out: the tier gives it.
+  const waystone = category === "map.waystone" && !item.unidentified;
+  if (waystone) {
+    const tier = /[(（]\D*(\d+)\D*[)）]\s*$/.exec(base)?.[1];
+    if (tier) rows.push({ key: "p-map_tier", group: "map", label: "Waystone Tier", target: { kind: "map", id: "map_tier" }, value: Number(tier) });
+    for (const line of item.properties ?? []) {
+      const [, label, value, percent] = /^(.+?)\s*[:：]\s*([+-]?\d+)(%?)(?:\s|\(|$)/.exec(line.trim()) ?? [];
+      const id = label && WAYSTONE_STATS.get(label);
+      if (id && !rows.some((r) => r.target.id === id)) rows.push({ key: `p-${id}`, group: "map", label, target: { kind: "map", id }, value: Number(value), ...(percent ? { percent: true } : {}) });
+      else if (!id && percent && !QUALITY.some((re) => re.test(line))) unknown.push(line.replace(/\s*\([^)]*\)$/, ""));
+    }
+  }
   const modRows: TradeRow[] = lines
     .filter((x) => x.id)
     .map((x) => ({
@@ -1068,7 +1155,9 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
   if (cap !== undefined && (craftable || item.quality! > cap))
     rows.push({ key: "s-quality", group: "socket", label: "Item Quality", target: { kind: "type", id: "quality" }, value: item.quality!, ...(item.quality! > cap ? { usual: cap } : {}) });
   if (item.augmentSockets) {
-    const extra = tags.length > 0 && item.augmentSockets > maxSockets(tags);
+    // Unknown for a base or a unique made with its own number of sockets: not judged.
+    const usual = normalSockets(item, base, data);
+    const extra = usual !== undefined && item.augmentSockets > usual;
     for (const [id, label] of [["total_augment_sockets", "Total Augment Sockets"], ["rune_sockets", "Augmentable Sockets"]] as const)
       rows.push({ key: `s-${id}`, group: "socket", label, target: { kind: "equipment", id }, value: item.augmentSockets, ...(extra && id === "total_augment_sockets" ? { extraSockets: true } : {}) });
   }
@@ -1095,7 +1184,7 @@ export function tradeRows(item: ParsedItem, data: ModData, options: { resistance
     }
   }
   return {
-    rows, unknown, base, resolved, searchable: resolved || !!category || !!item.gem, category, unique, unidentified: item.unidentified, craftable,
+    rows, unknown, base, resolved, searchable: resolved || !!category || !!item.gem, category, unique, unidentified: item.unidentified, waystone, craftable,
     rarity, itemLevelMatters: itemLevelMatters(item, data), runes,
   };
 }
@@ -1195,6 +1284,36 @@ export function importantRow(r: TradeRow, rows: TradeRow[]): boolean {
   return isMod(r) && !!r.english && IMPORTANT_MODS.some((re) => re.test(r.english!));
 }
 
+/** The lowest share of the item's values the price check's slider goes down to, as in the options. */
+export const LOWEST_PERCENT = 50;
+
+/** The share a preset starts with: the exact values, or the options' share. */
+export const startPercent = (preset: Preset, options: Pick<TradeOptions, "minPercent">) =>
+  preset === "exact" ? 100 : Math.min(100, Math.max(1, options.minPercent));
+
+/** What a row is searched from, at this share of the item's value. */
+function boundsAt(r: TradeRow, percent: number): Pick<RowPick, "min" | "max"> {
+  if (r.flag) return {};
+  // Another tier is another waystone: this one alone.
+  if (r.target.id === "map_tier") return { min: r.value, max: r.value };
+  // An Exceptional value lowered by a share would be an ordinary one.
+  const min = r.group === "socket" ? r.value : minimum(r.value, percent, r.negative);
+  return min < 0 && !r.negative ? { max: min } : { min };
+}
+
+/** Whether the share changes what a row is searched from (not a small value, a waystone's tier, sockets…). */
+export function followsPercent(r: TradeRow): boolean {
+  const low = boundsAt(r, LOWEST_PERCENT), exact = boundsAt(r, 100);
+  return low.min !== exact.min || low.max !== exact.max;
+}
+
+/** The same ticks, every value searched from this share of the item's, except on the rows set by hand. */
+export function picksAt(rows: TradeRow[], picks: Picks, percent: number, byHand: ReadonlySet<string>): Picks {
+  const next: Picks = { ...picks };
+  for (const r of rows) if (!byHand.has(r.key)) next[r.key] = { checked: !!picks[r.key]?.checked, ...boundsAt(r, percent) };
+  return next;
+}
+
 /** The picks of a preset: similar (by tier, values a bit lowered), exact (all, exact values) or base only. */
 export function presetPicks(found: TradeRows, preset: Preset, options: TradeOptions): Picks {
   const picks: Picks = {};
@@ -1216,6 +1335,7 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
   const anyElement = preset === "similar" && (options.resistances ?? "any") === "any";
   const elementalOnly = (r: TradeRow) => anyElement && !!r.partOf?.includes("t-pseudo.pseudo_total_elemental_resistance");
   const ownRow = (r: TradeRow) => !r.partOf?.length || (totals !== "total" && !(totals === "both" && elementalOnly(r)));
+  const ticksOf = options.waystoneTicks ?? "stats";
   const byKey = new Map(found.rows.map((r) => [r.key, r]));
   /** A total, a defence or a DPS: ticked when one of its modifiers is, unless the user searches the modifiers alone. */
   const totalTicked = (r: TradeRow, partTicked: (part: TradeRow) => boolean) =>
@@ -1228,14 +1348,21 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     if (found.unidentified) {
       // Its base says what is visible on it (its implicits): up to the user.
       checked = false;
+    } else if (r.group === "map") {
+      // No revive left: a minimum of 0 would ask nothing.
+      checked = preset !== "base" && (ticksOf === "tier" ? r.target.id === "map_tier" : ticksOf === "stats" && (r.target.id !== "map_revives" || r.value > 0));
+    } else if (preset === "similar" && found.waystone && ticksOf !== "mods") {
+      // They are what these values come from: up to the user.
+      checked = false;
     } else if (preset !== "base" && found.unique) {
       // A unique: its name fixes the item, so the lines whose value was rolled are what tell copies apart.
       // Granted skills and runes stay unticked (runes can be swapped).
       const ticks = preset === "exact" ? "all" : (options.uniqueTicks ?? "rolled");
+      // Drawn from a list ("Grants Lesser Molten Affinity"): rolled too, though it has no range.
       // Its implicits too: a unique's implicit can be rolled ("Has 1(1-2) Charm Slot").
       const line = (x: TradeRow) =>
         (x.group === "unique" || x.group === "implicit" || (x.group === "enchant" && preset === "exact")) &&
-        (ticks === "all" || (ticks === "rolled" && !!x.range && x.range[0] !== x.range[1]));
+        (ticks === "all" || (ticks === "rolled" && (isChoice(x.target.id) || (!!x.range && x.range[0] !== x.range[1]))));
       // Totals, defences and DPS follow the same option as on other items.
       checked = r.parts ? totalTicked(r, line) : line(r) && ownRow(r);
     } else if (preset !== "base") {
@@ -1252,7 +1379,7 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
         checked = preset === "exact" || open === "all" || (open === "magic" && found.rarity === "magic");
       } else if (r.group === "trial") {
         checked = true;
-      } else if (r.group === "skill" && r.target.id.includes("|")) {
+      } else if (r.group === "skill" && isChoice(r.target.id)) {
         checked = true;
       } else if (r.group === "enchant") {
         // Added to the item after it dropped, and few share it: up to the user, unless everything is asked.
@@ -1274,12 +1401,17 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
     // than its base can be given: those are searched at first, all of them (LazyTrader 2).
     if (r.group === "socket") checked = !!r.extraSockets && options.startTicks !== "none";
     // Exceptional quality on a base: its own value, a share of it would be an ordinary one.
-    if (r.key === "s-quality") {
+    if (r.target.id === "quality") {
       picks[r.key] = { checked: !!found.craftable && r.usual !== undefined && options.startTicks !== "none", min: r.value };
       continue;
     }
     if (r.extraSockets) {
       picks[r.key] = { checked, min: r.value };
+      continue;
+    }
+    // A waystone's tier (this one alone) and what it shows.
+    if (r.group === "map") {
+      picks[r.key] = { checked, ...boundsAt(r, percent) };
       continue;
     }
     if (r.flag) {
@@ -1324,23 +1456,38 @@ export function looseningRank(r: TradeRow): number | undefined {
 
 /** Searched among items of its own rarity at first: a Normal or Magic item (a base), not a Rare one. */
 export const sameRarityAtFirst = (rarity: TradeRows["rarity"]) => rarity === "normal" || rarity === "magic";
+/** Ticked totals that ask nothing more than a ticked modifier: a total made of one line, both from the same
+ *  value ("total maximum Mana: 276" and "+276 to maximum Mana"). Whatever has the modifier has the total, so
+ *  only the modifier is sent: the trade site refuses searches with too many filters. */
+export function impliedTotals(rows: TradeRow[], picks: Picks): Set<string> {
+  const implied = new Set<string>();
+  for (const total of rows) {
+    const pick = picks[total.key];
+    if (total.group !== "total" || !pick?.checked || pick.min === undefined || pick.max !== undefined || total.parts?.length !== 1) continue;
+    const part = rows.find((r) => r.key === total.parts![0]);
+    const own = part && picks[part.key];
+    // Counted once in it (not Strength for Life, nor "all Elemental Resistances"), and a gain.
+    if (!part || part.value !== total.value || part.value <= 0 || (part.target.kind === "stat" && part.target.alts)) continue;
+    if (own?.checked && own.min !== undefined && own.min >= pick.min) implied.add(total.key);
+  }
+  return implied;
+}
 
 /** The trade site search for the ticked rows. */
 export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions, item: ParsedItem): object {
   if(item.gem)return gemQuery(item,SALE_TYPES.some(s=>s.id===options.saleType)?options.saleType:DEFAULT_TRADE_OPTIONS.saleType,options.states?.corrupted);
   const filters: object[] = [];
-  /** A stat with a choice ("Allocates …") is asked by its option, not by a value. */
-  const statFilter = (target: string, value: object) => {
-    const [id, option] = target.split("|");
-    return { id, value: option === undefined ? value : { option: Number(option) }, disabled: false };
-  };
+  /** A stat with a choice ("Allocates …") is asked by the site's whole id, "<stat>|<option>". With the option as
+   *  the value, the site finds nothing (28 December 2026: 0 listings, against 990 for Lesser Molten Affinity). */
+  const statFilter = (id: string, value: object) => ({ id, value, disabled: false });
   const either: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};
   const misc: Record<string, { min?: number; max?: number }> = {};
-  const byType: typeof equipment = {};
+  const byType: typeof equipment = {}, byMap: typeof equipment = {};
+  const implied = impliedTotals(found.rows, picks);
   for (const r of found.rows) {
     const p = picks[r.key];
-    if (!p?.checked) continue;
+    if (!p?.checked || implied.has(r.key)) continue;
     const value: { min?: number; max?: number } = {};
     if (p.min !== undefined && Number.isFinite(p.min)) value.min = p.min;
     if (p.max !== undefined && Number.isFinite(p.max)) value.max = p.max;
@@ -1348,6 +1495,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
     if (target.kind === "equipment") equipment[target.id] = value;
     else if (target.kind === "misc") misc[target.id] = value;
     else if (target.kind === "type") byType[target.id] = value;
+    else if (target.kind === "map") byMap[target.id] = value;
     else if (r.count)
       either.push({ type: "count", value: { min: r.count.n }, filters: r.count.ids.map((id) => ({ id, value, disabled: false })) });
     else if (target.alts)
@@ -1367,7 +1515,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
   if (byCategory) typeFilters.category = { option: found.category };
   const listed = LISTED_WITHIN.some((l) => l.id === options.listedWithin) ? options.listedWithin : "";
   const status = SALE_TYPES.some((s) => s.id === options.saleType) ? options.saleType : DEFAULT_TRADE_OPTIONS.saleType;
-  const states = { ...startStates(), ...options.states };
+  const states = options.states ?? startStates(item, options.uniqueCorrupted);
   const asked: [string, object][] = ITEM_STATES.filter((s) => states[s.id] !== "any").map((s) => [s.id, { option: states[s.id] }]);
   // One of the uniques it can be too: the site finds unidentified copies by name (checked on 30 December
   // 2026), and theirs is this item's price (LazyTrader 2; LazyPoe2 searches identified ones).
@@ -1385,6 +1533,7 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
       ...(Object.keys(miscFilters).length ? { misc_filters: { filters: miscFilters } } : {}),
       ...(options.maxRequiredLevel ? { req_filters: { filters: { lvl: { max: options.maxRequiredLevel } } } } : {}),
       ...(Object.keys(equipment).length ? { equipment_filters: { filters: equipment } } : {}),
+      ...(Object.keys(byMap).length ? { map_filters: { filters: byMap } } : {}),
       ...(listed ? { trade_filters: { filters: { indexed: { option: listed } } } } : {}),
     },
   };

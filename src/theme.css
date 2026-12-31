@@ -72,6 +72,14 @@
   --suffix: rgb(58 22 43 / var(--glass)); --suffix-lit: rgb(143 43 98 / var(--glass)); --suffix-text: #ffc6e2;
   --plain: rgb(32 34 45 / var(--glass)); --plain-lit: rgb(68 73 95 / var(--glass)); --plain-text: #e8e8f0;
 
+  /* The Expedition's tiers, the same in every theme: a tier is known by its colour, in sober themes too. */
+  --grade-s: rgb(255 201 63 / var(--ink-glass)); --grade-s-ink: #1c1503;
+  --grade-a: rgb(26 107 75 / var(--ink-glass));
+  --grade-b: rgb(44 86 184 / var(--ink-glass));
+  --grade-c: rgb(82 88 112 / var(--ink-glass));
+  --grade-d: rgb(127 78 16 / var(--ink-glass));
+  --grade-f: rgb(109 18 32 / var(--ink-glass));
+
   /* Notices */
   --warn-pane: rgb(70 50 9 / var(--glass)); --warn-text: #ffe7bd;
   --bad-pane: rgb(109 18 32 / var(--glass)); --bad-line: #ff8d80; --bad-text: #ffffff;

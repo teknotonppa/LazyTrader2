@@ -5,6 +5,8 @@ import AppIcon from "./AppIcon.vue";
 import type { IconName } from "../icons";
 import { computed } from "vue";
 import { t } from "../i18n";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { DISCORD_URL } from "../links";
 import type { Binding, Settings } from "../settings";
 
 const props = defineProps<{ settings: Settings | null }>();
@@ -16,6 +18,8 @@ interface Section {
   /** The feature's shortcut, if it has one. */
   key?: Binding;
   steps: string[];
+  /** With a button to the Discord server, where the steps ask for a report. */
+  discord?: boolean;
 }
 
 /** "Alt + V", or a placeholder when the shortcut isn't set. */
@@ -32,10 +36,11 @@ const sections = computed<Section[]>(() => {
     {
       icon: "coins", title: "Wealth",
       steps: [
+        "Refresh reads the fixed stash tab open in the game and recognises it by itself: Currency, Expedition, Breach, Abyss, Fragments, Essences, Delirium, Ritual, runes and other socketable items. Each click reads one tab, or one of its pages: the others keep their last reading, and the total adds them all.",
         "Send /played sends the existing command once and waits up to 5 seconds for Client.txt. Wealth returns with success or an error while the game remains in front; Refresh stays a separate click.",
         "Closing, minimizing or leaving Wealth cancels the automatic return. Switching to another application prevents focus being taken: reopen Wealth manually to see the result. A late answer never reopens it or sends another command.",
-        "The game window can be 1080 to 2880 px high, 4K and ultrawide included. An amount that can't be read for certain, often over bright item art, is shown as unreadable and left out of the total. Except at 1080 and 1440, empty slots are shown as unreadable too.",
-        "The history keeps the last 200 readings of each league, on this PC only. Past that, the oldest reading of that league is removed; other leagues keep theirs.",
+        "The game window can be 1080 to 2880 px high, 4K and ultrawide included. An amount that can't be read for certain, often over bright item art, is shown as unreadable and left out of the total. An empty slot counts as 0; one that isn't recognised for certain is shown as unreadable too.",
+        "The history keeps the last 600 readings of each league, on this PC only. Past that, the oldest reading of that league is removed; other leagues keep theirs.",
       ].map((step) => t(step)),
     },
     {
@@ -46,6 +51,9 @@ const sections = computed<Section[]>(() => {
         "In game, hover an item and press {key}: the overlay shows its prefixes and suffixes with their tiers, its implicits, enchantments, runes and granted skills, and every modifier that can still roll.",
         "Click a currency in the bar on the right (Exalted, Chaos, essences, Abyssal bones…) to see what it can add or remove. Some have versions (Greater, Perfect) and omens.",
         "Your tier rules colour the modifiers: click a modifier to mark its tiers ★ good, ⚠ fair or ⛔ low, for every item or only this item type.",
+        "Implicits too: click one to mark it. It has no tier, so its marks go by its value (13 and up ★ good, for example), or are one colour whatever the value. It has no gear score points until you type some; they are added to the score and to the potential, but an implicit never fills a slot nor counts in the average.",
+        "Gear score potential: an unfinished item also shows the score it would have if its free slots were filled with modifiers as good, on average, as the ones it has. Its verdict and colour then follow the potential. It is an estimate, not a promise of what crafting will give. It needs at least 3 modifiers with points, and an item that can still be modified. The comparison, your saved gear and the price check's listings keep the score alone.",
+        "Options → Item check can show a percentage beside each modifier, off by default: its value divided by the best one possible on this base, all tiers together. When the item level is too low for the best tier, the best stays the same and the hover text gives what this level allows. With several values, it is their average. The gear score doesn't use it.",
       ].map((step) => t(step, { key: mod })),
     },
     {
@@ -71,7 +79,8 @@ const sections = computed<Section[]>(() => {
         "Some results are yours to enter, and say so: which socketed augment is replaced, what a Vaal Orb did that LazyPoe2's data doesn't have, the tier a resistance Flux gave.",
         "After a quality change, Armour, Evasion Rating, Energy Shield and physical damage are recalculated, as long as no modifier changed before it.",
         "What the steps added or changed on the simulated item is lit, with a tag: Added, Upgraded, Rerolled… The modifiers of the copied item keep their colour.",
-        "Method 1 (experimental): choose the modifiers you want, BIG MOD 1 and 2 first, then Guide me. It reads the item as it is, says the next step of the chart, why, and what to do if it fails. Open this step prepares its currency and omens; add the result you got, or copy the item again. The goal stays while the item is open, but isn't part of a saved craft.",
+        "Method 1 (experimental): choose the modifiers you want, BIG MOD 1 and 2 first, then Guide me. A list greys out what can't go with the rest of your goal, and says why. It reads the item as it is, says the next step of the chart, why, and what to do if it fails. Open this step prepares its currency and omens; add the result you got, or copy the item again. The goal stays while the item is open, but isn't part of a saved craft.",
+        "Guided recipes (experimental): one for rings, one for helmets with Energy Shield only, one for body armours with Armour only or Evasion only. Tick the modifiers you accept and their worst tier, then Guide me: LazyPoe2 reads the item, even one already begun, and says the next step, why, its omens and what to do if it fails. Prices and gambles stay your choice, and what isn't confirmed says so. Marking at the Reforging Bench is for good, and comes only once.",
         "Saved crafts, at the top: Save keeps the item, every step and what you marked, under a name. Open one to go on with it, without copying the item again; its cost follows the current prices. With no item under the cursor, the shortcut opens this list.",
         "It is a simulation: nothing is done in the game. Where the rules, the chances or the results aren't known, it says so and stops instead of guessing.",
       ].map((step) => t(step)),
@@ -99,13 +108,17 @@ const sections = computed<Section[]>(() => {
         "Untick a row, move a slider or type a value, then search: the cheapest offers show in the overlay.",
         "The same search asked again shortly after shows the same result, with its age, and sends nothing: Refresh asks the trade site again. When the site asks to wait, the seconds left are shown.",
         "Open a listing's item with the eye, then “Compare with my item”: what you gain, lose or change by taking it instead of the item you copied. Nothing more is sent to the trade site.",
+        "In a comparison, with a listing or with your saved gear, a changed line is green when its value is better and red when it is worse. This follows the game's own tiers: less of a penalty is green too. It keeps its usual colour when LazyPoe2 can't be sure, as with the modifiers of waystones and those of tablets that make the map more dangerous.",
         "On a listing opened with the eye, click a modifier, or its damage, critical hit chance, attacks per second, evasion or energy shield line: the listings are searched again, highest value first. Click again for the lowest first, a third time for the price order; an arrow marks the line sorted. While they aren't sorted by price, a note says the first listings aren't the cheapest. A line without a value (“No Physical Damage”) can't be clicked. Physical DPS, evasion and energy shield are sorted at 20% quality, as the trade site counts them. An order clicked again within 2 minutes sends nothing. Advanced Trading does the same, and its Sort by list follows.",
-        "Corrupted, Mirrored, Sanctified, Fractured: the search leaves none out at first, whatever the state of your item. To keep only these items, or leave them out, choose Yes or No in the lists.",
+        "Corrupted, Mirrored, Sanctified, Fractured, under More filters: press one to keep only these items, once more to leave them out. A unique starts on its own Corrupted state: a corrupted one is searched among corrupted copies, any other among uncorrupted ones. Your choice stays until you price another item. To start uniques on every copy: Options → Price check.",
+        "A waystone is searched by its tier, exactly, and by what it shows: item rarity, pack size, monster rarity, monster effectiveness, waystone drop chance and revives (unless it has none). Its modifiers are in the list, unticked. To start with the tier only, or with the modifiers as on other items: Options → Price check. An unidentified waystone shows none of this: it is searched by its base, which gives its tier.",
         "Normal (white) and magic (blue) items are searched among items of the same rarity; rare ones whatever the rarity. Change it in the Rarity list, or in Options → Price check.",
-        "An unidentified item is searched by what is known of it: its base, its rarity and Identified: No. Its modifiers stay hidden, so the prices are those of other unidentified items. You can also tick its item level, and its tier when it shows one.",
+        "An unidentified item is searched by what is known of it: its base, its rarity and Identified: No. Its modifiers stay hidden, so the prices are those of other unidentified items. A magic one is also searched from its item level. For the others you can tick it, and the tier when one shows.",
         "An unidentified unique: the prices shown are of unidentified copies. When several uniques share its base, press the picture that matches your item for that one's price; “Back to all unidentified” shows them all again. “Identified prices” shows what it sells for once identified. Each is one search, sent only when you press. The list of uniques may be incomplete.",
         "Enchantments and instilled passive skills have their own rows, unticked at first: tick one to search for it.",
-        "The item's sockets have their own rows too, unticked at first. The copy doesn't say if one holds a Socket-Bound augment: the total counts those, Augmentable Sockets doesn't.",
+        "The item's sockets have their own rows too, unticked at first. The copy doesn't say if one holds a Socket-Bound augment: the total counts those, Augmentable Sockets doesn't. The total is ticked when the item has more sockets than its type usually has.",
+        "A normal or magic item you can still craft is searched from its own item level, which decides the modifiers it can get. If it is exceptional (quality above the usual 20%, or more sockets than its type usually has), that quality or number of sockets is ticked too. Untick or change any of them.",
+        "Lineage Support Gems: their poe.ninja price shows at the top, with its league, whatever the trade site finds. They are traded at the game's Currency Exchange, which the trade site doesn't list.",
         "Currency, runes, essences, fragments…: their poe.ninja price with the last 7 days, and the exchange's sellers.",
         "Which currency to sell or buy it with: the real rates of poe.ninja in Divine, Exalted and Chaos Orbs, and next to each the nearest whole number, since only whole currency can be traded (\"11× for 1 c\": 11 of the item for one Chaos Orb). Green and red go by the rounded prices, for one and for the stack you copied. To sell, green pays you the most and red the least; to buy, green costs you the least. No colour when the rounded prices are the same or when too little is traded. A price that rounding changes by more than 5% is shown but not compared (one Orb of Alchemy at 1.5 ex, rounded to 2): look at the stack, or copy a larger one.",
         "When a poe.ninja category doesn't answer, the others still show. Options → Prices names the missing ones, asked for again later: an item without a price isn't worth zero.",
@@ -122,8 +135,12 @@ const sections = computed<Section[]>(() => {
       title: "Trade-site login",
       steps: [
         "Optional: save your trade-site login in Options → Price check, and your price checks and searches go with your account. Travel to a seller's hideout is a separate choice, off by default.",
+        "Since 30 December 2026, the trade site refuses most searches sent without an account: it only accepts very light ones, about two modifiers and no DPS. A login is recommended. The price check tells you when a search is refused for that, or when your saved login has expired.",
         "When the site recognises the account, it allows more searches, not faster ones: up to 60 in 5 minutes instead of 30, but still 15 a minute (measured on 27 December 2026). This isn't guaranteed: GGG can change these limits, and you may still have to wait.",
         "At your own risk: GGG hasn't documented this use of the login for other apps. It gives access to your account: never share it. Sign out deletes it from this PC, and searches go without an account.",
+        "One answer without your account never stops your login: LazyPoe2 waits for several signs. When the site really no longer knows it, searches go without your account, the login stays saved, and LazyPoe2 tries it again by itself with one of your later searches, a few times, further and further apart. “Search again with my saved login” tries it at once.",
+        "GGG says that logging out of its website and back in changes your POESESSID and makes the previous one invalid. It doesn't say how long one lasts.",
+        "One player's account from 2021, not a rule of GGG: a login made with Steam ended with the browser, one made by email with “Remember me” lasted about a month.",
       ].map((step) => t(step)),
     },
     {
@@ -162,9 +179,36 @@ const sections = computed<Section[]>(() => {
         "Runeshape tome: open it and press {key}: each reward's price shows beside its line. The prices go as soon as you press a key, click or scroll, and after 10 seconds at most. Press {key} again to read the page again.",
         "Currency tab: open it and press {key}: the price of each stack shows in its cell, the tab's total above, for the tab's own slots (not the free ones at the bottom). “?” is an amount that can't be read for certain, “–” a currency without a price: neither is in the total.",
         "Well of Souls: hover the item so that its name shows, then press {key}: each option's tier shows. If the item isn't recognised, hover it and press {mod}, then press {key} again.",
+        "Heart of the Well, at the Well of Souls: a window shows where each value falls in its range, as its modifiers have no tiers. Its button opens the whole list, prefixes and suffixes; pin the window to keep it while you play. Press {key} again to update the options.",
         "It reads the screen with Windows OCR, only when you press the key: a line may now and then be missed or misread.",
         "The game can be in English, French or Spanish. A line that could be two modifiers, or a name that isn't certain, gets no tier or price.",
       ].map((step) => t(step, { key: keyLabel(k?.screenRead), mod })),
+    },
+    {
+      icon: "map",
+      title: "Expedition",
+      key: s?.screenRead ? k?.screenRead : undefined,
+      steps: [
+        "Open Uncharted Waters on the Atlas and press {key}: each island rumour shows with its tier, its zone and its description, and the best one stands out. Each press reads the screen once and sends nothing to the game. It needs the screen read, in Options → Experimental.",
+        "Options → Expedition lists the rumours, the runes of the Remnants and the Sagas. Choose a tier in the coloured list, press Edit for the name and the texts, delete an entry or add your own. Reset puts one entry back, “Reset the whole section” all of them.",
+        "“Rumour not recognised” means that the line could be two rumours, or none: LazyPoe2 doesn't guess. A rumour you add or rename is recognised by its name: write it as the game does.",
+        "Seen on one real screenshot, in English. French and Spanish rumours were only tried on made-up pictures. Russian, Korean and Chinese ones aren't read.",
+      ].map((step) => t(step, { key: keyLabel(k?.screenRead) })),
+    },
+    {
+      icon: "eye",
+      title: "Colours on the game's tooltip",
+      discord: true,
+      steps: [
+        "Hold Alt over an item: each modifier marked in Options → Item check takes its mark's colour on the game's tooltip. For rare and magic items, in a game in English, French, Spanish, Russian, Korean or Traditional Chinese. A line that isn't recognised for certain keeps the game's colour. Each press of Alt reads the screen once: for another item, release Alt and press it again. LazyPoe2 sends no key and never touches the clipboard.",
+        "The game's language is the one of the last item you copied with LazyPoe2: after each start, copy one first, with the price check for example. Russian, Korean and Traditional Chinese also need Windows' text recognition for that language: without it, nothing is coloured, and Options → Item check says how to add it.",
+        "Only English was tested in the game. In the other languages, colours may be missing or wrong: tell us on Discord whether it works or not, with a screenshot of the item's tooltip if you can.",
+        "Waystones and tablets too: each line you marked in the map check takes its mark's colour, brick as low tiers, dangerous as fair, wanted as good. Nothing is coloured on them when the map check is turned off, and their tier labels keep the game's colour.",
+        "Not for unique or normal items. Jewels, flasks, charms and relics were never tried on a real screen. If nothing is coloured, click in the game first: it must be the active window.",
+        "When a rare or magic item is seen without its tiers, a small sign beside its name says to release Alt and press it again. An unidentified item has none.",
+        "Print Screen leaves the colours on: keep Alt held to take a picture of them.",
+        "On by default. Turn it off, or change its colours, its tiers and its delay, in Options → Item check.",
+      ].map((step) => t(step)),
     },
     !!s?.chatCommands && {
       icon: "house",
@@ -210,6 +254,7 @@ const sections = computed<Section[]>(() => {
       <ol>
         <li v-for="(step, i) in sec.steps" :key="i">{{ step }}</li>
       </ol>
+      <button v-if="sec.discord" class="discord" type="button" @click="openUrl(DISCORD_URL)">{{ t("Report on Discord") }} <AppIcon name="external-link" /></button>
     </article>
     <p class="more">
       <button class="link" @click="emit('openOptions')">{{ t("Open the options") }}</button>
@@ -225,5 +270,6 @@ h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45em; margin: 0
 .icon { width: 1.4em; text-align: center; color: var(--accent); }
 ol { margin: 0; padding-left: 2.6em; }
 li { margin: 0.2em 0; line-height: 1.4; }
+.discord { margin: 0.4em 0 0 2.6em; }
 .more { margin-top: 0.8em; }
 </style>

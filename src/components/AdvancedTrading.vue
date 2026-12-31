@@ -55,11 +55,10 @@ import type { ParsedItem } from "../item/parser";
 import type { ItemRules } from "../item/item-rules";
 import { SALE_TYPES, unidentifiedNotes, type TradeOptions } from "../item/trade";
 import { exchangeOffers, exchangeRates, marketName, payingWith, sortOffers } from "../item/market";
-import { errorText } from "../item/listing";
+import { errorText, isHeavy } from "../item/listing";
 import LoginNote from "./LoginNote.vue";
 import SearchAge from "./SearchAge.vue";
 import TradeError from "./TradeError.vue";
-import { loginStopped, travelState, watchTravel } from "../travel";
 import { instantBuyoutFromSearch } from "../item/listing-sale-type";
 import { answeredAt, isOwnAccount, toListing, type SearchAnswer } from "../item/trade-listing";
 import { latestSearch } from "../item/latest-search";
@@ -94,16 +93,10 @@ const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 // --- Searching ---------------------------------------------------------------------------------
 const loading = ref(false);
 const error = ref("");
-watchTravel();
-/** The trade site refuses heavy searches without a login: said in words, with what to do. */
-const tradeError = (e: unknown) =>
-  /too complex/i.test(String(e)) && !(travelState.login && !loginStopped())
-    ? t("The trade site finds this search too heavy to answer without a login. Use fewer modifiers here, or press Trade site: it opens the same search there, where your login raises the limit.")
-    : errorText(e);
 const run = latestSearch();
 const state = {
   loading: (value: boolean) => { loading.value = value; },
-  error: (e: unknown) => { error.value = e ? tradeError(e) : ""; },
+  error: (e: unknown) => { error.value = e ? errorText(e) : ""; },
 };
 /** Whatever is on its way is no longer wanted. */
 function forget() {
@@ -464,7 +457,7 @@ watch(
         <button type="button" class="clear" :title="t('Remove every filter')" @click="reset(false)">{{ t("Clear all") }}</button>
         <button type="button" class="back" @click="emit('back')">{{ back }}</button>
       </footer>
-      <TradeError v-if="error" :key="error" :error="error" />
+      <TradeError v-if="error" :key="error" :error="error" @site="openSite" />
 
       <p v-if="hiddenNotes.length" class="pane intro hidden-mods">{{ hiddenNotes.map((note) => t(note)).join(" ") }}</p>
       <div class="pane active-list">
@@ -581,7 +574,7 @@ watch(
               <span v-if="session.results.own"> · {{ t("{n} of your own left out", { n: session.results.own }) }}</span>
               <span v-if="stale" class="stale"> · {{ t("the search changed: press Search again") }}</span>
             </p>
-            <LoginNote />
+            <LoginNote v-if="!isHeavy(error)" :busy="loading" @again="searchItems(true)" />
             <SearchAge :at="session.results.at" :reused="session.results.reused" :busy="loading" :stale="stale" @refresh="searchItems(true)" />
             <ListingSortNote v-if="shownSort" :sort="shownSort" :busy="loading" @price="sortListings(null)" />
             <TradeListings
@@ -607,7 +600,7 @@ watch(
         <button type="button" class="clear" :title="t('Remove every filter')" @click="resetExchange">{{ t("Clear all") }}</button>
         <button type="button" class="back" @click="emit('back')">{{ back }}</button>
       </footer>
-      <TradeError v-if="error" :key="error" :error="error" />
+      <TradeError v-if="error" :key="error" :error="error" @site="openExchangeSite" />
       <div class="columns">
         <div class="filters">
           <ExchangePicker class="want" :title="t('What I want')" :chosen="exchange.want" @change="(ids) => (exchange.want = ids)" @layout="layout" />

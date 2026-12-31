@@ -159,6 +159,8 @@ describe("contrast", () => {
     on(["info-pane"], ["text", "text2", "accent"]);
     on(["head-solid"], ["text", "text2"]);
     on(["disc"], ["text", "bad"]);
+    on(["grade-a", "grade-b", "grade-c", "grade-d", "grade-f"], ["text"]);
+    on(["grade-s"], ["grade-s-ink"]);
     for (const [text, pane] of pairs) {
       expect(c[text], text).toBeTruthy();
       expect(c[pane], pane).toBeTruthy();

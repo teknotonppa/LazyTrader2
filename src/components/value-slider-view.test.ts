@@ -100,7 +100,11 @@ it.skip.each([["crossbow", crossbow], ["gloves", gloves]])("%s: every slider of 
   for (const fold of adv.root.all("button", "fold")) if (!fold.props["aria-expanded"]) await click(fold);
   const all = (root: ViewNode) => root.all("input", "slider").map((s) => JSON.stringify([s.props.min, s.props.max, s.props.value])).sort();
   expect(all(price.root).length).toBeGreaterThan(1);
-  expect(all(adv.root)).toEqual(all(price.root));
+  // But the one of a total its only modifier already asks for: off there, so without a slider.
+  const twice = price.root.all("div", "row").filter((r) => r.text.includes("sent only once")).flatMap(all);
+  const wanted = all(price.root);
+  for (const slider of twice) wanted.splice(wanted.indexOf(slider), 1);
+  expect(all(adv.root)).toEqual(wanted);
   price.close(); adv.close();
 });
 

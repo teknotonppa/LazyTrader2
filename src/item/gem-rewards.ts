@@ -6,7 +6,7 @@ import { estimatePrice, type Rates } from "./estimate";
 import { gemQuery } from "./gem-trade";
 import { hasListingPrice } from "./listing-currency-filter";
 import type { ParsedItem } from "./parser";
-import { cleanOcr, GEM_REWARD, similarity } from "./screen-read";
+import { gemReward as readReward, similarity } from "./screen-read";
 
 /** Gems searched per key press; those already known aren't counted. */
 export const MAX_GEMS = 6;
@@ -35,10 +35,10 @@ const gemNames = () =>
 
 /** The gem a reward line names, OCR slips included; undefined when no name is clearly the closest. */
 export function gemReward(text: string): GemReward | undefined {
-  const line = cleanOcr(text);
-  const head = GEM_REWARD.exec(line);
-  if (!head) return undefined;
-  const shape = letters(line.slice(head.index + head[0].length));
+  const read = readReward(text);
+  // Without its kind, or with a level that can't be read: not a gem to search.
+  if (!read?.kind || Number.isNaN(read.level)) return undefined;
+  const shape = letters(read.name);
   if (shape.length < 4) return undefined;
   let best = { name: "", score: 0 };
   let second = 0;
@@ -48,10 +48,7 @@ export function gemReward(text: string): GemReward | undefined {
     else if (score > second) second = score;
   }
   if (best.score < 0.85 || best.score === second) return undefined;
-  const digits = head[2]?.replace(/[lI]/g, "1").replace(/O/g, "0");
-  // "Level" with its number unread: not a gem of any level.
-  if (/level/i.test(head[0]) && !digits) return undefined;
-  return { kind: head[1]!.toLowerCase() as GemReward["kind"], name: best.name, ...(digits ? { level: Number(digits) } : {}) };
+  return { kind: read.kind, name: best.name, ...(read.level === undefined ? {} : { level: read.level }) };
 }
 
 /** Searched by itself: a gem of level 20 or more; those without a level only when the options say so. */

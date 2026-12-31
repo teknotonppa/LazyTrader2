@@ -37,7 +37,7 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : "=");
       <h4>{{ t(group.title) }}</h4>
       <p v-for="(r, i) in group.rows" :key="i" class="effect-line">
         <span>{{ group.kind === 'added' ? '+ ' : group.kind === 'removed' ? '− ' : '' }}{{ r.line }}</span>
-        <span v-if="r.kind === 'changed'" class="effect-change"> — {{ r.diff }} {{ t("(was {value})", { value: r.mine }) }}</span>
+        <span v-if="r.kind === 'changed'" class="effect-change" :class="{ up: r.better, down: r.better === false }"> — {{ r.diff }} {{ t("(was {value})", { value: r.mine }) }}</span>
       </p>
     </section>
     <slot />
@@ -61,6 +61,9 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : "=");
 .effect-group h4 { margin: 0; color: inherit; font-size: 1em; }
 .effect-group.changed { color: var(--text2); }
 .compare .effect-line { white-space: pre-line; overflow-wrap: break-word; margin: 0.2em 0; }
+/* Neither better nor worse for sure: the neutral colour. */
 .effect-change { color: var(--accent); }
+.effect-change.up { color: var(--good); }
+.effect-change.down { color: var(--bad); }
 .compare :slotted(.manual) { margin: 0.2em 0 0; color: var(--muted); font-size: calc(var(--u) * 0.8); line-height: 1.25; }
 </style>

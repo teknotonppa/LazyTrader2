@@ -41,7 +41,7 @@ it("every text written in a t() of the interface has a version in each language"
 
 // Advanced Crafting: reasons, questions and families reach t() through data, marked by say() or listed.
 it("every text of Advanced Crafting is listed", () => {
-  const files = import.meta.glob(["./item/craft-catalogue.ts", "./item/craft-simulation.ts", "./item/craft-method.ts", "./item/craft-method-goal.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const files = import.meta.glob(["./item/craft-catalogue.ts", "./item/craft-simulation.ts", "./item/craft-method.ts", "./item/craft-method-goal.ts", "./item/craft-recipes.ts", "./item/craft-recipe-plan.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const texts: string[] = CRAFT_FAMILIES.map((f) => f.name);
   for (const source of Object.values(files)) for (const m of source.matchAll(/(?<![\w.$])say\(\s*(["'])((?:\\.|(?!\1).)+)\1/g)) texts.push(unescape(m[2]!));
   expect(texts.length).toBeGreaterThan(80);
@@ -70,6 +70,13 @@ it("every text of the saved crafts and trades is listed", () => {
   expect(missing(texts)).toEqual([]);
 });
 
+it("every text Notepad says of the notes is listed", () => {
+  const files = import.meta.glob("./components/NotepadPanel.vue", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const texts = Object.values(files).flatMap((source) => [...source.matchAll(/(?<![\w.$])say\("([^"]+)"\)/g)].map((m) => m[1]!));
+  expect(texts).toHaveLength(3);
+  expect(missing(texts)).toEqual([]);
+});
+
 it("every text about the user's own chat commands is listed", () => {
   const files = import.meta.glob("./chat-commands.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const texts = Object.values(files).flatMap((source) => [...source.matchAll(/(?<![\w.$])say\("((?:\\.|[^"\\])+)"\)/g)].map((m) => unescape(m[1]!)));
@@ -86,8 +93,9 @@ it("every message Wealth and Send /played can show has a version in each languag
   for (const source of Object.values(rust))
     for (const m of source.split("#[cfg(test)]")[0]!.matchAll(/(?:Err\((?:format!\()?|ok_or\(|map_err\(\|_\| )"((?:\\.|[^"])+)"/g)) texts.push(unescape(m[1]!));
   expect(texts.length).toBeGreaterThan(30);
-  // Internal, replaced by "The saved Wealth data is damaged…" before being shown.
-  const shown = texts.filter((text) => text !== "not a format 1 archive");
+  // Internal: the first three are replaced by "The saved Wealth data is damaged…", the last by "No supported stash tab found…".
+  const internal = ["not a format 1 archive", "not a format 3 history", "unknown name", "Currency tab layout not found. Open the tab in the game, with nothing over it."];
+  const shown = texts.filter((text) => !internal.includes(text));
   // Whole, or sentence by sentence, as t() does; a value's name doesn't matter.
   const bare = (text: string) => text.replace(/\$?\{\w*\}/g, "{}");
   const known = new Set([...FR].filter((k) => k in ES && k in RU && k in KO && k in ZH_HANT).concat([...PENDING]).map(bare));

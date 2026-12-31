@@ -1,6 +1,8 @@
+mod alt_marks;
 mod backup;
 mod chat_command;
 mod crash;
+mod expedition;
 mod game_exit;
 mod debug;
 mod diagnostics;
@@ -13,7 +15,9 @@ mod log;
 mod ocr;
 mod overlay;
 mod overlay_watch;
+mod note_edits;
 mod note_overlay;
+mod numbers;
 mod played;
 mod prices;
 mod saved;
@@ -21,7 +25,9 @@ mod settings;
 mod supporter;
 mod trade;
 mod trade_cache;
+mod trade_login;
 mod trade_session;
+mod tooltip;
 mod tray;
 mod upstream;
 mod user_agent;
@@ -165,6 +171,7 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
         let event = match copied {
             Ok(text) => {
                 debug::line(format!("[copy] item text received:\n{text}"));
+                alt_marks::note_language(&text);
                 // Pinned overlay: shown in another overlay window, if the user wants the pinned one kept.
                 let window = overlay::target_for_new_item(&app);
                 ItemCopyEvent::Copied { text, trade: shown, window }
@@ -206,6 +213,8 @@ struct ScreenReadEvent {
     window: String,
     /// Read again by itself (the page under the price labels changed), not by the key.
     auto: bool,
+    /// The Atlas' "Uncharted Waters" window is on screen: its rumours.
+    rumours: Option<expedition::Rumours>,
 }
 
 /// The image of a screen read, before its text: the stash part of it waits in `screen_read_stash`,
@@ -257,7 +266,7 @@ fn screen_read(app: &AppHandle) {
         let start = std::time::Instant::now();
         // Our overlays hidden for the capture: their own text isn't read.
         let hidden = overlay::hide_for_capture(&app);
-        if !hidden.is_empty() || labels::just_cleared() {
+        if alt_marks::cancel(alt_marks::End::ScreenRead) || !hidden.is_empty() || labels::just_cleared() {
             std::thread::sleep(std::time::Duration::from_millis(60));
         }
         if !settings::current(&app).screen_read || !win::is_game_focused() {
@@ -274,20 +283,22 @@ fn screen_read(app: &AppHandle) {
             {
                 let _ = app.emit("screen-stash", ScreenStashEvent { session, window: overlay::current_label(&app), stash });
             }
-            ocr::read_both(&image, "en", scale, (game.left, game.top))
+            let lines = ocr::read_both(&image, "en", scale, (game.left, game.top))?;
+            let rumours = expedition::rumours(&image, &lines, (game.left, game.top));
+            Ok((lines, rumours))
         });
         drop(busy);
         let window = overlay::current_label(&app);
         let event = match read {
-            Ok(lines) => {
+            Ok((lines, rumours)) => {
                 // The count only: the text read stays out of the log.
                 log::line(format!("Screen read: {} lines read in {} ms.", lines.len(), start.elapsed().as_millis()));
-                ScreenReadEvent { session, lines, error: None, window, auto }
+                ScreenReadEvent { session, lines, error: None, window, auto, rumours }
             }
             Err(error) => {
                 debug::line(format!("[ocr] failed: {error}"));
                 log::line(format!("Screen read: {error}"));
-                ScreenReadEvent { session, lines: Vec::new(), error: Some(error), window, auto }
+                ScreenReadEvent { session, lines: Vec::new(), error: Some(error), window, auto, rumours: None }
             }
         };
         if labels::session_current(session) && win::is_game_focused() && settings::current(&app).screen_read {
@@ -331,11 +342,17 @@ pub fn run() {
             played::send_played,
             overlay::show_overlay,
             overlay::hide_overlay,
-            overlay::overlay_max_height,
+            overlay::overlay_room,
+            overlay::cursor_at,
             overlay::set_overlay_pinned,
             overlay::remember_overlay_position,
             overlay::fit_overlay_height,
             overlay::overlay_ready,
+            overlay::keep_screen_list,
+            overlay::update_screen_list,
+            alt_marks::show_tooltip_marks,
+            alt_marks::show_tooltip_early,
+            alt_marks::tooltip_readable,
             labels::show_labels,
             labels::hide_labels,
             labels::read_region,
@@ -345,6 +362,7 @@ pub fn run() {
             trade::trade_fetch,
             trade::trade_travel,
             trade_session::travel_status,
+            trade_session::travel_login_again,
             trade_session::travel_turn_on,
             trade_session::travel_turn_off,
             trade_session::travel_sign_in,
@@ -359,6 +377,7 @@ pub fn run() {
             tray::open_options,
             tray::open_help,
             tray::back_to_overlay,
+            tray::fit_main_window,
             screen_reread,
             overlay::overlay_keyboard,
             backup::export_settings,
@@ -382,12 +401,14 @@ pub fn run() {
             debug::debug_line,
             debug::debug_report,
             debug::open_debug_report,
+            debug::open_debug_pictures,
             supporter::supporter_status,
             supporter::unlock_supporter,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
             log::init(&handle);
+            debug::init(&handle);
             log::line(format!("{} {} started.", handle.package_info().name, handle.package_info().version));
             user_agent::set(&handle.package_info().name, &handle.package_info().version.to_string());
             crash::install(&handle);
@@ -410,6 +431,7 @@ pub fn run() {
             hot_corner::start(handle.clone());
             let watch = handle.clone();
             std::thread::spawn(move || hotkeys::watch_show_window_key(watch));
+            alt_marks::get_ready(&handle);
             std::thread::spawn(move || hotkeys::sync_keyboard_shortcuts(handle));
             Ok(())
         })

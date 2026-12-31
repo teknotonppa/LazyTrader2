@@ -53,6 +53,13 @@ fn timestamp() -> String {
     format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
 }
 
+/// The time as the start of a file's name, sorted by date.
+pub fn file_time() -> String {
+    // SAFETY: plain Win32 call, no arguments.
+    let t = unsafe { GetLocalTime() };
+    format!("{:04}{:02}{:02}-{:02}{:02}{:02}-{:03}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds)
+}
+
 /// Appends a line to the log (and to the console in development), rotating under lock past MAX_SIZE.
 pub fn line(message: impl AsRef<str>) {
     let message = message.as_ref();

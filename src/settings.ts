@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { LIT_PANE, readable } from "./readable-color";
 import type { CurrencyId } from "./item/currency";
 import type { ItemRules } from "./item/item-rules";
-import type { AlwaysTick, ListedWithin, ResistanceSearch, StartTicks, TotalsMode, UniqueTicks } from "./item/trade";
+import type { AlwaysTick, ListedWithin, ResistanceSearch, StartTicks, TotalsMode, UniqueCorrupted, UniqueTicks, WaystoneTicks } from "./item/trade";
 
 export interface Binding {
   /**
@@ -81,6 +81,8 @@ export function applyStrikeRemoved(strike: boolean | undefined) {
 
 /** One build's marks: modifier texts with "#" for numbers ("monsters deal #% of damage as extra fire"). */
 export interface MapProfile {
+  /** Its own number, whatever its name and place (given by settings.rs, or newProfileId). */
+  id?: number;
   name: string;
   /** The map can't be run with this build ("bricked"). Missing in settings saved before it existed. */
   brick?: string[];
@@ -178,11 +180,15 @@ export interface Settings {
   showChances: boolean;
   /** Map check: waystone and tablet modifiers marked dangerous or wanted, by profile (build). */
   mapCheck: MapCheck;
+  /** Expedition tiers and descriptions the user changed, added or deleted, by entry (expedition.ts). */
+  expedition: import("./item/expedition").ExpeditionEdits;
   /** Item check: modifiers coloured by the build profile's tier rules. */
   itemCheck: {
     enabled: boolean;
     /** The item's gear score and verdict above its modifiers (when a rule has points). */
     showScore: boolean;
+    /** Each modifier's share of the best roll possible on its base, beside its points; off by default. */
+    showShares?: boolean;
     /** "This is my gear" and "Compare" buttons on equipment. */
     compare: boolean;
     /** Verdicts, worst first: a score from `min` to `max` (null: no limit) gets this label. */
@@ -218,6 +224,10 @@ export interface Settings {
   screenReadPlainGems: boolean;
   screenReadBest: boolean;
   screenReadBestColor: string;
+  /** Tier marks coloured on the game's own tooltip while Alt is held; on by default. */
+  tooltipMarks: { enabled: boolean; delayMs: number } & import("./item/tooltip-marks").TooltipColors;
+  /** The game's languages whose "couldn't be tested" notice about these colours was shown and closed. */
+  tooltipNotices: string[];
   /** Text colours of the item view ("#rrggbb"). */
   textColors: { currentMods: string; possibleMods: string; canRoll: string; destructive: string; priceBars: string };
   /** Currencies ticked in the overlay's currency bar when an item is shown (if usable on it). */
@@ -231,7 +241,7 @@ export interface Settings {
   travelAccepted: number;
   /** The trade-site login saved for the searches, travel on or off. Changed by travel_sign_in, travel_sign_out and travel_turn_off only. */
   tradeLogin: number;
-  trade: { sameBase: boolean; minPercent: number; saleType: SaleType; tickTierMin: number; tickTier: number; bestTiers: number; listings: number; totals: TotalsMode; uniqueTicks: UniqueTicks; alwaysTick: AlwaysTick[]; startTicks: StartTicks; account: string; tierFloor?: boolean; listedWithin?: ListedWithin; resistances?: ResistanceSearch; minWorth?: number; autoLoosen?: boolean; levelFilter?: "levelling" | "always" | "never" };
+  trade: { sameBase: boolean; minPercent: number; saleType: SaleType; tickTierMin: number; tickTier: number; bestTiers: number; listings: number; totals: TotalsMode; uniqueTicks: UniqueTicks; uniqueCorrupted: UniqueCorrupted; waystoneTicks: WaystoneTicks; alwaysTick: AlwaysTick[]; startTicks: StartTicks; account: string; tierFloor?: boolean; listedWithin?: ListedWithin; resistances?: ResistanceSearch; minWorth?: number; autoLoosen?: boolean; levelFilter?: "levelling" | "always" | "never" };
   /** Chat commands (F5 = /hideout): one press sends one command, once. Off until the user turns them on. */
   chatCommands: boolean;
   /** Wealth's "Send /played" button: a chat command too, with its own switch. */
@@ -284,13 +294,36 @@ export const DEFAULT_SHORTCUTS: Settings["shortcuts"] = {
   hideout: { code: "F5", vk: 0x74, modifiers: [], label: "F5" },
 };
 
+/** Marks given and taken away. */
+export interface MarkEdit { add?: string[]; remove?: string[] }
+/** What changed in one build profile. */
+export interface ProfileEdit {
+  id: number;
+  name?: string;
+  brick?: MarkEdit;
+  danger?: MarkEdit;
+  wanted?: MarkEdit;
+  mode?: ItemRules["mode"];
+  /** Rules added or changed, whole; removed: modifier and item type. */
+  rules?: ItemRules["rules"];
+  removeRules?: [type: string, itemClass: string][];
+}
+/** What changed in the build profiles, merged with them as they are now (settings.rs): two windows edit them. */
+export interface ProfileEdits {
+  edit?: ProfileEdit[];
+  add?: MapProfile[];
+  remove?: number[];
+  order?: number[];
+  active?: number;
+}
+
 export const getSettings = () => invoke<Settings>("get_settings");
 
 /** Only what changes: objects by field, lists whole, null to remove a key (or empty a setting). */
 export type Changes<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: Changes<T[K]> | null } : T;
 
 /** Saves these settings over the ones as they are now (never a whole copy, which may be old); returns them all. */
-export const saveSettings = (changes: Changes<Settings>) => invoke<Settings>("save_settings", { changes });
+export const saveSettings = (changes: Changes<Settings> | { noteEdits: import("./note-edits").NoteEdits } | { mapCheck: Changes<MapCheck> & { profileEdits?: ProfileEdits } }) => invoke<Settings>("save_settings", { changes });
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -305,6 +338,7 @@ export function applyChanges<T>(target: T, changes: Changes<NoInfer<T>>): T {
 }
 
 /** The changes that turn `before` into `after`. */
+/** Lists whole: those two windows edit go through editMapCheck (profiles.ts) and noteEdit (note-edits.ts). */
 export function changesBetween<T extends object>(before: T, after: T): Changes<T> {
   const [a, b] = [before as Record<string, unknown>, after as Record<string, unknown>];
   const out: Record<string, unknown> = {};

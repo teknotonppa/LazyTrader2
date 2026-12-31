@@ -6,13 +6,16 @@ import { useHiddenBeneath } from "../hidden-beneath";
 import { OverlayLifetime } from "../overlay-lifetime";
 import { OverlayKeyboard } from "../overlay-keyboard";
 import { WindowDrag } from "../window-drag";
+import { cursorPoint } from "../cursor-point";
+import { pageScale, ScaleWatch, usableZoom, zoomToFit, type Room } from "../page-scale";
 import { rememberItem } from "../item/item-work";
-import { computed, nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, onUpdated, provide, ref, watch } from "vue";
+import { OPEN_OPTIONS } from "../options-place";
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow, LogicalSize, PhysicalPosition } from "@tauri-apps/api/window";
+import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
 import ItemView from "../components/ItemView.vue";
-import { scoreSkipped } from "../item/item-rules";
+import { scoreSkipped, type ItemRules } from "../item/item-rules";
 import CraftingView from "../components/CraftingView.vue";
 import AdvancedTrading from "../components/AdvancedTrading.vue";
 import type { ItemStart } from "../item/advanced-trade";
@@ -20,17 +23,18 @@ import TradePanel from "../components/TradePanel.vue";
 import ScreenReadView from "../components/ScreenReadView.vue";
 import BookView from "../components/BookView.vue";
 import type { BookEvent, BookRead } from "../book";
+import ExpeditionView from "../components/ExpeditionView.vue";
 import MapCheckView from "../components/MapCheckView.vue";
 import { isMapItem } from "../item/map-check";
-import { profileRules, saveProfileRules } from "../profiles";
+import { editMapCheck, mapProfile, profileRules, saveProfileRules } from "../profiles";
 import type { MapCheck } from "../settings";
 import { readCurrency } from "../wealth/reader";
 import { shortPrice, stashLabels, type Stash } from "../wealth/stash-labels";
 import { DEFAULT_TRADE_OPTIONS } from "../item/trade";
 import { gemReward, isSearched, priceGems, type GemPrice, type GemReward } from "../item/gem-rewards";
-import { GEM_REWARD, inList, noteAnchor, unpricedRewards, type ScreenLine } from "../item/screen-read";
+import { gemReward as readReward, noteAnchor, rewardRows, unpricedRewards, type ScreenLine } from "../item/screen-read";
 import { inTooltip, wellNotes } from "../item/screen-base";
-import { hasModPool, readTiers, screenItem } from "../item/screen-families";
+import { hasModPool, readTiers, screenItem, type TierMatch } from "../item/screen-families";
 import { matchPriced } from "../item/screen-language";
 import { screenMessage } from "../screen-message";
 import MarketView from "../components/MarketView.vue";
@@ -41,10 +45,13 @@ import { readItem } from "../mod-data";
 import { applyLanguage, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
-import { applyStrikeRemoved, applyTextColors, changesBetween, getSettings, saveSettings, type Settings } from "../settings";
+import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
 import { amountLabel, priceLabel, prices, refreshPrices } from "../prices";
 import { followLeague, LEAGUE_UNKNOWN } from "../league";
 import { modData } from "../mod-data";
+import { getReady, tooltipMarks, type ReadTooltip } from "../item/tooltip-marks";
+import type { TooltipLanguage } from "../item/tooltip-language";
+import TooltipLanguageNote from "../components/TooltipLanguageNote.vue";
 import { UNKNOWN_BASE, tradeSearch, tradeUrl } from "../item/trade";
 import { debugLog } from "../debug";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -130,13 +137,44 @@ const tradingView = ref(false);
 /** The price check's search, when Advanced Trading was opened from it. */
 const tradingStart = ref<ItemStart | null>(null);
 /** One of the two, over everything else: wider, when the screen has the room for it. */
-const advancedView = computed(() => craftView.value || tradingView.value);
+const advancedView = computed(() => (craftView.value || tradingView.value) && !notice.value?.alone);
 /** A waystone or tablet: the map check shown (its tab), rather than crafting or price. */
 const mapView = ref(false);
 const isMap = computed(() => !!item.value && isMapItem(item.value) && settings.value?.mapCheck?.enabled !== false);
 /** A screen read shown (the screen read shortcut), over the item. */
 let ocrRevision = 0;
-const screenRead = ref<{ lines: ScreenLine[]; error: string | null } | null>(null);
+const screenRead = ref<{ lines: ScreenLine[]; error: string | null; /** Recognised by another window. */ unique?: string; /** Uncharted Waters: every read of each rumour. */ rumours?: string[][] } | null>(null);
+/** The options on screen, left and right: the window opens beside them, until the user moves it. */
+let avoid: [number, number] | undefined;
+/** Pinned on a screen read: a later one is sent to this window, even once checks go to another. */
+const keepsScreenRead = computed(() => pinned.value && !!screenRead.value && !screenRead.value.rumours);
+watch(keepsScreenRead, (on) => invoke("keep_screen_list", { on }).catch(() => {}));
+/**
+ * Colours with Alt in a language of the game never tried: said once, the first time they are used there (alt_marks.rs).
+ * `alone`: opened for it, with nothing else; closed too soon to be read, it comes with the next item instead.
+ */
+const notice = ref<{ language: Exclude<TooltipLanguage, "en">; readable: boolean; alone: boolean } | null>(null);
+let noticeSince = 0;
+const NOTICE_READ = 3000;
+/** Its words fit the window again, or the overlay goes when there was nothing else in it. */
+async function closeNotice() {
+  const closed = notice.value;
+  if (!closed) return;
+  noticeSince = 0;
+  // Gone from the screen first: the last item isn't seen behind it for a moment.
+  if (closed.alone) await hide();
+  notice.value = null;
+  await noticeClosed(closed.language);
+  if (!closed.alone) await onLayout();
+}
+async function noticeClosed(language: TooltipLanguage) {
+  const told = (await getSettings()).tooltipNotices ?? [];
+  if (!told.includes(language)) settings.value = await saveSettings({ tooltipNotices: [...told, language] });
+}
+async function noticeOptions() {
+  await closeNotice();
+  await openOptions();
+}
 /** LazyTrader 2 (admin): the order book read with Alt+X; shown instead of anything else. */
 const book = ref<BookRead | null>(null);
 /** "Reading…" only if the read takes longer than this. */
@@ -154,9 +192,16 @@ const leagues = followLeague(
   () => refreshPrices(settings.value?.prices),
 );
 const league = leagues.league;
-/** Before a search on the trade site: without a league, says so and nothing opens. */
-async function leagueKnown(): Promise<boolean> {
-  if (await leagues.resolve()) return true;
+/**
+ * Before a search of `start` on the trade site: without a league, says so and nothing opens. Nothing
+ * either once the user moved on while it was awaited: another item, or the overlay closed. Alt + T
+ * searches before the overlay is on screen: only a closing counts, not being hidden.
+ */
+async function leagueKnown(start: ParsedItem): Promise<boolean> {
+  const closings = lifetime.closings;
+  const known = await leagues.resolve();
+  if (item.value !== start || lifetime.closings !== closings) return false;
+  if (known) return true;
   error.value = t(LEAGUE_UNKNOWN);
   onLayout();
   return false;
@@ -171,9 +216,9 @@ const supporter = ref(true);
 const refreshSupporter = async () => (supporter.value = await invoke<boolean>("supporter_status"));
 
 /** Unscaled width of the content: columns, plus the currency bar when open. */
-const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !tradeMode.value && !advancedView.value && !book.value ? CURRENCY_BAR_WIDTH : 0);
+const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !notice.value?.alone && !tradeMode.value && !advancedView.value && !book.value ? CURRENCY_BAR_WIDTH : 0);
 
-const savedScale = () => settings.value?.overlay.scale ?? 1;
+const savedScale = () => usableZoom(settings.value?.overlay.scale);
 
 /**
  * Room kept free for the buttons at the top right (their number varies: currencies, price check,
@@ -234,7 +279,7 @@ async function fitWindow(contentWidth: number, contentHeight: number, how: How, 
   markAutoResize();
   const asked = opening ? {} : how;
   opening = false;
-  await invoke("show_overlay", { contentWidth, contentHeight, ocrSession, how: { ...asked, stays: advancedView.value } });
+  await invoke("show_overlay", { contentWidth, contentHeight, pageScale: pageScale(), ocrSession, how: { ...asked, stays: advancedView.value, avoid: screenRead.value ? avoid : undefined } });
   const pos = await getCurrentWindow().outerPosition();
   placedAt = { x: pos.x, y: pos.y };
 }
@@ -248,28 +293,36 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   if (!lifetime.current(ticket)) return;
   shown.value = true;
   if (!how.refit && !how.onlyShown) opening = true;
+  if (notice.value) noticeSince ||= performance.now();
   if (pinned.value) {
     opening = false;
     // Pinned: keep the user's position, size and layout (the backend ignores the size).
-    await invoke("show_overlay", { contentWidth: window.innerWidth, contentHeight: window.innerHeight, ocrSession, how: { ...how, stays: advancedView.value } });
+    await invoke("show_overlay", { contentWidth: window.innerWidth, contentHeight: window.innerHeight, pageScale: pageScale(), ocrSession, how: { ...how, stays: advancedView.value } });
     return;
   }
   detached.value = false;
   zoom.value = savedScale();
+  // Before waiting for anything: another change of content meanwhile keeps the columns it finds.
   if (advancedView.value) columns.value = advancedColumns();
   else if (!keepColumns) columns.value = 1;
-  await nextTick();
-  const maxHeight = await invoke<number>("overlay_max_height");
+  const room = await overlayRoom();
   if (!lifetime.current(ticket)) return;
+  /** Both columns side by side stay inside the game, at the text size wanted. */
+  const twoFit = COLUMN_WIDTH * 2 * zoom.value <= room.width;
+  if (!twoFit) columns.value = 1;
+  zoom.value = zoomToFit(zoom.value, contentWidth(), room);
+  await nextTick();
   let height = measure();
-  if (height > maxHeight && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value) {
+  if (height > room.height && twoFit && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value && !screenRead.value) {
     // Too tall for the game window: prefixes and suffixes side by side.
     columns.value = 2;
+    zoom.value = zoomToFit(savedScale(), contentWidth(), room);
     await nextTick();
     height = measure();
   }
-  await fitWindow(contentWidth() * zoom.value, Math.min(height, maxHeight), how, ticket, ocrSession);
+  await fitWindow(contentWidth() * zoom.value, Math.min(height, room.height), how, ticket, ocrSession);
 }
+const overlayRoom = () => invoke<Room>("overlay_room", { pageScale: pageScale() });
 
 /** Advanced Crafting and Advanced Trading: two columns side by side, when the screen has the room for it. */
 const advancedColumns = () => (settings.value?.overlay.twoColumns !== false && COLUMN_WIDTH * 2 * zoom.value <= window.screen.availWidth * 0.75 ? 2 : 1);
@@ -277,24 +330,51 @@ const advancedColumns = () => (settings.value?.overlay.twoColumns !== false && C
 let saveTimer: number | undefined;
 /** When the user last resized the window: the content follows their size, not the other way. */
 let userResizeAt = 0;
+const scaleWatch = new ScaleWatch();
+let rescaled = false;
+/** The page's scale or the pinned window's content just changed: the resizes that come with it aren't the user's. */
+let settlingUntil = 0;
+const settle = () => (settlingUntil = performance.now() + 800);
+/** The window's width at its last resize: the text size is saved only when the user changes it. */
+let lastWidth = window.innerWidth;
+/**
+ * Windows' text size, the display or its resolution changed: the window follows the page, which keeps
+ * its text size. Never saved: the user resized nothing. Pinned, the window stays and the text follows it.
+ */
+function onScaleChanged() {
+  window.clearTimeout(saveTimer);
+  settle();
+  if (!shown.value) return;
+  if (detached.value) zoom.value = window.innerWidth / contentWidth();
+  else if (scaleWatch.mayFit()) show(true, undefined, { refit: true, inPlace: true });
+}
 /**
  * The window was resized. By the user (from its edges, pinned or not): the text follows the
  * width, and the size is saved once they stop. Not pinned, the height then fits the content again.
  */
 function onResize() {
+  const wider = window.innerWidth !== lastWidth;
+  lastWidth = window.innerWidth;
+  if (scaleWatch.changed()) return onScaleChanged();
   // Only the user resizes a shown overlay: a hidden one (at startup…) is never saved.
   if (!shown.value || (!detached.value && performance.now() < autoResizeUntil)) return;
-  userResizeAt = performance.now();
+  const settling = performance.now() < settlingUntil;
+  if (settling && !detached.value) return;
+  if (!settling) userResizeAt = performance.now();
   zoom.value = window.innerWidth / contentWidth();
+  if (settling) return;
+  rescaled ||= wider;
   window.clearTimeout(saveTimer);
   const ticket = lifetime.ticket();
   saveTimer = window.setTimeout(async () => {
     if (!lifetime.current(ticket)) return;
     const fresh = await getSettings();
     if (!lifetime.current(ticket)) return;
-    if (Number.isFinite(zoom.value) && Math.abs(fresh.overlay.scale - zoom.value) > 0.01) {
+    // Pinned, a change of content or of height changes no text size.
+    if (rescaled && Number.isFinite(zoom.value) && Math.abs(fresh.overlay.scale - zoom.value) > 0.01) {
       settings.value = await saveSettings({ overlay: { scale: zoom.value } });
     }
+    rescaled = false;
     // Resizing from the top or left edges moves the window too.
     const pos = await getCurrentWindow().outerPosition();
     if (!lifetime.current(ticket)) return;
@@ -306,21 +386,26 @@ function onResize() {
 // Dragging the overlay (from anywhere except its buttons). Done by hand so the
 // "move" cursor only shows while the mouse button is down.
 const drag = new WindowDrag();
+let dragScale = 1;
 async function onPointerDown(e: PointerEvent) {
   // Controls keep their own drag (sliders, number boxes, checkboxes…): only the rest moves the window.
   if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, select, textarea, label, a, .rule-click")) return;
   panel.value?.setPointerCapture(e.pointerId);
   dragging.value = true;
-  const at = { x: e.screenX, y: e.screenY };
+  dragScale = pageScale();
+  const at = await cursorPoint(e, dragScale);
+  if (!dragging.value) return;
   drag.press(at);
   drag.placed(at, await getCurrentWindow().outerPosition());
 }
 let moveFrame = 0;
 function onPointerMove(e: PointerEvent) {
-  const to = dragging.value && drag.move({ x: e.screenX, y: e.screenY }, window.devicePixelRatio);
-  if (!to) return;
+  if (!dragging.value) return;
   cancelAnimationFrame(moveFrame);
-  moveFrame = requestAnimationFrame(() => getCurrentWindow().setPosition(new PhysicalPosition(to.x, to.y)));
+  moveFrame = requestAnimationFrame(async () => {
+    const to = drag.move(await cursorPoint(e, dragScale), dragScale);
+    if (to) await getCurrentWindow().setPosition(new PhysicalPosition(to.x, to.y));
+  });
 }
 function onPointerUp(e: PointerEvent) {
   if (!dragging.value) return;
@@ -328,6 +413,7 @@ function onPointerUp(e: PointerEvent) {
   drag.release();
   panel.value?.releasePointerCapture(e.pointerId);
   // Remember where the user put it, once the last move has been applied.
+  if (drag.moved) avoid = undefined;
   if (drag.moved) requestAnimationFrame(() => setTimeout(() => invoke("remember_overlay_position"), 50));
 }
 
@@ -354,14 +440,17 @@ async function openOptions(search?: string) {
   await hide();
   await invoke("open_options", { search: search ?? null });
 }
+provide(OPEN_OPTIONS, openOptions);
 
 async function toggleCurrencyBar() {
+  const textSize = zoom.value;
+  settle();
   currencyBar.value = !currencyBar.value;
   settings.value = await saveSettings({ overlay: { currencyBar: currencyBar.value } });
   if (detached.value) {
     // Keep the text size: widen or narrow the window by the bar's width.
-    markAutoResize();
-    await getCurrentWindow().setSize(new LogicalSize(contentWidth() * zoom.value, window.innerHeight));
+    settle();
+    await getCurrentWindow().setSize(new PhysicalSize(Math.ceil(contentWidth() * textSize * pageScale()), Math.round(window.innerHeight * pageScale())));
   }
 }
 
@@ -381,10 +470,10 @@ function naturalHeight(): number {
  * its height follows, as far as the game window allows; its place and width stay the user's.
  */
 async function onLayout() {
-  if (!shown.value || (!item.value && !advancedView.value && !book.value)) return;
+  if (!shown.value || (!item.value && !advancedView.value && !screenRead.value && !notice.value && !book.value)) return;
   if (!detached.value) return show(true, undefined, { refit: true, inPlace: true });
   markAutoResize();
-  await invoke("fit_overlay_height", { contentHeight: naturalHeight(), stays: advancedView.value });
+  await invoke("fit_overlay_height", { contentHeight: naturalHeight(), pageScale: pageScale(), stays: advancedView.value });
 }
 
 /**
@@ -414,11 +503,11 @@ async function onTooltipSpace(event: Event) {
   if (!shown.value || detached.value || (!item.value && !advancedView.value)) return;
   const ticket = lifetime.ticket();
   const wanted = (event as CustomEvent<{ height: number }>).detail.height;
-  const maxHeight = await invoke<number>("overlay_max_height");
+  const room = await overlayRoom();
   if (!lifetime.current(ticket)) return;
-  const height = Math.min(Math.max(measure(), wanted), maxHeight);
+  const height = Math.min(Math.max(measure(), wanted), room.height);
   if (Math.abs(height - window.innerHeight) < 2) return;
-  await fitWindow(window.innerWidth, height, { refit: true }, ticket);
+  await fitWindow(contentWidth() * zoom.value, height, { refit: true }, ticket);
 }
 /** See OverlayKeyboard. A list keeps the keyboard after a box: giving it back would close the list. */
 const TYPED = "input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea";
@@ -516,9 +605,26 @@ onMounted(async () => {
       cancelBook();
       detached.value = false;
       dragging.value = false;
+      screenRead.value = null;
+      if (notice.value && noticeSince) {
+        // On screen long enough to be read: it doesn't come back.
+        if (performance.now() - noticeSince >= NOTICE_READ) {
+          noticeClosed(notice.value.language).catch(() => {});
+          notice.value = null;
+        } else notice.value.alone = false;
+        noticeSince = 0;
+      }
     }),
   );
-  unlisteners.push(await listen("ocr-cancelled", () => { ocrRevision++; screenRead.value = null; }));
+  // Labels taken off the screen, or another overlay closed: a pinned read stays.
+  unlisteners.push(await listen("ocr-cancelled", () => { ocrRevision++; if (!pinned.value) screenRead.value = null; }));
+  unlisteners.push(
+    // Pinned with a unique's list, and read again while checks go to another window: the new options.
+    await listen<{ window: string; lines: ScreenLine[]; unique: string }>("screen-list", ({ payload }) => {
+      if (payload.window !== myLabel || !keepsScreenRead.value) return;
+      screenRead.value = { lines: payload.lines, error: null, unique: payload.unique };
+    }),
+  );
   unlisteners.push(
     // The image of a screen read, before its text: is the game's Currency tab on it?
     await listen<{ session: number; window: string; stash: Stash }>("screen-stash", ({ payload }) => {
@@ -526,7 +632,7 @@ onMounted(async () => {
     }),
   );
   unlisteners.push(
-    await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean; session: number }>("screen-read", async ({ payload }) => {
+    await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean; session: number; rumours?: { rows: string[][]; sides: [number, number] } | null }>("screen-read", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       cancelBook();
       const revision = ocrRevision;
@@ -538,17 +644,71 @@ onMounted(async () => {
       // The game's Currency tab: its prices are already there, or about to be.
       if (stashRead?.session === payload.session && (await stashRead.shown)) return;
       if (revision !== ocrRevision) return;
+      // The Atlas' Uncharted Waters (expedition.rs): the island rumours. Before the prices, as it names a priced item too.
+      if (payload.rumours) {
+        avoid = payload.rumours.sides;
+        showScreenRead({ lines: payload.lines, error: null, rumours: payload.rumours.rows }, payload.session);
+        return;
+      }
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
       // over the game, instead of this panel.
       if (await showPriceLabels(payload.lines, false, payload.session)) return;
-      // The Well of Souls' options: the tier of each, beside its line on screen.
-      if (await showTierLabels(payload.lines, payload.session)) return;
+      // The Well of Souls' options: the tier of each, beside its line on screen. A unique with modifiers
+      // of its own (Heart of the Well) has no tiers: its options and its whole list, in the panel.
+      const { target, matches } = readTiers(tierItem.value, payload.lines, modData);
+      avoid = undefined;
+      if (target.unique && matches.length) {
+        if (await invoke<boolean>("update_screen_list", { session: payload.session, lines: payload.lines, unique: target.unique })) return;
+        avoid = besideOptions(matches);
+      } else if (await showTierLabels(payload.lines, payload.session)) return;
       if (revision !== ocrRevision) return;
-      screenRead.value = { lines: payload.lines, error: payload.error };
-      tradeMode.value = false;
-      craftView.value = tradingView.value = false;
-      error.value = null;
-      show(false, payload.session);
+      showScreenRead({ lines: payload.lines, error: payload.error }, payload.session);
+    }),
+  );
+  // The first press as fast as the next ones: the modifiers are made ready in small steps, once the start is over.
+  let readyTimer = 0;
+  const stopReady = watch(
+    () => !!settings.value?.tooltipMarks?.enabled,
+    (on) => {
+      clearTimeout(readyTimer);
+      if (!on) return;
+      const steps = getReady(modData, profileRules(settings.value), settings.value!.tooltipMarks);
+      const go = () => {
+        const start = performance.now();
+        while (performance.now() - start < 8) if (steps.next().done) return;
+        readyTimer = window.setTimeout(go, 30);
+      };
+      readyTimer = window.setTimeout(go, 4000);
+    },
+    { immediate: true },
+  );
+  unlisteners.push(stopReady, () => clearTimeout(readyTimer));
+  unlisteners.push(
+    await listen<{ window: string; language: Exclude<TooltipLanguage, "en">; readable: boolean }>("tooltip-notice", ({ payload }) => {
+      if (!forMe(payload.window) || notice.value) return;
+      const { language, readable } = payload;
+      notice.value = { language, readable, alone: !shown.value };
+      if (shown.value) {
+        noticeSince = performance.now();
+        onLayout();
+      } else show();
+    }),
+  );
+  // Alt held on an item: the game's own tooltip, read once, gets the colours of the user's marks.
+  unlisteners.push(
+    await listen<{ session: number; window: string; tooltip: ReadTooltip; language: TooltipLanguage | null }>("tooltip-read", ({ payload }) => {
+      const colors = settings.value?.tooltipMarks;
+      if (!forMe(payload.window) || !colors?.enabled) return;
+      const start = performance.now();
+      const marks = tooltipMarks(payload.tooltip, modData, profileRules(settings.value), colors, mapProfile(settings.value), payload.language);
+      // Told even with nothing to colour: a problem recording says why nothing shows.
+      invoke("show_tooltip_marks", { session: payload.session, took: Math.round(performance.now() - start), ...marks }).catch((e) => debugLog(`Alt colours: ${e}`));
+    }),
+  );
+  // Its tiers weren't on screen yet: said in the user's language, nothing is read again.
+  unlisteners.push(
+    await listen<{ session: number; window: string }>("tooltip-early", ({ payload }) => {
+      if (forMe(payload.window)) invoke("show_tooltip_early", { session: payload.session, text: t("No tier seen: release Alt and press it again") }).catch(() => {});
     }),
   );
   unlisteners.push(
@@ -583,6 +743,7 @@ onMounted(async () => {
   unlisteners.push(
     await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
+      if (notice.value) notice.value.alone = false;
       screenRead.value = null;
       cancelBook();
       if (payload.status === "copied") {
@@ -694,15 +855,15 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
   const matched = matchPriced(lines, Object.keys(values), modData);
   const rewards = unpricedRewards(lines, matched);
   if (!matched.length && !rewards.length) return false;
-  // The list's lines only: not a name read elsewhere on screen (the minimap…).
-  const kept = new Set<object>(inList<{ x: number; y: number; width: number; height: number }>([...matched, ...rewards]));
+  // The list's lines only: not the loot on the ground, nor a name read elsewhere on screen (the minimap…).
+  const kept = new Set<object>(rewardRows<ScreenLine>(lines, [...matched, ...rewards]));
   const found = matched.filter((m) => kept.has(m));
   const unpriced = rewards.filter((l) => kept.has(l));
   if (!found.length && !unpriced.length) return false;
   const tags: PriceTag[] = [
     ...found.map((m) => ({ x: m.x + m.width, y: m.y, height: m.height, text: priceLabel(m.name, units, m.count) || "?", muted: false, key: m.name, value: values[m.name] === undefined ? undefined : values[m.name] * m.count })),
     // Rewards poe.ninja has no price for (named skill and support gems…): said so, greyed.
-    ...unpriced.map((l) => ({ x: l.x + l.width, y: l.y, height: l.height, text: GEM_REWARD.test(l.text) ? "no economy quote" : t("no price"), muted: true, key: l.text })),
+    ...unpriced.map((l) => ({ x: l.x + l.width, y: l.y, height: l.height, text: readReward(l.text) ? t("no economy quote") : t("no price"), muted: true, key: l.text })),
   ];
   // Read again on the same page (most lines found again): a line this read missed keeps its
   // label, so it doesn't blink on and off from one read to the next.
@@ -830,6 +991,23 @@ async function showTierLabels(lines: ScreenLine[], session?: number): Promise<bo
   }
 }
 
+/** What the Well of Souls takes across the screen, from its options: its frame is as wide whatever they say. */
+function besideOptions(matches: TierMatch[]): [number, number] {
+  const height = Math.max(...matches.map((m) => m.height));
+  const left = Math.min(...matches.map((m) => m.x)), right = Math.max(...matches.map((m) => m.x + m.width));
+  const middle = (left + right) / 2, half = Math.max((right - left) / 2 + 4 * height, 20 * height);
+  return [Math.round(middle - half), Math.round(middle + half)];
+}
+
+/** The panel of a screen read, instead of what this window showed. */
+function showScreenRead(read: NonNullable<typeof screenRead.value>, session: number) {
+  if (notice.value) notice.value.alone = false;
+  screenRead.value = read;
+  tradeMode.value = false;
+  craftView.value = tradingView.value = false;
+  error.value = null;
+  show(false, session);
+}
 /** Back from a screen read: the item again, or nothing to show. */
 async function closeScreenRead() {
   screenRead.value = null;
@@ -847,12 +1025,11 @@ async function showTab(tab: "map" | "craft" | "price") {
   onLayout();
 }
 
+/** The tiers wanted on a modifier, set on an item. */
+const saveRules = (rules: ItemRules) => saveProfileRules(settings, rules);
 /** A mark or the profile changed in the map check. */
 async function saveMapCheck(check: MapCheck) {
-  if (!settings.value) return;
-  const mapCheck = changesBetween(settings.value.mapCheck, check);
-  settings.value = { ...settings.value, mapCheck: check };
-  await saveSettings({ mapCheck });
+  await editMapCheck(settings, check);
 }
 
 /** Hammer, or the price check's button: Advanced Crafting instead of what is shown, and back. */
@@ -893,14 +1070,17 @@ async function toggleTrade() {
 
 /** Opens the item's search on the official trade site with the usual ticks (Alt + T). */
 async function openExchange() {
-  if (!market.value || !(await leagueKnown()) || !market.value) return;
-  const url = exchangeUrl(market.value, modData, league.value, settings.value?.trade?.saleType);
+  const start = item.value;
+  const name = market.value;
+  if (!start || !name || !(await leagueKnown(start))) return;
+  const url = exchangeUrl(name, modData, league.value, settings.value?.trade?.saleType);
   if (url) await openUrl(url);
 }
 
 async function searchTrade() {
-  if (!item.value || !(await leagueKnown()) || !item.value) return;
-  const search = tradeSearch(item.value, modData, settings.value?.trade);
+  const start = item.value;
+  if (!start || !(await leagueKnown(start))) return;
+  const search = tradeSearch(start, modData, settings.value?.trade);
   if (!search.found.searchable) {
     error.value = t(UNKNOWN_BASE);
     return;
@@ -915,7 +1095,7 @@ async function searchTrade() {
   <div
     ref="panel"
     class="panel"
-    :class="{ pinned, detached, dragging, 'see-through': seeThrough }"
+    :class="{ pinned, detached, dragging, 'see-through': seeThrough, 'with-donate': !supporter }"
     :style="panelStyle"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
@@ -925,7 +1105,7 @@ async function searchTrade() {
     <span v-if="debugState.recording" class="recording" :title="t('Recording a problem')"></span>
     <div ref="actions" class="actions">
       <button
-        v-if="item && !tradeMode && !advancedView"
+        v-if="item && !notice?.alone && !tradeMode && !advancedView"
         class="icon currency-toggle"
         :class="{ active: currencyBar }"
         :title="t(currencyBar ? 'Hide currencies' : 'Currencies: see what each one can add')"
@@ -934,7 +1114,7 @@ async function searchTrade() {
         <AppIcon name="coins" style="width:18px;height:18px" />
       </button>
       <button
-        v-if="item && (tradeable || market)"
+        v-if="item && !notice?.alone && (tradeable || market)"
         class="icon trade"
         :class="{ active: tradeMode && !advancedView }"
         :title="t(tradeMode && !advancedView ? 'Search on the trade site (opens your browser)' : 'Price check: tick what to search on the trade site')"
@@ -944,7 +1124,7 @@ async function searchTrade() {
         <AppIcon name="search" style="width:18px;height:18px" />
       </button>
       <button
-        v-if="item && !screenRead"
+        v-if="item && !notice?.alone && !screenRead"
         class="icon craft-toggle"
         :class="{ active: craftView }"
         :title="t(craftView ? 'Close Advanced Crafting' : 'Advanced Crafting: every crafting method, simulated on this item')"
@@ -969,10 +1149,12 @@ async function searchTrade() {
         <AppIcon :name="pinned ? 'pin-off' : 'pin'" style="width:18px;height:18px" />
       </button>
       <!-- In every view, pinned or not: closes this window only. -->
-      <button class="icon close" :title="t('Close')" :aria-label="t('Close')" @click="hide">
+      <button class="icon close" :title="t('Close')" :aria-label="t('Close')" @click="notice?.alone ? closeNotice() : hide()">
         <AppIcon name="x" style="width:18px;height:18px" />
       </button>
     </div>
+    <TooltipLanguageNote v-if="notice" class="notice" closable :game="notice.language" :readable="notice.readable" @close="closeNotice" @options="noticeOptions" />
+    <template v-if="!notice?.alone">
     <p v-if="error" class="error">{{ error }}</p>
     <nav v-if="isMap && !screenRead && !book" class="tabs">
       <button :class="{ active: mapView && !advancedView }" @click="showTab('map')">{{ t("Map check") }}</button>
@@ -980,12 +1162,15 @@ async function searchTrade() {
       <button v-if="tradeable" :class="{ active: !mapView && tradeMode && !advancedView }" @click="showTab('price')">{{ t("Price") }}</button>
     </nav>
     <BookView v-if="book" :read="book" @layout="onLayout" />
+    <ExpeditionView v-else-if="screenRead?.rumours" :rows="screenRead.rumours" :edits="settings?.expedition" :back="!!item" @back="closeScreenRead" @layout="onLayout" />
     <ScreenReadView
       v-else-if="screenRead"
       :lines="screenRead.lines"
       :error="screenRead.error"
       :item="tierItem"
       :settings="settings"
+      :unique="screenRead.unique"
+      :pinned="pinned"
       @back="closeScreenRead"
       @layout="onLayout"
     />
@@ -1033,7 +1218,8 @@ async function searchTrade() {
       :item="item"
       :options="settings?.trade"
       :league="league"
-      :price-units="settings?.prices?.enabled ? settings.prices.units : []"
+      :price-units="settings?.prices?.enabled ? settings.prices.units : undefined"
+      :rules="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.tradeSkip) ? profileRules(settings) : undefined"
       :grade-rules="profileRules(settings)"
       :own-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
       @frame="(c) => frame.set(TRADE_FRAME, c)"
@@ -1050,11 +1236,12 @@ async function searchTrade() {
       :show-chances="settings?.showChances"
       :rules="profileRules(settings)"
       :score-levels="settings?.itemCheck?.showScore && !scoreSkipped(item, settings.itemCheck.scoreSkip) ? settings?.itemCheck?.levels : undefined"
+      :show-shares="settings?.itemCheck?.enabled !== false && !!settings?.itemCheck?.showShares"
       :my-gear="settings?.myGear"
       :item-text="itemText"
       :compare-now="compareNow"
       :compare="settings?.itemCheck?.compare !== false"
-      @rules="async (r) => (settings = await saveProfileRules(r))"
+      @rules="saveRules"
       @save-gear="saveGear"
       :weapon-sets="settings?.itemCheck?.weaponSets"
       :active-set="settings?.itemCheck?.activeSet"
@@ -1062,6 +1249,7 @@ async function searchTrade() {
       @open-option="openOptions"
       @layout="onLayout"
     />
+    </template>
     <!-- Kept at the bottom while the overlay scrolls; hidden for donors. -->
     <footer v-if="!supporter" class="donate">
       <button :title="t('LazyPoe2 is free. If it helps you, a small donation of any amount keeps it going.')" @click="openUrl(DONATE_URL)">
@@ -1095,8 +1283,13 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 .panel.see-through :deep(:is(button:is(.on, .active, .primary, .apply, .refresh, .accent), .tier.t1, .tier.t2, .badge, .count, .change, .fractured-badge, td.score)) { text-shadow: none; }
 /* The item's colour around the window (Options → Item check): twice as thick as the plain edge. */
 .panel[style*="--frame"] { box-shadow: inset 0 0 0 2px var(--frame); }
+/* What a view keeps at the bottom edge stays above "Support LazyPoe2". */
+.panel.with-donate { --above-donate: 2.2em; }
 .panel.detached { max-height: none; }
 .panel.dragging { cursor: move; }
+/* Its first lines leave the room of the buttons at the top right. */
+.notice { margin: 0 0 0.5em; }
+.notice::before { content: ""; float: right; width: var(--actions-room, 8.4rem); height: 2.4em; }
 .error { box-sizing: border-box; display: flex; align-items: center; min-height: 2.7em; margin: 0; padding: 0.4em var(--actions-room, 8.4rem) 0.4em 0.9em; background: var(--pane); border-radius: 12px 12px 5px 5px; color: var(--bad); }
 /* A narrow overlay: the tabs wrap before the buttons. */
 .tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 var(--actions-room, 8.4rem) 0.5rem 0; }

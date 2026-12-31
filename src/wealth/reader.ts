@@ -4,9 +4,9 @@ import frames from "./frames.json";
 import digits from "./digits.json";
 import { correlation, extractGlyphs, type ImageData } from "./glyphs";
 import { parseCounter, type Count } from "./count";
-import { recognizedEmpty } from "./empty";
+import { emptyCells, recognizedEmpty } from "./empty";
 import { readSmallCount, type SmallReadContext } from "./small-digits";
-import { readTallCounts } from "./tall-digits";
+import { digitLikeness, readTallCounts, type Hints } from "./tall-digits";
 import { isNewSize } from "./new-size";
 
 export interface ReadSlot { slot: string; name: string | null; count: Count; frameScore: number }
@@ -39,6 +39,9 @@ function frameScore(image: ImageData, frame: Frame, x: number, y: number, scale:
 
 /** Real tabs, old and new, have 0.4 or more in nine cells of ten; another stash tab 0.1 in half of them. */
 const MIN_CONTRAST = 0.3;
+/** Best match of a digit where the count is drawn. Real captures: 0.59 at most in an empty slot, 0.67 or
+ * more on a count, even when its cell alone was made grey and dark. */
+export const MAX_LIKENESS = 0.62;
 /** Window heights read; wealth.rs refuses the others before the capture. */
 const MIN_HEIGHT = 1080;
 const MAX_HEIGHT = 2880;
@@ -79,23 +82,42 @@ const total = (places: Place[]) => places.reduce((sum, p) => sum + p.score, 0);
  * (170 read 1). A count is kept when the second look is certain of it, or sees the same digits
  * and no place for one more.
  */
-function checkCounts(rows: PlacedSlot[], places: Place[], image: ImageData, height: number) {
-  const cells = rows.filter((row, index) => row.name && places[index]!.score >= 0.8 && !isEmpty(row.count));
+export function checkCounts(cells: { x: number; y: number; count: Count }[], image: ImageData, height: number, hints: Hints = {}) {
   const same = (a: Count, b: Count) => a.kind !== "unknown" && JSON.stringify(a) === JSON.stringify(b);
-  readTallCounts(image, cells, height).forEach(({ text, sure, more }, i) => {
+  readTallCounts(image, cells, height, hints).forEach(({ text, sure, more }, i) => {
     const row = cells[i]!, first = row.count, second = parseCounter(text.replace(/\.+$/, ""));
     if (same(first, second) && !more) return;
     // Certain, against nothing or against a count that only lost digits.
     row.count = sure && (first.kind === "unknown" || digitsOf(second).includes(digitsOf(first))) ? second : { kind: "unknown" };
   });
 }
-const isEmpty = (count: Count) => count.kind === "exact" && count.value === 0;
+/** What the reader made for this height (1080 or 1440 only) sees in a cell, before the second look. */
+export function countAt(image: ImageData, x: number, y: number, scale: number, small: SmallReadContext): Count {
+  const area = [x + Math.round(8 * scale), y + Math.round(8 * scale), Math.round(64 * scale), Math.round(44 * scale)] as const;
+  if (scale === 0.75) return parseCounter(readSmallCount(image, ...area, scale, small));
+  const glyphs = extractGlyphs(image, ...area, undefined, scale);
+  let text = "", rejected = !glyphs.length;
+  for (const glyph of glyphs) {
+    if (glyph === ".") { text += "."; continue; }
+    const ranked = templates.map(([digit, template]) => ({ digit, score: correlation(glyph, template) })).sort((a,b) => b.score-a.score);
+    if (ranked[0]!.score < 0.75 || ranked[0]!.score - ranked[1]!.score < 0.06) { rejected = true; break; }
+    text += ranked[0]!.digit;
+  }
+  return rejected ? { kind: "unknown" } : parseCounter(text);
+}
+export const isEmpty = (count: Count) => count.kind === "exact" && count.value === 0;
 const digitsOf = (count: Count) => (count.kind === "exact" ? String(count.value) : count.kind === "approximate" ? String(count.lower) : "");
 
-export function readCurrency(image: ImageData): PlacedSlot[] {
+/** The game window's size, checked. */
+export function gameOf(image: ImageData) {
   const game = image.game ?? image;
   if (game.height < MIN_HEIGHT || game.height > MAX_HEIGHT || game.width < game.height * 1.5 || image.data.length !== image.width * image.height * 4)
     throw new Error("Unsupported game dimensions: the window must be 1080 to 2880 px high and wide enough (16:9, 16:10 or ultrawide), at the default UI scale.");
+  return game;
+}
+
+export function readCurrency(image: ImageData): PlacedSlot[] {
+  const game = gameOf(image);
   const scale = game.height / 1440;
   // The frame that fits the tab best, both kept: captures from before the patch still read the same.
   const positions = rings.map((frame) => locate(image, frame, scale)).reduce((a, b) => (total(b) > total(a) ? b : a));
@@ -124,22 +146,20 @@ export function readCurrency(image: ImageData): PlacedSlot[] {
       if (recognizedEmpty(image, slot, pos.x, pos.y)) {
         return { ...cell, count: { kind: "exact", value: 0 } };
       }
-      if (scale === 0.75) {
-        count = parseCounter(readSmallCount(image, pos.x + Math.round(8 * scale), pos.y + Math.round(8 * scale), Math.round(64 * scale), Math.round(44 * scale), scale, small));
-        return { ...cell, count };
-      }
-      const glyphs = extractGlyphs(image, pos.x + Math.round(8 * scale), pos.y + Math.round(8 * scale), Math.round(64 * scale), Math.round(44 * scale), undefined, scale);
-      let text = "", rejected = !glyphs.length;
-      for (const glyph of glyphs) {
-        if (glyph === ".") { text += "."; continue; }
-        const ranked = templates.map(([digit, template]) => ({ digit, score: correlation(glyph, template) })).sort((a,b) => b.score-a.score);
-        if (ranked[0]!.score < 0.75 || ranked[0]!.score - ranked[1]!.score < 0.06) { rejected = true; break; }
-        text += ranked[0]!.digit;
-      }
-      if (!rejected) count = parseCounter(text);
+      count = countAt(image, pos.x, pos.y, scale, small);
     }
     return { ...cell, count };
   });
-  if (!tall) checkCounts(rows, positions, image, game.height);
+  if (!tall) checkCounts(rows.filter((row, index) => row.name && positions[index]!.score >= 0.8 && !isEmpty(row.count)), image, game.height);
+  // What is still unknown: empty, or only unreadable?
+  const cells = rows.map((row, index) => ({
+    slot: row.slot, x: row.x, y: row.y,
+    counted: row.count.kind !== "unknown" && !isEmpty(row.count),
+    candidate: row.name !== null && row.count.kind === "unknown" && positions[index]!.score >= 0.8 && positions[index]!.framed,
+  }));
+  emptyCells(image, cells, scale).forEach((empty, index) => {
+    const row = rows[index]!;
+    if (empty && digitLikeness(image, row, game.height) <= MAX_LIKENESS) row.count = { kind: "exact", value: 0 };
+  });
   return rows.filter((row) => row.name !== null);
 }

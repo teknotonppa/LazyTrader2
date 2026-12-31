@@ -28,7 +28,7 @@ describe("overlay close button", () => {
   });
 
   it("closes with hide(), without starting a move or a resize", () => {
-    expect(close).toContain('@click="hide"');
+    expect(close).toContain(`@click="notice?.alone ? closeNotice() : hide()"`);
     expect(overlayView).toMatch(/const hide = \(\) => \{ invalidateWindowWork\(\); return invoke\("hide_overlay"\); \};/);
     expect(overlayView).toMatch(/closest\("button, [^"]*"\)\) return;/);
     const level = (rule: RegExp) => Number(overlayView.match(rule)![1]);
@@ -51,7 +51,7 @@ describe("overlay close button", () => {
     // Every hide() of the page is a button's: the watcher decides the rest (overlay_watch.rs).
     expect(overlayView).toContain("const onBlur = () => keyboard.settle();");
     const callers = [...overlayView.matchAll(/^(?:async )?(?:function|const) (\w+)[^\n]*(?:\n(?!\}|(?:async )?(?:function|const) ).*)*?\bhide\(\)/gm)].map((m) => m[1]);
-    expect(new Set(callers)).toEqual(new Set(["openHelp", "openOptions", "closeScreenRead", "leaveAdvanced"]));
+    expect(new Set(callers)).toEqual(new Set(["closeNotice", "openHelp", "openOptions", "closeScreenRead", "leaveAdvanced"]));
   });
 
   it("a change of content never opens it again nor starts another watch", () => {

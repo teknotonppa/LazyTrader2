@@ -12,7 +12,7 @@ import { AUTHOR_HANDLE, DISCORD_URL, REDDIT_URL, DONATE_URL, REPO_URL as REPO } 
 import { t } from "../i18n";
 import { APP_NAME, BASE_VERSION, LOCAL_NAME } from "../app-name";
 import GggNotice from "./GggNotice.vue";
-import { debugReport, debugState, openDebugReport, setRecording, watchDebugState } from "../debug";
+import { debugReport, debugState, openDebugPictures, openDebugReport, setRecording, watchDebugState } from "../debug";
 
 /** Opens the donor code form at once (from the donate bar's "I have a code"). */
 const props = defineProps<{ startUnlock?: boolean }>();
@@ -93,6 +93,14 @@ async function openReport() {
     await openDebugReport();
   } catch (e) {
     message.value = `Couldn't open the report: ${e}`;
+  }
+}
+
+async function openPictures() {
+  try {
+    await openDebugPictures();
+  } catch (e) {
+    message.value = `Couldn't open the pictures: ${e}`;
   }
 }
 
@@ -216,8 +224,10 @@ async function copyHandle() {
         </button>
         <button :disabled="debugState.recording || !debugState.lines" @click="copyReport">{{ t("Copy the report") }}</button>
         <button :disabled="!debugState.lines" @click="openReport">{{ t("Open the report") }}</button>
+        <button :disabled="!debugState.pictures" @click="openPictures">{{ t("Open the pictures ({n})", { n: debugState.pictures }) }}</button>
         <span v-if="debugState.recording" class="muted">{{ t("Stops by itself in {minutes} min.", { minutes: minutesLeft }) }}</span>
       </div>
+      <p class="muted pictures">{{ t("With the Alt colours on, a recording also keeps up to 5 pictures of the game when something in a tooltip wasn't recognised. A picture shows the whole game window, chat included. They stay on this computer and aren't in the report: nothing is sent. They are deleted an hour after the recording stops, or when a new one starts.") }}</p>
     </div>
 
     <div v-if="!supporter" class="block donate">
@@ -249,6 +259,7 @@ async function copyHandle() {
 .block { margin-top: 0.7em; padding: 0.6em 0.8em; border-radius: 9px; background: var(--raised); }
 .block p { margin: 0 0 0.3em; }
 .record.on { box-shadow: inset 0 0 0 2px var(--bad-line); }
+.record .pictures { margin: 0.5em 0 0; }
 .dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--rec); margin-right: 0.3em; }
 .unlock { display: flex; flex-wrap: wrap; gap: 0.4em; margin-top: 0.4em; }
 .unlock input { flex: 1; min-width: 12em; }

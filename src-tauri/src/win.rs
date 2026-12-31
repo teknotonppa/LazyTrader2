@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 /// A screen rectangle in physical pixels.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct Rect {
     pub left: i32,
     pub top: i32,

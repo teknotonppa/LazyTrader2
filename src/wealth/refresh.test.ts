@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { addReading, emptyArchive, series, type Archive, type Quote } from "./history";
 import { clientLog, rateOf, sendPlayed } from "./played";
 import { refresh, wealthLeague, type RefreshParts } from "./refresh";
+import type { TabKind } from "./tab-kinds";
 import { dateLabels, duration, num, signed } from "./format";
 
 // prices.ts listens to the other windows' storage when it loads.
@@ -13,10 +14,10 @@ const HOUR = 3600_000;
 const league = "Standard";
 const quote: Quote = { league, fetchedAt: 1, values: { "Divine Orb": 100 }, units: { exalted: 1, divine: 100 } };
 const archive = (...ids: string[]): Archive => ({ ...emptyArchive(), tabs: ids.map((id) => ({ id, name: id, league })) });
-function parts(divines: number, at: number, seconds = at / 1000): RefreshParts {
+function parts(divines: number, at: number, seconds = at / 1000, tab: TabKind = "currency"): RefreshParts {
   return {
     capture: vi.fn(async () => ({ width: 0, height: 0, data: new Uint8Array() })),
-    read: () => [{ slot: "x", name: "Divine Orb", count: { kind: "exact", value: divines }, frameScore: 1 }],
+    read: () => ({ tab, rows: [{ slot: "x", name: "Divine Orb", count: { kind: "exact", value: divines }, frameScore: 1 }] }),
     prices: vi.fn(async () => quote),
     played: { recent: async () => [{ at, seconds }], hint: "" },
     now: () => at,
@@ -48,10 +49,23 @@ describe("Refresh", () => {
       await expect(refresh(a, league, "a", { ...parts(1, HOUR), prices })).rejects.toThrow(/No prices for Standard/);
     expect(a.points).toEqual([]);
   });
-  it("doesn't read the screen without a tab of this league", async () => {
-    const p = parts(1, HOUR);
-    await expect(refresh(archive("a"), "Other", "a", p)).rejects.toThrow(/Choose/);
-    expect(p.capture).not.toHaveBeenCalled();
+  it("adds the tab recognised the first time it is read, in its own league", async () => {
+    let a = await refresh(emptyArchive(), league, "", parts(1, HOUR));
+    a = await refresh(a, league, a.tabs[0]!.id, parts(2, 2 * HOUR, 0, "breach"));
+    a = await refresh(a, league, a.tabs[0]!.id, parts(4, 3 * HOUR, 0, "breach"));
+    expect(a.tabs.map((t) => [t.name, t.kind, t.league])).toEqual([["Currency", undefined, league], ["Breach: Catalysts", "breach", league]]);
+    // The same item in two tabs is two stocks: both count, and reading one leaves the other.
+    expect(series(a, league).map((p) => p.value)).toEqual([1, 3, 5]);
+    a = await refresh(a, league, a.tabs[0]!.id, parts(0, 4 * HOUR));
+    expect(series(a, league).map((p) => p.value)).toEqual([1, 3, 5, 4]);
+  });
+  it("never puts another tab's reading in the chosen Currency tab, nor the reverse", async () => {
+    let a = await refresh(archive("a", "b"), league, "b", parts(2, HOUR, 0, "runes"));
+    const runes = a.points[0]!.tabId!;
+    expect(["a", "b"]).not.toContain(runes);
+    a = await refresh(a, league, runes, parts(5, 2 * HOUR));
+    expect(a.points[1]!.tabId).toBe("a");
+    expect(series(a, league).map((p) => p.value)).toEqual([2, 7]);
   });
   it("never sends /played, and /played never refreshes", async () => {
     const p = { ...parts(1, HOUR), played: clientLog };

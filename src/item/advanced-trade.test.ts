@@ -6,7 +6,7 @@ import rareWaystone from "./fixtures/rare-waystone.txt?raw";
 import uniqueBelt from "./fixtures/unique-belt.txt?raw";
 import { language, tradeTexts } from "../i18n";
 import { modData, readItem } from "../mod-data";
-import { DEFAULT_TRADE_OPTIONS, presetPicks, startRarity, tradeQuery, tradeRows } from "./trade";
+import { impliedTotals, DEFAULT_TRADE_OPTIONS, presetPicks, startRarity, tradeQuery, tradeRows } from "./trade";
 import {
   activeFilters, buildExchangeQuery, buildQuery, checkSort, emptyExchange, emptySearch, exchangeSiteUrl, filterMatches, findNames, findStats, needsLogin, newGroup,
   searchFromQuery, setFilter, siteUrl, sortChoices, startFromItem, statText, STATS, TRADE_DATA, type AdvancedSearch,
@@ -149,7 +149,9 @@ describe("from a copied item", () => {
     const { search, hints } = startFromItem(item, modData);
     expect(buildQuery(search)).toEqual(tradeQuery(found, picks, options, item));
     const off = search.stats[0]!.rows.filter((r) => r.disabled);
-    expect(off).toHaveLength(found.rows.filter((r) => r.target.kind === "stat" && !picks[r.key]?.checked).length);
+    // A total its only modifier already asks for is off too.
+    const implied = impliedTotals(found.rows, picks);
+    expect(off).toHaveLength(found.rows.filter((r) => r.target.kind === "stat" && (!picks[r.key]?.checked || implied.has(r.key))).length);
     for (const r of search.stats.flatMap((g) => g.rows)) expect(statText(r.id), r.id).not.toBe(r.id);
     expect(hints["type_filters.ilvl"]).toBe(item.itemLevel);
   });

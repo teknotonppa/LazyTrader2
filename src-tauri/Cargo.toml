@@ -1,6 +1,6 @@
 [package]
 name = "lazy-poe2"
-version = "0.3.50"
+version = "0.3.62"
 description = "LazyPoe2: a Path of Exile 2 crafting overlay"
 authors = ["andyanthoine"]
 edition = "2024"
@@ -47,3 +47,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# The development build too reads a tooltip and a whole screen: without this, several times slower.
+[profile.dev.package.lazy-poe2]
+opt-level = 3

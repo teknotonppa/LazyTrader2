@@ -10,7 +10,8 @@ import { readable } from "../readable-color";
 import TravelButton from "./TravelButton.vue";
 import TravelInfo from "./TravelInfo.vue";
 import { t } from "../i18n";
-import { hasScores, itemScore, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
+import { implicitLines } from "../item/implicits";
+import { hasScores, implicitPoints, itemScore, listingLinePoints, listingScore, verdict, type ItemRules } from "../item/item-rules";
 import { age, currencyIcon, currencyName } from "../item/listing";
 import { listingAsItem } from "../item/listing-copy";
 import { comparable, compareListing } from "../item/compare-listing";
@@ -62,20 +63,32 @@ const sortedValue = (l: Listing, key: string | undefined) => (key && sortedBy(ke
 
 /** Each listing's gear score and its lines' points, counted by modifier as on a copied item: the site
  *  writes a hybrid modifier on two lines, and two modifiers of one stat on a single one. */
-const scores = computed(() => new Map(props.listings.map((l) => {
+const scores = computed(() => new Map(props.listings.map((l) => [l.id, withImplicits(l, affixScore(l))])));
+type ListingPoints = { total: number | undefined; lines: (number | undefined)[][] };
+/** The score with the points of the listing's implicits, each on its line (the site writes their values, not their ranges). */
+function withImplicits(l: Listing, score: ListingPoints | undefined): ListingPoints | undefined {
+  if (score?.total === undefined || !l.item?.copy) return score;
+  const item = listingAsItem(l.item.copy, modData), at = implicitLines(item, modData);
+  const points = implicitPoints(item, modData, props.rules).flatMap((n, i) => (n === undefined ? [] : [{ n, line: at[i]!.line }]));
+  if (!points.length) return score;
+  const lines = l.item.sections.map((s, i) => (s.kind === "implicit" ? s.lines.map((_, j) => points.find((p) => p.line === j)?.n) : score.lines[i] ?? []));
+  return { total: Math.round(points.reduce((sum, p) => sum + p.n, score.total) * 10) / 10, lines };
+}
+/** The points of its prefixes and suffixes. */
+function affixScore(l: Listing): ListingPoints | undefined {
   const { rules, itemClass = "" } = props, sections = l.item?.sections ?? [];
-  if (!rules || !l.item || l.item.unidentified) return [l.id, undefined];
+  if (!rules || !l.item || l.item.unidentified) return undefined;
   const affixes = l.item.copy?.affixes ?? [];
   // Without the modifiers' names: by the text of each line.
-  if (!affixes.length || affixes.some((a) => !a.mod.name)) return [l.id, { total: listingScore(sections, itemClass, rules), lines: listingLinePoints(sections, itemClass, rules) }];
+  if (!affixes.length || affixes.some((a) => !a.mod.name)) return { total: listingScore(sections, itemClass, rules), lines: listingLinePoints(sections, itemClass, rules) };
   const { total, parts } = itemScore({ ...listingAsItem(l.item.copy!, modData), mods: affixes.map((a) => a.mod) }, modData, rules);
   const lines: (number | undefined)[][] = sections.map(() => []);
   affixes.forEach(({ section, line }, i) => {
     const points = lines[sections.findIndex((s) => s.kind === section)];
     if (points && parts[i] !== undefined) points[line] = Math.round(((points[line] ?? 0) + parts[i]!) * 10) / 10;
   });
-  return [l.id, { total: hasScores(rules) ? total : undefined, lines }];
-})));
+  return { total: hasScores(rules) ? total : undefined, lines };
+}
 /** A listing's gear score (undefined: no points apply, or the score is off). */
 const scoreOf = (l: Listing) => scores.value.get(l.id)?.total;
 /** Each line's points of a listing (for the opened item). */
@@ -203,7 +216,7 @@ const openListing = (l: Listing) => openUrl(tradeUrl(sellerQuery(props.query(), 
               <b>{{ t("Not compared: lines of your item LazyPoe2 doesn't recognise. A gain above can be one of them.") }}</b>
               <p v-for="(line, i) in c.unread" :key="i">{{ line }}</p>
             </div>
-            <p class="manual">{{ t("The difference is this listing − your item. Defences and DPS are those at 20% quality while the item can still be improved. Nothing here says which one is better for your character.") }}</p>
+            <p class="manual">{{ t("The difference is this listing − your item. Defences and DPS are those at 20% quality while the item can still be improved. Under Changes, green is better, red is worse, and any other colour means LazyPoe2 can't tell. This is about one line at a time: nothing here says which item is better for your character.") }}</p>
           </ItemCompare>
         </div>
       </td>

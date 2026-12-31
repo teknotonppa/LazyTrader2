@@ -12,7 +12,9 @@ import {
   type ResistanceSearch,
   type StartTicks,
   type TotalsMode,
+  type UniqueCorrupted,
   type UniqueTicks,
+  type WaystoneTicks,
 } from "../item/trade";
 import type { SaleType } from "../settings";
 import { t } from "../i18n";
@@ -169,6 +171,21 @@ onUnmounted(() => unlisten?.());
           <option value="rolled" :title="t('Those whose value was rolled, e.g. 295(200-300)% increased Armour (the others are the same on every copy)')">{{ t("The rolled ones") }}</option>
           <option value="all">{{ t("All of them") }}</option>
           <option value="none">{{ t("None: searched by its name only") }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name" :title="t('Same as the item: a corrupted unique is priced among corrupted copies, any other among uncorrupted ones, unidentified uniques included. You can change it in each price check. “Rows ticked at first” and “Base only” don\'t change it.')">{{ t("Corrupted, for uniques, at first") }}</span>
+        <select :value="trade().uniqueCorrupted === 'any' ? 'any' : 'item'" @change="update({ uniqueCorrupted: ($event.target as HTMLSelectElement).value as UniqueCorrupted })">
+          <option value="item">{{ t("Same as the item (default)") }}</option>
+          <option value="any">{{ t("Any: corrupted or not") }}</option>
+        </select>
+      </div>
+      <div class="row">
+        <span class="name" :title="t('The stats are what the waystone shows: item rarity, pack size, monster rarity, monster effectiveness, waystone drop chance, revives. The tier is searched exactly, each stat from its value. What isn\'t ticked stays in the list. “Base only” unticks everything, the tier included.')">{{ t("Waystones: ticked at first") }}</span>
+        <select :value="['tier', 'mods'].includes(trade().waystoneTicks) ? trade().waystoneTicks : 'stats'" @change="update({ waystoneTicks: ($event.target as HTMLSelectElement).value as WaystoneTicks })">
+          <option value="stats">{{ t("Tier and all its stats (default)") }}</option>
+          <option value="tier">{{ t("Tier only") }}</option>
+          <option value="mods">{{ t("Its modifiers, as other items") }}</option>
         </select>
       </div>
       <p class="name next" :title="t('Only these total rows, never the modifiers themselves. Unticked: a total is ticked when one of its modifiers is.')">{{ t("Totals always ticked, whatever the tiers of their modifiers") }}</p>

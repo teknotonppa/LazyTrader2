@@ -1,0 +1,16 @@
+Item Class: Foci
+Rarity: Rare
+Dusk Whisper
+Plumed Focus
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Heavenly" (Tier: 2) — Mana, Energy Shield }
+36(33-38)% increased Energy Shield
++30(27-32) to maximum Mana
+{ Suffix Modifier "of Magma" (Tier: 2) — Elemental, Fire, Resistance }
++38(36-40)% to Fire Resistance
+{ Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++37(36-40)% to Cold Resistance
+{ Suffix Modifier "of Legerdemain" (Tier: 2) — Caster, Speed }
+23(22-24)% increased Cast Speed

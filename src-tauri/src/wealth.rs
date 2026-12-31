@@ -135,9 +135,9 @@ pub async fn wealth_capture(app: AppHandle) -> Result<Capture, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _busy = busy;
         // The click gave this window the focus: the game only has to be on screen. What is read
-        // must then look like the Currency tab (see reader.ts), or nothing is saved.
+        // must then look like a fixed stash tab (see stash-reader.ts), or nothing is saved.
         if crate::win::is_game_minimized().ok_or("Path of Exile 2 isn't running.")? {
-            return Err("The game is minimized. Show it with the Currency tab open.".into());
+            return Err("The game is minimized. Show it with the stash tab open.".into());
         }
         let area = crate::win::game_client_rect().ok_or("Path of Exile 2 isn't running.")?;
         let game = Size { width: area.width, height: area.height };

@@ -2,6 +2,7 @@
 // what its sockets give and the skills it grants. They have no tier and take no slot.
 import { knownStat, englishLine, otherStats, statKey } from "./french";
 import { bareLine } from "./game-words";
+import { implicitLines } from "./implicits";
 import { instilledOn } from "./instilling";
 import { grantedSkill, type ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
@@ -70,7 +71,7 @@ export function extraLines(item: ParsedItem, itemClass: string | undefined, data
   const instilled = new Set(instilledOn(item).map((i) => i.index));
   const plain = (text: string): ExtraLine => ({ text: bareLine(text) });
   const groups: ExtraGroup[] = [
-    { kind: "implicit", title: "Implicit", lines: item.rarity === "Unique" ? [] : item.mods.filter((m) => m.kind === "implicit").flatMap((m) => m.lines.map(plain)) },
+    { kind: "implicit", title: "Implicit", lines: implicitLines(item, data).map(({ text }) => ({ text })) },
     { kind: "enchant", title: "Enchantments", lines: item.enchants.filter((_, i) => !instilled.has(i)).map(plain) },
     { kind: "skill", title: "Granted skills", lines: skillLines(item).map(plain) },
     { kind: "rune", title: "Runes", lines: item.runes.map((text) => ({ text, augment: certainAugment(text, item, itemClass, data) })) },

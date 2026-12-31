@@ -108,7 +108,7 @@ it("a gem: Corrupted ones are in too, and can be filtered by hand", async () => 
   const { root, problems, close } = open(TradePanel as Component, { item: gem, league: "Standard" });
   await flush();
   expect(lastFilters()).toEqual({ gem_level: { min: 13, max: 13 } });
-  await click(root.all("button", "more-filters")[0]!);
+  // Always in sight: a gem has no other filter, so no More filters.
   expect(states(root)).toHaveLength(1);
   await click(states(root)[0]!);
   await click(states(root)[0]!);

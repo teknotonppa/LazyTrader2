@@ -12,9 +12,11 @@ export interface DebugStatus {
   secondsLeft: number;
   /** Lines in the report file. */
   lines: number;
+  /** Pictures kept beside the report. */
+  pictures: number;
 }
 
-export const debugState = reactive<DebugStatus>({ recording: false, secondsLeft: 0, lines: 0 });
+export const debugState = reactive<DebugStatus>({ recording: false, secondsLeft: 0, lines: 0, pictures: 0 });
 
 let started = false;
 /** Follows the recording state (each window calls it once). */
@@ -41,3 +43,4 @@ export const setRecording = (recording: boolean) =>
   invoke<DebugStatus>("debug_record", { recording }).then((s) => Object.assign(debugState, s));
 export const debugReport = () => invoke<string>("debug_report");
 export const openDebugReport = () => invoke("open_debug_report");
+export const openDebugPictures = () => invoke("open_debug_pictures");

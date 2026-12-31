@@ -2,20 +2,23 @@
 // ("+# to maximum Life") colours its tier: a tier range for green (good), orange (fair) and red
 // (low), each optional ("red T8–T9, green T1 only"), or every tier when the mark has no range; a
 // tier in no range is not coloured.
+// An implicit has no tier: its rule goes by the value it rolled, and gives points only when asked to.
 // Rules are global, global with exceptions by item type, or by item type only (the user's choice).
 
-import { classLabel, englishLine, knownStat } from "./french";
+import { classLabel, englishLine, knownStat, statKey } from "./french";
 import { bareLine } from "./game-words";
 import { t } from "../i18n";
+import { implicitLines, readImplicit, type ImplicitLine } from "./implicits";
 import { canSpawn, findBaseName, isRelic, type ModData, type ModDef } from "./possible-mods";
-import type { ParsedItem, ParsedMod } from "./parser";
+import { affixSlots, canBeRare, type ParsedItem, type ParsedMod } from "./parser";
 
 export type RuleMode = "global" | "exceptions" | "perType";
 
 export interface ItemRule {
   /**
    * The modifier, by its English text with "#" for numbers ("# to accuracy rating"): mods with
-   * the same text are one rule (a weapon's local accuracy and the gloves' global one).
+   * the same text are one rule (a weapon's local accuracy and the gloves' global one). An
+   * implicit's starts with "implicit: " (see `implicitType`): never the same rule as an affix's.
    */
   type: string;
   /** Item type as the game names it ("Helmets"…), or "" for every item. */
@@ -28,12 +31,25 @@ export interface ItemRule {
   score?: number | null;
   /** Points typed for some tiers (index 0 = T1), over the automatic ones. */
   scores?: (number | null)[] | null;
+  /**
+   * Implicits only, in place of the tier ranges. `score` is then the points of any value, none by
+   * default. An older version leaves this out and keeps every other rule.
+   */
+  values?: ValueMarks | null;
 }
+
+/** An implicit's mark: the values it is for (an end left out: no limit; both: any value) and their points. */
+export interface ValueMark {
+  from?: number | null;
+  to?: number | null;
+  points?: number | null;
+}
+export type ValueMarks = Partial<Record<Grade, ValueMark | null>>;
 
 /** [from, to], or [] for every tier. */
 export type TierRange = [number, number] | [];
 /** A rule's ranges, without what it applies to. */
-export type RuleRanges = Pick<ItemRule, "good" | "fair" | "low" | "score" | "scores">;
+export type RuleRanges = Pick<ItemRule, "good" | "fair" | "low" | "score" | "scores" | "values">;
 export const GRADES: Grade[] = ["low", "fair", "good"];
 
 export interface ItemRules {
@@ -126,6 +142,73 @@ export function verdict(
 export const rangeLabel = (r: TierRange) =>
   r.length < 2 ? t("all tiers") : r[0] === r[1] ? `T${r[0]}` : `T${Math.min(...r)}–T${Math.max(...r)}`;
 
+const finite = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n);
+/** The marks without what is empty, their ends in order (undefined: no mark). */
+function cleanValues(values: ValueMarks | null | undefined): ValueMarks | undefined {
+  const out: ValueMarks = {};
+  for (const g of GRADES) {
+    const mark = values?.[g];
+    if (!mark) continue;
+    const { from, to, points } = mark;
+    const swapped = finite(from) && finite(to) && from > to;
+    const [low, high] = swapped ? [to, from] : [from, to];
+    out[g] = { ...(finite(low) ? { from: low } : {}), ...(finite(high) ? { to: high } : {}), ...(finite(points) ? { points } : {}) };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+const IMPLICIT = "implicit: ";
+/** The rule key of an implicit, from its English stat. */
+export const implicitType = (stat: string) => IMPLICIT + stat;
+/** The stat of an implicit's rule key (undefined: a prefix's or suffix's rule). */
+export const implicitStat = (type: string) => (type.startsWith(IMPLICIT) ? type.slice(IMPLICIT.length) : undefined);
+/** Whether a mark is for some values only. */
+const isBounded = (mark: ValueMark) => finite(mark.from) || finite(mark.to);
+/** Whether an implicit's marks need their boxes: more than one colour whatever the value. */
+export function goesByValue(values: ValueMarks | null | undefined): boolean {
+  const marks = GRADES.flatMap((g) => values?.[g] ?? []);
+  return marks.length > 1 || marks.some((m) => isBounded(m) || finite(m.points));
+}
+
+/** The mark of an implicit's value (undefined value: only a mark for any value applies). */
+export function gradeOfValue(rule: ItemRule | undefined, value: number | undefined): Grade | undefined {
+  return (["good", "fair", "low"] as const).find((g) => {
+    const mark = rule?.values?.[g];
+    if (!mark) return false;
+    if (!isBounded(mark)) return true;
+    return value !== undefined && value >= (mark.from ?? -Infinity) && value <= (mark.to ?? Infinity);
+  });
+}
+/** An implicit's points: its mark's, else those of any value. Undefined: none, the score doesn't move. */
+export function valueScore(rule: ItemRule | undefined, value: number | undefined): number | undefined {
+  const grade = gradeOfValue(rule, value);
+  return (grade && rule?.values?.[grade]?.points) ?? rule?.score ?? undefined;
+}
+
+/** "any value", "13–15", "≥ 13", "≤ 5". */
+export function valuesLabel(mark: ValueMark): string {
+  const { from, to } = mark;
+  if (finite(from) && finite(to)) return from === to ? `${from}` : `${from}–${to}`;
+  return finite(from) ? `≥ ${from}` : finite(to) ? `≤ ${to}` : t("any value");
+}
+
+const MARKS = { good: "★", fair: "⚠", low: "⛔" } as const;
+/** A rule's marks, for a hover text or a list: "★ T1", "⛔ T8–T9"; an implicit's "★ ≥ 13". */
+export const markLabels = (rule: RuleRanges): string[] =>
+  (["good", "fair", "low"] as const).flatMap((g) => {
+    const mark = rule.values?.[g];
+    return [...(rule[g] ? [`${MARKS[g]} ${rangeLabel(rule[g]!)}`] : []), ...(mark ? [`${MARKS[g]} ${valuesLabel(mark)}${finite(mark.points) ? ` (${t("{n} pts", { n: mark.points })})` : ""}`] : [])];
+  });
+
+/** The rules without any typed points: marks kept, rules with nothing left removed. */
+export function withoutPoints(rules: ItemRules): ItemRules {
+  return rules.rules.reduce<ItemRules>(
+    (all, { type, itemClass, score: _score, scores: _scores, values, ...marks }) =>
+      withRule(all, type, itemClass, { ...marks, values: values && Object.fromEntries(Object.entries(values).map(([g, m]) => [g, m && { from: m.from, to: m.to }])) }),
+    { ...rules, rules: [] },
+  );
+}
+
 /**
  * The rules with this one set (same modifier and item type replaced), or removed when `ranges` is
  * null or has no range left.
@@ -148,7 +231,9 @@ export function withRule(rules: ItemRules, type: string, itemClass: string, rang
   const scores = (ranges?.scores ?? []).map(points);
   while (scores.length && scores[scores.length - 1] === null) scores.pop();
   if (scores.length) rule.scores = scores;
-  if (!GRADES.some((g) => rule[g]) && rule.score == null && !rule.scores) return { ...rules, rules: others };
+  const values = cleanValues(ranges?.values);
+  if (values) rule.values = values;
+  if (!GRADES.some((g) => rule[g]) && rule.score == null && !rule.scores && !rule.values) return { ...rules, rules: others };
   return { ...rules, rules: [...others, rule] };
 }
 
@@ -196,14 +281,63 @@ export function modTypes(item: ParsedItem, data: ModData): (string | undefined)[
   });
 }
 
+/** An implicit's mark and points, by the profile's rules. */
+interface ImplicitResult { grade?: Grade; points?: number }
+const implicitResult = (read: Pick<ImplicitLine, "stat" | "value">, itemClass: string, rules: ItemRules | undefined): ImplicitResult => {
+  const rule = read.stat === undefined ? undefined : ruleFor(rules, implicitType(read.stat), itemClass);
+  return { grade: gradeOfValue(rule, read.value), points: valueScore(rule, read.value) };
+};
+/** The mark of one implicit line read anywhere (the game's own tooltip…), for `GRADE_COLOURS` or other colours. */
+export const implicitGrade = (line: string, item: ParsedItem, data: ModData, rules: ItemRules | undefined): Grade | undefined =>
+  implicitResult(readImplicit(line, item, data), item.itemClass, rules).grade;
+/** Each implicit's mark, in the order of `implicitLines`. */
+export const implicitGrades = (item: ParsedItem, data: ModData, rules: ItemRules | undefined): (Grade | undefined)[] =>
+  implicitLines(item, data).map((l) => implicitResult(l, item.itemClass, rules).grade);
+/** Each implicit's points, in the order of `implicitLines` (undefined: none). Unidentified: not scored, as its hidden modifiers. */
+export const implicitPoints = (item: ParsedItem, data: ModData, rules: ItemRules | undefined): (number | undefined)[] =>
+  implicitLines(item, data).map((l) => (item.unidentified ? undefined : implicitResult(l, item.itemClass, rules).points));
+
+/** The sum of some points. */
+const sumOf = (points: (number | undefined)[]) => points.reduce<number>((a, b) => a + (b ?? 0), 0);
+
+export interface ItemScore {
+  total: number;
+  /** Each modifier's points, in the order of `item.mods`. */
+  parts: (number | undefined)[];
+  /** Each implicit's, in the order of `implicitLines`: in the total, but neither a slot nor a modifier of the average. */
+  implicits?: (number | undefined)[];
+}
+
 /** Each modifier's points on this item, by the profile's rules (undefined: no points), and their sum. */
-export function itemScore(item: ParsedItem, data: ModData, rules: ItemRules | undefined): { total: number; parts: (number | undefined)[] } {
+export function itemScore(item: ParsedItem, data: ModData, rules: ItemRules | undefined): ItemScore {
   const types = modTypes(item, data);
   const parts = item.mods.map((mod, i) => {
     const type = types[i];
     return type ? tierScore(ruleFor(rules, type, item.itemClass), mod.tier) : undefined;
   });
-  return { total: Math.round(parts.reduce<number>((a, b) => a + (b ?? 0), 0) * 10) / 10, parts };
+  const implicits = implicitPoints(item, data, rules);
+  return { total: Math.round((sumOf(parts) + sumOf(implicits)) * 10) / 10, parts, implicits };
+}
+
+/** Modifiers with points needed before a potential is given: fewer say too little about the item. */
+export const POTENTIAL_MIN_MODS = 3;
+
+/**
+ * The score with the free slots filled at the average of the modifiers that have points, and how
+ * many slots are free. A modifier without points keeps its slot: neither free nor averaged; one set
+ * to 0 points is averaged. An implicit's points are added as they are: it takes no slot, and isn't
+ * one of the modifiers averaged or needed. Undefined: no free slot, too few modifiers with points, or an item that
+ * can't get more modifiers.
+ */
+export function itemPotential(item: ParsedItem, score: ItemScore): { total: number; free: number } | undefined {
+  if (item.corrupted || item.mirrored || item.sanctified || item.unidentified || !canBeRare(item)) return undefined;
+  const points = score.parts.filter((p) => p !== undefined);
+  if (points.length < POTENTIAL_MIN_MODS) return undefined;
+  const { prefixes, suffixes } = affixSlots(item);
+  const free = [prefixes, suffixes].reduce((n, s) => n + Math.max(0, s.max - s.used), 0);
+  if (!free) return undefined;
+  const sum = points.reduce((a, b) => a + b, 0);
+  return { total: Math.round((sum + sumOf(score.implicits ?? []) + (sum / points.length) * free) * 10) / 10, free };
 }
 
 type ListingSections = { kind: string; lines: { text: string; tier?: string }[] }[];
@@ -252,10 +386,6 @@ export function gradeColourOf(grades: (Grade | undefined)[]): string | undefined
   return best && GRADE_COLOURS[best];
 }
 
-/**
- * An item's gear score with its verdict (undefined: not scored, as a unique or an item without
- * known tiers), as the item view shows it.
- */
 /** Unique items, in the lists of item types left out of the gear score. */
 export const UNIQUE_TYPE = "Unique";
 
@@ -279,16 +409,25 @@ export function scoreTypes(data: ModData): string[] {
   return [...new Set([...types, "Coins", "Tablets", "Relics"])].sort();
 }
 
-export function itemVerdict(
-  item: ParsedItem,
-  data: ModData,
-  rules: ItemRules | undefined,
-  levels: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[],
-) {
+type Levels = Parameters<typeof verdict>[1];
+
+/**
+ * An item's gear score with the verdict of that score alone, as the saved gear shows it (undefined:
+ * not scored, as a unique or an item without known tiers).
+ */
+export function itemVerdict(item: ParsedItem, data: ModData, rules: ItemRules | undefined, levels: Levels) {
   if (!rules) return undefined;
   const result = itemScore(item, data, rules);
-  if (!result.parts.some((p) => p !== undefined)) return undefined;
-  return { total: result.total, verdict: verdict(result.total, levels) };
+  if (![...result.parts, ...result.implicits!].some((p) => p !== undefined)) return undefined;
+  return { ...result, verdict: verdict(result.total, levels) };
+}
+
+/** The score of the item on screen (item check and price check): its verdict is its potential's, when it has one. */
+export function shownScore(item: ParsedItem, data: ModData, rules: ItemRules | undefined, levels: Levels) {
+  const result = itemVerdict(item, data, rules, levels);
+  if (!result) return undefined;
+  const potential = itemPotential(item, result);
+  return { ...result, potential, verdict: potential ? verdict(potential.total, levels) : result.verdict };
 }
 
 /** Each modifier's grade on this item, by the profile's rules (undefined: no rule, or no tier). */
@@ -300,6 +439,9 @@ export function itemGrades(item: ParsedItem, data: ModData, rules: ItemRules | u
   });
 }
 
+/** Every mark on the item, its modifiers' then its implicits': for their count and the most frequent one. */
+export const itemMarks = (item: ParsedItem, data: ModData, rules: ItemRules | undefined) => [...itemGrades(item, data, rules), ...implicitGrades(item, data, rules)];
+
 export interface RuleFamily {
   /** The rule key (see `ruleKey`). */
   type: string;
@@ -310,6 +452,17 @@ export interface RuleFamily {
   tiers: number;
   /** Item types it rolls on ("Helmets"…). */
   classes: string[];
+}
+
+const statTexts = new WeakMap<ModDef[], Map<string, string>>();
+/** An implicit's stat with the game's capitals, from a modifier with the same text ("# to spirit" → "# to Spirit"). */
+export function statLabel(stat: string, data: ModData): string {
+  let texts = statTexts.get(data.mods);
+  if (!texts) {
+    texts = new Map([...data.corruptions, ...data.desecrated, ...data.mods].flatMap((m) => m.text.split("\n")).map((line) => [statKey(line), displayText(line)]));
+    statTexts.set(data.mods, texts);
+  }
+  return texts.get(stat) ?? stat.replace(/^\p{L}/u, (c) => c.toUpperCase());
 }
 
 let familiesCache: { data: ModData; list: RuleFamily[] } | undefined;

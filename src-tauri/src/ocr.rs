@@ -5,9 +5,9 @@
 use serde::Serialize;
 use windows::core::{Interface, HSTRING};
 use windows::Globalization::Language;
-use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, SoftwareBitmap};
+use windows::Graphics::Imaging::{BitmapAlphaMode, BitmapDecoder, BitmapEncoder, BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
-use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream};
+use windows::Storage::Streams::{DataReader, DataWriter, InMemoryRandomAccessStream};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
     BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
@@ -76,32 +76,94 @@ pub fn capture(area: Rect) -> Result<Image, String> {
     Ok(Image { width: w, height: h, pixels })
 }
 
-/// The OCR engine for the game's language ("en", "fr"), else for the user's languages.
+/// The game's languages Windows only reads with a text recognition of their own, with its script and its names.
+const OWN_RECOGNITION: [(&str, &str, &[&str]); 3] =
+    [("ru", "Cyrl", &["ru-RU", "ru"]), ("ko", "Kore", &["ko-KR", "ko"]), ("zh-Hant", "Hant", &["zh-Hant-TW", "zh-Hant-HK", "zh-Hant"])];
+
+/// The recognition that reads the game in this language: its own, or the English one for Latin letters.
+pub fn reader(language: &str) -> &'static str {
+    OWN_RECOGNITION.iter().find(|(own, ..)| *own == language).map_or("en", |(own, ..)| own)
+}
+
+fn engine_for(tags: &[&str]) -> Option<OcrEngine> {
+    tags.iter().find_map(|tag| {
+        let lang = Language::CreateLanguage(&HSTRING::from(*tag)).ok()?;
+        OcrEngine::IsLanguageSupported(&lang).unwrap_or(false).then(|| OcrEngine::TryCreateFromLanguage(&lang).ok())?
+    })
+}
+fn writes(engine: &OcrEngine, script: &str) -> bool {
+    engine.RecognizerLanguage().and_then(|l| l.Script()).is_ok_and(|s| s == script)
+}
+
+/// The OCR engine for the game's language ("en", "fr", "ru"…), else for the user's languages.
 fn engine(language: &str) -> Result<OcrEngine, String> {
-    let tags: &[&str] = if language == "fr" { &["fr-FR", "fr"] } else { &["en-US", "en-GB", "en"] };
-    for tag in tags {
-        if let Ok(lang) = Language::CreateLanguage(&HSTRING::from(*tag))
-            && OcrEngine::IsLanguageSupported(&lang).unwrap_or(false)
-            && let Ok(engine) = OcrEngine::TryCreateFromLanguage(&lang)
-        {
-            return Ok(engine);
-        }
+    // Another alphabet: no other engine can read it.
+    if let Some((_, script, tags)) = OWN_RECOGNITION.iter().find(|(own, ..)| *own == language) {
+        return engine_for(tags)
+            .filter(|engine| writes(engine, script))
+            .ok_or_else(|| "Windows has no text recognition for the game's language.".to_string());
+    }
+    if let Some(engine) = engine_for(if language == "fr" { &["fr-FR", "fr"] } else { &["en-US", "en-GB", "en"] }) {
+        return Ok(engine);
     }
     // The user's own language, if it writes in Latin letters: a Russian or Chinese engine reads the game's
     // English as letters of its own alphabet, which no list can recognise.
     OcrEngine::TryCreateFromUserProfileLanguages()
         .ok()
-        .filter(|engine| engine.RecognizerLanguage().and_then(|l| l.Script()).is_ok_and(|script| script == "Latn"))
+        .filter(|engine| writes(engine, "Latn"))
         .ok_or_else(|| "Windows has no text recognition for your language: add English in Windows' language settings.".to_string())
+}
+
+/// Windows can read a game in this language on this computer. Looked at again until it can: a language may be
+/// added while LazyPoe2 runs.
+pub fn usable(language: &str) -> bool {
+    static SEEN: std::sync::Mutex<Vec<&str>> = std::sync::Mutex::new(Vec::new());
+    let reader = reader(language);
+    let seen = || SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    if seen().contains(&reader) {
+        return true;
+    }
+    let can = engine(reader).is_ok();
+    if can {
+        seen().push(reader);
+    }
+    can
+}
+
+/// Keeps Windows' text recognition loaded from now on.
+pub fn keep_loaded() {
+    static KEPT: std::sync::OnceLock<Option<OcrEngine>> = std::sync::OnceLock::new();
+    KEPT.get_or_init(|| engine("en").ok());
+}
+
+/// The size an image is read at.
+#[derive(Clone, Copy)]
+pub enum Size {
+    Same,
+    /// This many times larger, each pixel a square.
+    Sharp(u32),
+    /// Twice as large, each pixel blended with the ones beside it.
+    Soft,
 }
 
 /// Reads the text in the image. `scale`: the image is enlarged this many times first (small
 /// game text reads better bigger); the boxes are in the original image's pixels, plus `origin`.
 pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
+    read_at(image, language, Size::Sharp(scale), origin)
+}
+
+pub fn read_at(image: &Image, language: &str, size: Size, origin: (i32, i32)) -> Result<Vec<Line>, String> {
     let max = OcrEngine::MaxImageDimension().unwrap_or(4096) as i32;
-    let scale = (scale.max(1) as i32).min((max / image.width.max(image.height)).max(1));
-    let big = if scale > 1 { enlarge(image, scale) } else { Image { width: image.width, height: image.height, pixels: image.pixels.clone() } };
-    let bitmap = to_bitmap(&big).map_err(|e| format!("Text recognition failed: {e}"))?;
+    let most = (max / image.width.max(image.height).max(1)).max(1);
+    let (scale, larger) = match size {
+        Size::Soft if most >= 2 => (2, Some(soften(image))),
+        Size::Sharp(scale) if scale > 1 && most > 1 => {
+            let scale = (scale as i32).min(most);
+            (scale, Some(enlarge(image, scale)))
+        }
+        _ => (1, None),
+    };
+    let bitmap = to_bitmap(larger.as_ref().unwrap_or(image)).map_err(|e| format!("Text recognition failed: {e}"))?;
     let result = engine(language)?
         .RecognizeAsync(&bitmap)
         .and_then(|op| op.join())
@@ -109,7 +171,7 @@ pub fn read(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Re
     // Text it takes for tilted has its boxes in the image turned straight: turned back here
     // (LazyTrader 2), or the two reads of read_both land apart and every line shows twice.
     let angle = result.TextAngle().and_then(|a| a.Value()).unwrap_or(0.0) as f32;
-    let centre = (big.width as f32 / 2.0, big.height as f32 / 2.0);
+    let centre = ((image.width * scale) as f32 / 2.0, (image.height * scale) as f32 / 2.0);
     let mut lines = Vec::new();
     for line in result.Lines().map_err(|e| e.to_string())? {
         let text = line.Text().map(|t| t.to_string_lossy()).unwrap_or_default();
@@ -147,16 +209,29 @@ fn turned(point: (f32, f32), centre: (f32, f32), degrees: f32) -> (f32, f32) {
 
 /// Reads the image enlarged, then as it is, and keeps both reads' lines: Windows OCR sometimes
 /// leaves out a whole line at one scale that it reads at the other (a rune of the Runeshape
-/// tome). A line of the second read that overlaps one of the first is left out.
+/// tome). A line of the second read that overlaps one of the first is left out, unless it is the
+/// same words with the number the first one lost ("3% increased Attack Speed": a lone digit).
 pub fn read_both(image: &Image, language: &str, scale: u32, origin: (i32, i32)) -> Result<Vec<Line>, String> {
     let mut lines = read(image, language, scale, origin)?;
     if scale > 1 {
         let more = read(image, language, 1, origin).unwrap_or_default();
+        for line in &mut lines {
+            if let Some(whole) = more.iter().find(|m| overlap(line, m) && only_lacks_a_number(&line.text, &m.text)) {
+                *line = whole.clone();
+            }
+        }
         let extra: Vec<Line> = more.into_iter().filter(|m| !lines.iter().any(|l| overlap(l, m))).collect();
         lines.extend(extra);
         lines.sort_by_key(|l| (l.y, l.x));
     }
     Ok(lines)
+}
+
+/// The same letters in both, and digits in `whole` only.
+fn only_lacks_a_number(text: &str, whole: &str) -> bool {
+    let has_digit = |s: &str| s.chars().any(|c| c.is_ascii_digit());
+    let letters = |s: &str| s.chars().filter(|c| c.is_alphabetic()).flat_map(char::to_lowercase).collect::<String>();
+    !has_digit(text) && has_digit(whole) && !letters(text).is_empty() && letters(text) == letters(whole)
 }
 
 /// The two lines share a good part of their height and some of their width.
@@ -182,11 +257,44 @@ fn enlarge(image: &Image, scale: i32) -> Image {
     Image { width: w, height: h, pixels }
 }
 
+/// Twice as large: each new pixel is 9/16 the one it is in, 3/16 each of the two beside it, 1/16 the one between them.
+fn soften(image: &Image) -> Image {
+    let (w, h) = (image.width as usize, image.height as usize);
+    let mut pixels = vec![0u8; w * h * 16];
+    // The pixel it is in, and its neighbour on the side of this half; the edges go on.
+    let sides = |n: usize, last: usize| (n / 2, if n % 2 == 1 { (n / 2 + 1).min(last) } else { (n / 2).saturating_sub(1) });
+    let columns: Vec<_> = (0..w * 2).map(|x| sides(x, w - 1)).collect();
+    for (y, row) in pixels.chunks_exact_mut((w * 8).max(1)).enumerate() {
+        let (near, far) = sides(y, h - 1);
+        let (near, far) = (&image.pixels[near * w * 4..][..w * 4], &image.pixels[far * w * 4..][..w * 4]);
+        for (to, &(x, beside)) in row.as_chunks_mut::<4>().0.iter_mut().zip(&columns) {
+            for (c, to) in to.iter_mut().enumerate() {
+                let at = |row: &[u8]| u32::from(row[x * 4 + c]) * 3 + u32::from(row[beside * 4 + c]);
+                *to = ((at(near) * 3 + at(far) + 8) / 16) as u8;
+            }
+        }
+    }
+    Image { width: image.width * 2, height: image.height * 2, pixels }
+}
+
 fn to_bitmap(image: &Image) -> windows::core::Result<SoftwareBitmap> {
     let writer = DataWriter::new()?;
     writer.WriteBytes(&image.pixels)?;
     let buffer = writer.DetachBuffer()?;
     SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Bgra8, image.width, image.height)
+}
+
+/// The image as a PNG file.
+pub fn to_png(image: &Image) -> windows::core::Result<Vec<u8>> {
+    let stream = InMemoryRandomAccessStream::new()?;
+    let encoder = BitmapEncoder::CreateAsync(BitmapEncoder::PngEncoderId()?, &stream)?.join()?;
+    encoder.SetPixelData(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Ignore, image.width as u32, image.height as u32, 96.0, 96.0, &image.pixels)?;
+    encoder.FlushAsync()?.join()?;
+    let mut png = vec![0u8; stream.Size()? as usize];
+    let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
+    reader.LoadAsync(png.len() as u32)?.cast::<IAsyncOperation<u32>>()?.join()?;
+    reader.ReadBytes(&mut png)?;
+    Ok(png)
 }
 
 /// An image file (PNG, JPEG, WebP…) as BGRA pixels: for tests on saved screenshots.
@@ -204,15 +312,47 @@ pub fn load(bytes: &[u8]) -> windows::core::Result<Image> {
     let mut pixels = vec![0u8; (width * height * 4) as usize];
     let buffer = windows::Storage::Streams::Buffer::Create(pixels.len() as u32)?;
     bitmap.CopyToBuffer(&buffer)?;
-    let reader = windows::Storage::Streams::DataReader::FromBuffer(&buffer)?;
+    let reader = DataReader::FromBuffer(&buffer)?;
     reader.ReadBytes(&mut pixels)?;
     Ok(Image { width, height, pixels })
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn enlarged_softly_a_pixel_is_blended_with_the_ones_beside_it() {
+        let grey = |v: &[u8]| v.iter().flat_map(|&v| [v, v, v, 255]).collect::<Vec<u8>>();
+        let big = super::soften(&super::Image { width: 2, height: 2, pixels: grey(&[0, 160, 0, 160]) });
+        assert_eq!((big.width, big.height), (4, 4));
+        assert_eq!(big.pixels, grey(&[0, 40, 120, 160].repeat(4)));
+        let one = super::soften(&super::Image { width: 1, height: 1, pixels: grey(&[7]) });
+        assert_eq!(one.pixels, grey(&[7; 4]));
+    }
+
+    #[test]
+    fn a_number_lost_by_one_read_is_taken_from_the_other() {
+        use super::only_lacks_a_number as lacks;
+        assert!(lacks("INCREASED ATTACK SPEED", "3% INCREASED ATTACK SPEED"));
+        assert!(!lacks("3% INCREASED ATTACK SPEED", "2% INCREASED ATTACK SPEED"));
+        assert!(!lacks("INCREASED ATTACK SPEED", "3% INCREASED CAST SPEED"));
+        assert!(!lacks("INCREASED ATTACK SPEED", "INCREASED ATTACK SPEED"));
+        assert!(!lacks("---", "3%"));
+    }
+
+    #[test]
+    fn each_alphabet_has_its_own_recognition_and_no_other_is_taken_for_it() {
+        assert_eq!(["en", "fr", "es", "ru", "ko", "zh-Hant"].map(super::reader), ["en", "en", "en", "ru", "ko", "zh-Hant"]);
+        // Whatever this computer has: the right script, or nothing.
+        for (language, script, _) in super::OWN_RECOGNITION {
+            match super::engine(language) {
+                Ok(engine) => assert!(super::writes(&engine, script) && super::usable(language)),
+                Err(_) => assert!(!super::usable(language)),
+            }
+        }
+    }
+
     /// Reads a saved screenshot: `OCR_IMAGE=path cargo test ocr -- --ignored --nocapture`.
-    /// `OCR_LANGUAGE`: "en" (default), "fr" or "es". `OCR_OUT`: a JSON file for the lines.
+    /// `OCR_LANGUAGE`: "en" (default), "fr", "ru"… `OCR_OUT`: a JSON file for the lines.
     #[test]
     #[ignore]
     fn reads_a_screenshot() {

@@ -9,13 +9,17 @@ import { listingItem, type ListingItem } from "../item/listing-item";
 import { listingScores, type ListingScores } from "../item/listing-score";
 import { comparable } from "../item/compare-listing";
 import ListingCompare from "./ListingCompare.vue";
-import { gradeColourOf, hasScores, itemGrades, itemVerdict, verdict, type ItemRules } from "../item/item-rules";
+import { gradeColourOf, hasScores, itemMarks, shownScore, verdict, type ItemRules } from "../item/item-rules";
 import { tiersTooltip } from "../item/tiers-tooltip";
 import { currentModTiers, type PhysicalRune } from "../item/possible-mods";
 import { computed, h, nextTick, onUnmounted, ref, shallowRef, toRaw, watch } from "vue";
 import { cachedSearch, rememberSearch } from "../item/search-cache";
 import { answeredAt, type SearchAnswer } from "../item/trade-listing";
 import SearchAge from "./SearchAge.vue";
+import LoginNote from "./LoginNote.vue";
+import NinjaPrice from "./NinjaPrice.vue";
+import GearScore from "./GearScore.vue";
+import { chooseState, chosenStates as keptStates } from "../item/item-work";
 import { basesTooltip } from "../item/bases-tooltip";
 import ListingSortNote from "./ListingSortNote.vue";
 import { nextSort, PROPERTY_SORT_NAMES, withSort, type ListingSort } from "../item/listing-sort";
@@ -29,10 +33,12 @@ import {
   DEFAULT_TRADE_OPTIONS,
   FEW,
   GEM_STATES,
+  impliedTotals,
   ITEM_STATES,
   startStates,
   type ItemState,
   type ItemStates,
+  type StateChoice,
   LISTED_WITHIN,
   looseningRank,
   MAX_LOOSENING,
@@ -61,9 +67,9 @@ import {
 } from "../item/trade";
 import { possibleUniques, uniqueIcon, UNIQUES_READ_ON, type PossibleUnique } from "../item/possible-uniques";
 import { debugLog } from "../debug";
-import { age, currencyIcon, currencyName, errorText } from "../item/listing";
+import { age, currencyIcon, currencyName, errorText, isHeavy } from "../item/listing";
 import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
-import { formatPrice, priceLabel, prices, PRICE_UNITS } from "../prices";
+import { formatPrice, priceLabel, prices, PRICE_UNITS, quotedGem } from "../prices";
 import { saveSettings } from "../settings";
 import NumberBox from "./NumberBox.vue";
 import TradeError from "./TradeError.vue";
@@ -120,8 +126,8 @@ const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: stri
 
 // This item's own gear score and verdict, and its colours for the title bar or border, as in the
 // item view. Hidden modifiers have no score.
-const ownScore = computed(() => (!props.item.unidentified && props.ownLevels && props.gradeRules ? itemVerdict(props.item, modData, props.gradeRules, props.ownLevels) : undefined));
-const ownGrade = computed(() => (props.gradeRules ? gradeColourOf(itemGrades(props.item, modData, props.gradeRules)) : undefined));
+const ownScore = computed(() => (!props.item.unidentified && props.ownLevels && props.gradeRules ? shownScore(props.item, modData, props.gradeRules, props.ownLevels) : undefined));
+const ownGrade = computed(() => (props.gradeRules ? gradeColourOf(itemMarks(props.item, modData, props.gradeRules)) : undefined));
 watch(
   () => ({ grade: ownGrade.value, score: ownScore.value?.verdict?.color }),
   (colours) => emit("frame", colours),
@@ -177,17 +183,26 @@ const uniques = computed(() => possibleUniques(props.item, found.value));
 const brokenArt = ref<Record<string, boolean>>({});
 const artOf = (name: string) => (brokenArt.value[name] ? undefined : uniqueIcon(name));
 const asUnique = shallowRef<PossibleUnique>();
-/** Corrupted, Mirrored, Sanctified, Fractured: with or without at first, changed by the user (LazyTrader 2: chips). */
-const states = ref<ItemStates>(startStates());
+/** Corrupted, Mirrored, Sanctified, Fractured: where the search starts (a unique: on its own Corrupted state),
+ *  and what the user chose since, kept as long as the item is the same (LazyTrader 2: chips). */
+const firstStates = computed<ItemStates>(() => startStates(props.item, baseOpts.value.uniqueCorrupted));
+const handStates = ref<Partial<ItemStates>>(keptStates(props.item));
+const states = computed<ItemStates>(() => ({ ...firstStates.value, ...handStates.value }));
+const setState = (id: ItemState, value: StateChoice) => { handStates.value = chooseState(props.item, { [id]: value }); };
 /** Not for currency (trial keys…): the search has none of these for it. */
 const stateChoices = computed(() => (props.item.rarity === "Currency" ? [] : props.item.gem ? GEM_STATES : ITEM_STATES));
 /** A click: with or without, then only those, then none of those. */
 function nextState(id: ItemState) {
   const now = states.value[id];
-  states.value[id] = now === "any" ? "true" : now === "true" ? "false" : "any";
+  setState(id, now === "any" ? "true" : now === "true" ? "false" : "any");
 }
 /** "Corrupted", or "Corrupted: Yes" once chosen. */
 const stateText = (s: { id: ItemState; label: string }) => (states.value[s.id] === "any" ? t(s.label) : `${t(s.label)}: ${t(states.value[s.id] === "true" ? "Yes" : "No")}`);
+/** Why Corrupted filters by itself, else what the choices do. */
+const stateTitle = (id: ItemState) =>
+  id !== "corrupted" || firstStates.value.corrupted === "any" || handStates.value.corrupted
+    ? t("The search starts with every item, whatever its state. Corrupted, Mirrored, Sanctified and Fractured items may sell at other prices: choose Yes or No to filter them.")
+    : t("Set by default, like your item. Press it to change: with or without, only those, none of those. To change this default: Options → Price check.");
 /** Every filter shown (More filters), else only those in use. */
 const moreFilters = ref(false);
 /** Filters in use since the item came or the menu was closed: one turned off stays in place under the pointer. */
@@ -282,7 +297,7 @@ function setLevelling(on: boolean) {
 function resetFilters() {
   moreFilters.value = false;
   keptFilters.value = [];
-  states.value = startStates();
+  handStates.value = keptStates(props.item);
   const o = opts.value;
   const start = startFilters(props.item, o, found.value.itemLevelMatters);
   sameBase.value = startSameBase(props.item, o.sameBase);
@@ -313,7 +328,7 @@ watch(
 );
 
 /** The order of the rows, by group. */
-const GROUPS: RowGroup[] = ["trial", "weapon", "defence", "socket", "total", "implicit", "prefix", "suffix", "open", "unique", "skill", "rune"];
+const GROUPS: RowGroup[] = ["trial", "map", "weapon", "defence", "socket", "total", "implicit", "prefix", "suffix", "open", "unique", "skill", "rune"];
 /** Shown with a modifier, in place of its group's heading. */
 const KINDS: Partial<Record<RowGroup, string>> = { implicit: "implicit", prefix: "prefix", suffix: "suffix", rune: "rune" };
 /** Modifiers already counted in a total or a DPS (unticked): hidden unless shown. */
@@ -338,7 +353,7 @@ const filtersOn = computed(() => [
   ...socketRows.value.filter((r) => picks.value[r.key]?.checked).map((r) => r.key),
 ]);
 /** An unidentified item has little else to choose: all of its filters. */
-const allFilters = computed(() => moreFilters.value || !!props.item.unidentified);
+const allFilters = computed(() => moreFilters.value || !!props.item.unidentified || !!props.item.gem);
 const showsFilter = (id: string) => allFilters.value || filtersOn.value.includes(id) || keptFilters.value.includes(id);
 watch(
   filtersOn,
@@ -386,8 +401,8 @@ function dpsDetail(r: TradeRow): string {
   return parts.map((p) => `${Math.round(p.value)} ${t(p.label)}`).join(" + ");
 }
 /** A total or a defence shows its value; a modifier line already has it. */
-const isComputed = (r: TradeRow) => r.group === "trial" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "open" || r.group === "socket";
-const shownValue = (r: TradeRow) => (Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
+const isComputed = (r: TradeRow) => r.group === "trial" || r.group === "weapon" || r.group === "defence" || r.group === "total" || r.group === "open" || r.group === "socket" || r.group === "map";
+const shownValue = (r: TradeRow) => (r.percent ? `${r.value}%` : Number.isInteger(r.value) ? r.value : r.value.toFixed(1));
 
 /** A Fractured modifier: only items with it fractured, or fractured or not. Ticks the row. */
 function toggleFractured(r: TradeRow) {
@@ -432,6 +447,10 @@ function tickAll(on: boolean) {
   picks.value = next;
 }
 
+/** Ticked totals the search leaves to their modifier. */
+const implied = computed(() => impliedTotals(shown.value.rows, picks.value));
+/** A Lineage Support Gem: poe.ninja follows its price at the game's Currency Exchange. */
+const quoted = computed(() => (props.priceUnits?.length ? quotedGem(props.item, props.league) : undefined));
 const checkedCount = computed(() => found.value.rows.filter((r) => picks.value[r.key]?.checked).length);
 const saleLabel = computed(() => t(SALE_TYPES.find((s) => s.id === opts.value.saleType)?.label ?? ""));
 /** "Up to a week ago", when the options limit the listings' age. */
@@ -619,7 +638,7 @@ let anyRollRun = 0;
 async function searchAnyRoll(run: number) {
   // Unidentified: its own search is by base alone already, and its name isn't known.
   if (!found.value.unique || props.item.unidentified || run !== anyRollRun) return;
-  const options = { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value, minItemLevel: undefined, maxRequiredLevel: undefined };
+  const options = { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value, minItemLevel: undefined, maxRequiredLevel: undefined, states: states.value };
   const query = tradeQuery(shown.value, presetPicks(shown.value, "base", options), options, props.item);
   if (results.value && JSON.stringify(query) === results.value.query) return;
   const key = JSON.stringify([props.league, "any-roll", query]);
@@ -1056,7 +1075,7 @@ function activeFilters(): Filter[] {
   if (maxRequiredLevel.value)
     out.push({ key: "level", label: t("Requires level {n} or less", { n: levelLimit.value }), drop: () => (maxRequiredLevel.value = false), rank: 0 });
   // Chosen by hand: offered, never dropped by itself.
-  for (const s of chosenStates()) out.push({ key: `state-${s.id}`, label: stateText(s), drop: () => (states.value[s.id] = "any") });
+  for (const s of chosenStates()) out.push({ key: `state-${s.id}`, label: stateText(s), drop: () => setState(s.id, "any") });
   for (const row of shown.value.rows) {
     if (!picks.value[row.key]?.checked) continue;
     const label = isComputed(row) ? `${rowName(row)}: ${shownValue(row)}` : row.label;
@@ -1116,9 +1135,9 @@ function openListing(l: Listing) {
       <h2 :class="{ hint: baseTooltip }" :title="baseTooltip || undefined">{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
       <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}<template v-if="listedLabel"> · {{ listedLabel }}</template><template v-if="compact"> · {{ unidentifiedText }}</template></p>
     </header>
-    <p v-if="ownScore" class="own-score" :style="{ color: ownScore.verdict?.color ?? '#a59d8a' }">
-      <b>{{ t("Gear score") }} {{ ownScore.total }}</b><template v-if="ownScore.verdict"> · {{ t(ownScore.verdict.label) }}</template>
-    </p>
+    <!-- Whatever the trade site answers: from the prices already loaded. -->
+    <NinjaPrice v-if="quoted" :name="quoted" :units="props.priceUnits" :league="league" @layout="emit('layout')" />
+    <GearScore v-if="ownScore" class="own-score" :score="ownScore" />
 
     <!-- One of these: the picture pressed gives its price. A single one is chosen already. -->
     <section v-if="uniques.length > 1" class="uniques">
@@ -1146,8 +1165,8 @@ function openListing(l: Listing) {
     </div>
 
     <template v-if="!collapsed">
-    <!-- Nothing to tick from hidden modifiers. -->
-    <div v-if="!item.unidentified" class="presets">
+    <!-- Nothing to tick from hidden modifiers, nor on a gem. -->
+    <div v-if="!item.unidentified && !item.gem" class="presets">
       <button :class="{ active: preset === 'similar' }" :title="t('The good tiers, values a bit lowered (Options → Price check)')" @click="apply('similar')">
         {{ t("Similar") }}
       </button>
@@ -1188,7 +1207,7 @@ function openListing(l: Listing) {
         <NumberBox class="level" :min="1" :max="100" :value="ilvlLimit" @change="setIlvlLimit" @enter="searchPrices()" />
       </label>
       <label
-        v-if="item.requiredLevel && allFilters"
+        v-if="item.requiredLevel && !item.gem && allFilters"
         class="chip"
         :class="{ on: levelling }"
         :title="t('Levelling: items needing under level 65 get a level limit at first. Turn it off in the endgame; it stays as you leave it.')"
@@ -1196,7 +1215,7 @@ function openListing(l: Listing) {
         <input type="checkbox" :checked="levelling" @change="setLevelling(($event.target as HTMLInputElement).checked)" />
         {{ t("Levelling") }}
       </label>
-      <label v-if="item.requiredLevel && showsFilter('requiredLevel')" class="chip" :class="{ on: maxRequiredLevel }" :title="t('Only items your character can use at the same level: for levelling gear.')">
+      <label v-if="item.requiredLevel && !item.gem && showsFilter('requiredLevel')" class="chip" :class="{ on: maxRequiredLevel }" :title="t('Only items your character can use at the same level: for levelling gear.')">
         <input v-model="maxRequiredLevel" type="checkbox" />
         {{ t("Requires level") }} ≤
         <NumberBox class="level" :min="1" :max="100" :value="levelLimit" @change="setLevelLimit" @enter="searchPrices()" />
@@ -1208,7 +1227,7 @@ function openListing(l: Listing) {
       </label>
       <button
         v-for="s in stateChoices.filter((c) => showsFilter(c.id))" :key="s.id" type="button" class="chip state" :class="{ on: states[s.id] !== 'any', without: states[s.id] === 'false' }"
-        :title="t('The search starts with every item, whatever its state. Corrupted, Mirrored, Sanctified and Fractured items may sell at other prices: choose Yes or No to filter them.')"
+        :title="stateTitle(s.id)"
         @click="nextState(s.id)"
       >{{ stateText(s) }}</button>
       <span v-if="statsIgnored" class="chip ignored" :title="t('No modifier or stat is ticked: the search is for the base alone.')">{{ t("Stats ignored") }}</span>
@@ -1284,6 +1303,8 @@ function openListing(l: Listing) {
           @input="setBound(r, 'min', ($event.target as HTMLInputElement).value)"
         />
         <p v-if="isCounted(r)" class="counted">{{ countedIn(r) }}</p>
+        <p v-if="r.target.id === 'map_revives' && r.value === 0" class="counted">{{ t("Not ticked at first: a minimum of 0 leaves nothing out. For waystones without revives only, type 0 in the second box.") }}</p>
+        <p v-if="implied.has(r.key)" class="counted">{{ t("Already asked by its modifier, ticked below: sent only once.") }}</p>
       </div>
       <div
         v-if="found.runes && g.id === runeGroup"
@@ -1330,14 +1351,15 @@ function openListing(l: Listing) {
     <footer v-if="!compact" class="actions">
       <button class="primary" :disabled="loading || loosening" @click="searchPrices()">
         <template v-if="busy && slow">{{ t("The trade site is answering slowly…") }}</template>
-        <template v-else>{{ busy ? t(phase === "fetch" ? "Fetching listings…" : "Searching…") : t("Search prices") }} ({{ checkedCount }})</template>
+        <template v-else>{{ busy ? t(phase === "fetch" ? "Fetching listings…" : "Searching…") : t("Search prices") }}<template v-if="!item.gem"> ({{ checkedCount }})</template></template>
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>
       <button @click="emit('back')">{{ t("Back to the mods") }}</button>
     </footer>
 
     <section v-if="results || priceError || busy || compact" ref="pricesBox" class="prices" :class="{ busy: busy && !waiting, compact }" :style="{ minHeight: held ? `${held}px` : undefined }">
-      <TradeError v-if="priceError" :key="priceError" :error="priceError" />
+      <LoginNote v-if="!isHeavy(priceError)" :busy="loading || loosening" @again="refreshPrices" />
+      <TradeError v-if="priceError" :key="priceError" :error="priceError" @site="search" />
       <div class="hero">
       <span v-if="compact && uniques.length === 1" class="art" :title="artOf(uniques[0]!.name) ? undefined : t('No picture of this unique')">
         <img v-if="artOf(uniques[0]!.name)" :src="artOf(uniques[0]!.name)" :alt="uniques[0]!.name" @error="brokenArt[uniques[0]!.name] = true" />
@@ -1411,6 +1433,8 @@ function openListing(l: Listing) {
         <button @click="emit('back')">{{ t("Back to the mods") }}</button>
       </div>
       <template v-if="results && !waiting">
+        <p v-if="quoted && !results.total" class="none-listed">{{ t("This gem is traded at the game's Currency Exchange, which the trade site doesn't list. The poe.ninja price above comes from there.") }}</p>
+        <p v-if="item.gem && !quoted && !results.total && (item.gem.level || item.quality)" class="none-listed">{{ t("Advanced Trading can look for other levels, qualities and sockets of this gem.") }}</p>
         <div v-if="loosen.length" class="loosen">
           <p>{{ t("No results. Search again without:") }}</p>
           <button v-for="x in loosen" :key="x.key" :title="x.label" @click="searchWithout(x)">✕ {{ x.label }}</button>
@@ -1553,7 +1577,7 @@ function openListing(l: Listing) {
 .compact .summary > .prices-of { order: -2; }
 .compact .summary > .estimate { order: -1; margin: 0; font-size: 1.1em; }
 .compact .prices-of { cursor: help; }
-.compact .actions { flex-wrap: wrap; margin: 0.4rem 0; }
+.compact .actions { position: static; box-shadow: none; background: none; flex-wrap: wrap; margin: 0.4rem 0; }
 .none-listed { color: var(--warn); font-size: 0.85em; }
 .group + .group { border-top: 1px solid var(--line); margin-top: 0.15rem; padding-top: 0.15rem; }
 .kind { margin-left: 0.35rem; font-size: 0.72em; color: var(--muted); font-variant: small-caps; }
@@ -1621,7 +1645,7 @@ button.chip { font-family: inherit; cursor: pointer; }
 .slider:hover::-webkit-slider-thumb { filter: brightness(1.25); }
 .counted { margin: 0 0 0 1.6rem; font-size: 0.72em; color: var(--muted); }
 .unknown { color: var(--muted); font-size: 0.75em; margin: 0.3rem 0 0; }
-.actions { display: flex; gap: 0.4rem; margin-top: 0.5rem; }
+.actions { position: sticky; bottom: var(--above-donate, 0px); z-index: 2; display: flex; gap: 0.4rem; margin-top: 0.5rem; border-radius: 5px; background: var(--cover, var(--lead)); box-shadow: 0 0.2em 0 0.25em var(--cover, var(--lead)); }
 .actions .primary { flex: 1; background: var(--good-pane); color: var(--good); border-color: var(--good); font-weight: 600; }
 .prices { margin-top: 0.4rem; border-top: 1px solid var(--line); padding-top: 0.3rem; }
 .prices .total { margin: 0 0 0.2rem; color: var(--text2); font-size: 0.85em; }

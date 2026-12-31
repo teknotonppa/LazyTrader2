@@ -1,7 +1,10 @@
 // Where the user was in the options: the section at the top of the window, how far into it, the
 // lists scrolled inside it and their filters. Kept on this PC (not in the settings file, its backup
 // or its export), so the options open again at the same spot, even after LazyPoe2 was restarted.
-import { ref, watch, type Ref } from "vue";
+import { ref, watch, type InjectionKey, type Ref } from "vue";
+
+/** Given by each window: opens the options, on what `search` finds. */
+export const OPEN_OPTIONS: InjectionKey<(search: string) => void> = Symbol("open options");
 
 const STORAGE_KEY = "lazypoe2-options-place";
 

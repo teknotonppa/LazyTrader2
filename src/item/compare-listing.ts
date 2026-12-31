@@ -4,8 +4,9 @@
  * and its own language: both sides are first added up by stat, known by the trade site's number for
  * it or by its English text, never by the words shown.
  */
+import { isBetter, lineStat, plainLine } from "./compare-benefit";
 import { compareTotals, type CompareRow, type EffectChange } from "./compare-effects";
-import { englishOrder, knownStat, otherStats, statKey } from "./french";
+import { knownStat } from "./french";
 import { bareLine } from "./game-words";
 import { isSimpleCopy, type ParsedItem } from "./parser";
 import type { ModData } from "./possible-mods";
@@ -23,8 +24,6 @@ export const comparable = (item: ParsedItem | null | undefined): item is ParsedI
   !!item && /^(?:Normal|Magic|Rare|Unique)$/.test(item.rarity) && !item.gem && !item.unidentified && item.stackSize === undefined && !isSimpleCopy(item);
 
 const NUMBER = /[+-]?\d+(?:\.\d+)?/g;
-/** The line without what the advanced copy adds: roll ranges, "(rune)"…; "7,5" as "7.5". */
-const plainLine = (line: string) => bareLine(line).replace(/(\d)\([^()]*\d[^()]*\)/g, "$1").replace(/(\d),(?=\d)/g, "$1.");
 const round = (n: number) => Math.round(n * 100) / 100;
 const signed = (n: number) => `${n > 0 ? "+" : ""}${round(n)}`;
 
@@ -57,21 +56,12 @@ function statsOf(item: ParsedItem, data: ModData, counted: (key: string) => bool
   const out: Stat[] = [];
   const read = (line: string, key: string) => {
     if (inTotals.has(key) || lineResistances(line, data).length) return;
-    const text = plainLine(line);
     const named = knownStat(bareLine(line), data, item);
-    const known = named ?? statKey(text).replace(/\u2019/g, "'");
     const target = byKey.get(key)?.target;
     const ids = target?.kind === "stat" ? [target.id, ...(target.alts ?? [])].map((id) => id.replace(/^[a-z]+\./, "")) : [];
-    const sign = /\b(?:reduced|less)\b/.test(known) ? -1 : 1;
-    const keys = [known, ...(named ? otherStats(bareLine(line), data, item) : [])].map((k) => k.replace(/\breduced\b/, "increased").replace(/\bless\b/, "more"));
+    const { keys, sign, values } = lineStat(line, item, data);
     if (counted(keys[0]!)) return;
-    const found = [...text.matchAll(NUMBER)].map((m) => {
-      // "10-20": a range, not a negative number.
-      const joined = /^[+-]/.test(m[0]) && /\d/.test(text[m.index - 1] ?? "");
-      const shown = joined ? m[0].slice(1) : m[0];
-      return { n: Number(shown), at: m.index + (joined ? 1 : 0), text: shown };
-    });
-    out.push({ ids, keys, unnamed: !named && !ids.length && item.language !== "en", sign, line: text, values: englishOrder(line, found, data, known) });
+    out.push({ ids, keys, unnamed: !named && !ids.length && item.language !== "en", sign, line: plainLine(line), values });
   };
   item.mods.forEach((mod, m) => {
     // Several lines, one stat: the site's list or the game's own cut in the middle of a sentence.
@@ -184,7 +174,10 @@ export function compareListing(listing: ParsedItem, item: ParsedItem, data: ModD
   for (const s of left) {
     const i = mine.findIndex((o) => sameStat(s, o));
     if (i < 0) effects.push({ kind: "added", line: s.line, here: s.line, mine: "", diff: "" });
-    else effects.push(change(s, mine.splice(i, 1)[0]!)!);
+    else {
+      const other = mine.splice(i, 1)[0]!;
+      effects.push({ ...change(s, other)!, better: isBetter(s, other, [listing, item], data) });
+    }
   }
   for (const s of mine) if (!s.unnamed) effects.push({ kind: "removed", line: s.line, here: "", mine: s.line, diff: "" });
   const rank = (r: CompareRow) => (ORDER.findIndex((re) => re.test(r.id)) + ORDER.length + 1) % (ORDER.length + 1);

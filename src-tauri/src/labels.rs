@@ -65,6 +65,11 @@ pub fn start_read(app: &AppHandle) -> u64 {
     begin_session()
 }
 
+/// Labels are on screen.
+pub fn shown() -> bool {
+    SHOWN.load(Ordering::SeqCst)
+}
+
 /// Labels left the screen so recently that a capture could still hold them.
 pub fn just_cleared() -> bool {
     CLEARED.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < Duration::from_millis(60))

@@ -1,4 +1,281 @@
 # Changelog
+## 0.3.62
+
+**Fixed: with Alt held, magic items with a long name kept the game's colour**
+
+- A name that fills the title, like "Ranger's Engraved Bracers of the Polar Bear", lost its first and last letters: the item's base wasn't known, so nothing was coloured. The name is now read whole.
+- A bright place of the game right above a magic item's tooltip could pass for its title. The one with the item's name is now taken.
+- Checked on saved pictures, not in the game itself yet.
+
+**Item check: how close each modifier is to its best roll**
+
+- New option in **Options → Item check**, off by default: a small percentage beside each prefix and suffix, its value divided by the best one possible on that base, all tiers together. +118 to maximum Life on boots that can have 159 is 74%. Hover it for the detail.
+- When the item's level is too low for the best tier, the best stays the same and the hover text adds what this level allows. Hybrids and "Adds x to y" show the average of their values, each one in the hover text. A number that never changes isn't counted.
+- The gear score and its points don't change.
+- No percentage when the best roll isn't known for sure: uniques, implicits, waystones, tablets, relics, coins, modifiers or ranges the data doesn't have (some items from before a patch), values outside their tier's range (Sanctified, for example), and the few modifiers whose better direction isn't certain, such as costs converted from Mana to Life. A Desecrated-only modifier is compared with the Desecrated ones. A catalyst changes nothing: the game copies the value without its bonus.
+- The texts of the Expedition options and of its overlay are now translated in every language. The descriptions of the list stay in English.
+
+**Expedition: tiers and descriptions, on Uncharted Waters and in the options**
+
+- **Alt + B on the Atlas' Uncharted Waters**: each island rumour shows with its tier in colour, its zone and a short description, in the order of the screen. The best one stands out. A line that could be two rumours, or none, is shown as not recognised, never guessed.
+- **Options → Expedition**: the 20 island rumours, 33 runes of the Remnants and 4 Sagas. Every tier (S to F), name, zone or effect and description can be changed; entries can be deleted, brought back or added. Reset puts back one entry, or the whole section.
+- Only what you change is saved, so a later list never undoes it. It is in the backup of your settings; a backup made before this version leaves your Expedition changes as they are.
+- The tiers come from [ConquestCapped's Expedition tier list](https://conquestcapped.com/guides/path-of-exile-2/expedition-tier-list/); the descriptions are in our own words. Names and zones were checked with the game's files (1.0.1.2.2). For "Somethin' fishy..." and "Bleak and awful...", the guide has the two zones the other way round: here, each tier follows its zone.
+- Read on one real screenshot, in English, 1440 px high, alone and pasted in 16 full screens: both its rumours, every time. The other rumours were tried on pictures made with the game's font, at three sizes: 557 lines of 558 recognised in English, French and Spanish, none wrong. Russian, Korean and Chinese aren't read.
+- The runes and the Sagas are only listed in the options: the screen isn't read for them.
+
+## 0.3.61
+
+**Fixed: with Alt held, some lines of an item kept the game's colour**
+
+- Windows' text recognition loses some numbers: "+41(41-45)% to Fire Resistance" was read without its number, so a T1 stayed white. A lost number is now read by the shapes of the game's own digits, in the same single screenshot, and still checked against the game's data.
+- Modifiers of several lines that the game shows in another order than its data (Evasion Rating, Energy Shield, then their %) are recognised.
+- Lines the game marks "CoW" instead of a tier (fractured and Reforging modifiers) take your colour when their text and range are those of one tier of one modifier of this base. Otherwise they stay as they are. The "CoW" label itself never turns gold.
+- Tier labels over a bright background are read more often, not always: on pictures reduced to 1080p, 5 labels out of 9 were read.
+- Checked on saved pictures, not in the game itself yet.
+
+**Fixed: Alt + B left the "Skill Level 20: …" rewards of the Runeshape Combinations window without a label**
+
+- They now say "no economy quote", as the other gems do, or show their price when poe.ninja has one for that very gem at that very level. Never the price of a rune with the same name, nor of another level.
+- "no economy quote" is now translated in every language of the application.
+
+## 0.3.60
+
+**Price check: one slider for every minimum**
+
+- **Minimum values**, under Similar, Exact and Base only, sets what the modifiers, totals, defences and DPS are searched from, from 50 to 100% of the item's values. The ticks don't change, and a row ticked afterwards uses the same share.
+- It starts from the share chosen in Options → Price check. Similar puts it back there, Exact puts it at 100%. It is for the item shown only: your options don't change.
+- A minimum or maximum you set yourself on a row stays, until you press Similar, Exact or Base only. Values under 10, a waystone's tier, sockets and quality are searched as they are, as before.
+- Moving it searches nothing: press Search prices.
+- Fixed: some shares were one too low (57% of 100 was searched from 56).
+
+**Alt held on an item: the colours in every language of the game LazyPoe2 knows**
+
+- French, Spanish, Russian, Korean and Traditional Chinese, on gear, waystones and tablets. Your marks stay as they are saved: nothing to set again. In English, nothing changes.
+- **Only English was tested in the game.** In the other languages, colours may be missing or wrong: please tell us on [Discord](https://discord.gg/97XVhFRtr5) whether it works or not, with a screenshot of the item's tooltip if you can. The application says so in Options → Item check, in the help, and once in the overlay, the first time the colours are used in that language. With a game in English, it says nothing.
+- Russian, Korean and Traditional Chinese need Windows' text recognition for that language. Without it nothing is coloured, and Options → Item check says how to add it. LazyPoe2 installs nothing by itself.
+- LazyPoe2 knows the game's language from the last item you copied. Before the first one, it tries English, then French, then Spanish; for the three others, copy an item first.
+- As in English, a line is coloured only when its text, its range and its tier are those of one modifier this item can have. Bases that share one name in a language and don't have the same modifiers ("Brassards raffinés", "Guantes sombríos"…) are left alone.
+- French and Spanish were tried on made-up pictures: real English tooltips whose text was written again in the game's font. Russian, Korean and Traditional Chinese were only tried on texts, never on a picture: this computer has no text recognition for them.
+- Options → Item check now says when Windows has no text recognition to read the tooltip with, and how to add it.
+
+**Alt held on a waystone or a tablet: your map check marks on the game's own tooltip**
+
+- Each line marked in the map check takes its mark's colour: brick as low tiers, dangerous as fair, wanted as good (the three colours of Options → Item check). A modifier of two lines has a mark for each.
+- As on gear, a line is coloured only when its text, its range and its tier are those of one modifier this waystone or tablet can have. On a tablet, what it adds to a map ("Empowers the Map Boss of a Map") can be coloured too.
+- With the map check turned off, nothing is coloured on them. The item check's rules don't apply to them.
+- Their tier labels no longer turn gold: a tablet's modifiers have only one tier, and nearly all of a waystone's are "T1".
+- Checked on full screenshots of three rare tier 15 waystones, then seen working in the game, in English, on one waystone and one Breach Tablet. Magic waystones, other tiers and other tablets were tried with made-up items only. Not for unique tablets.
+- Print Screen no longer takes the colours away nor stops the read: keep Alt held to take a picture of the tooltip. Any other key still does.
+
+**Alt colours: a sign when no tier is seen**
+
+- When a rare or magic item is seen without its tiers, maybe because the game hadn't shown them yet, a small sign says to release Alt and press it again. The screen is never read twice for one press.
+
+**Fixed: a modifier left without its colour when its number wasn't read**
+
+- "Causes 73(71-80)% increased Stun Buildup" stayed uncoloured on two weapons: Windows' text recognition lost its number every time. The same single screenshot is now also read enlarged with soft pixels. On every saved picture, no line known before is lost, and a few more are found. Reading takes about 2 ms more.
+
+**Fixed: Alt + B priced the loot on the ground instead of the Runeshape Combinations window**
+
+- With the window open, only its rewards get a price, however many names lie on the ground, even when it has a single reward.
+- The window is known by its rows: they end at the same place on the right, and are in small letters when names on the ground are in capitals. Windows' text recognition seldom reads its title.
+- Checked with what Windows' text recognition reads on real screenshots, not in the game itself yet.
+## 0.3.59
+
+**The trade site now refuses most searches sent without an account**
+
+- On 30 December 2026 the official trade site became much stricter with visitors: it answers "Query is too complex" to searches it accepted that same morning. Measured that evening without a login: a type or a name with one or two modifiers still passes; three modifiers, a DPS filter alone, or a unique with the Corrupted filter don't. LazyPoe2 can't lift that limit, and GGG can change it again.
+- A trade-site login (Options → Price check) is now recommended. It stays optional, and at your own risk.
+- The price check and Advanced Trading say why such a search was refused, with a button to the login's setting and one that opens the same search on the trade site.
+- When the search went with a saved login the site no longer knows, the first refusal says that it has most likely expired. The login isn't deleted nor stopped for that alone.
+- A total and its only modifier ("total maximum Mana: 276" and "+276 to maximum Mana") are one condition: it is sent once instead of twice, with the same results. Both stay ticked, and the total says so. In Advanced Trading, that total is there, switched off.
+- Not in this version: a lighter search made for visitors. Nothing is left out of a search without telling you.
+
+## 0.3.58
+
+**New, on by default: your tier marks on the game's own tooltip, while Alt is held**
+
+- Hold Alt over an item in the game: each modifier you marked in Options → Item check takes its mark's colour on the game's tooltip, and the tier labels you choose (T1 and T2 by default) are drawn in gold. A marked implicit takes its colour too.
+- It is on for everyone, and turned off in Options → Item check, where the tiers, every colour and the delay can be changed. If you had turned it off in a beta, it stays off.
+- For a game in English, and for rare and magic items. Not for unique or normal items, nor waystones. Jewels, flasks, charms, relics and tablets were never tried on a real screen. When the last item you copied is in another language, or when Windows has no text recognition to use, nothing is read.
+- The game must be the active window: if nothing is coloured, click in it first.
+- One press of Alt reads the screen once: for another item, release Alt and press it again. LazyPoe2 sends no key and never touches the clipboard.
+- A line is coloured only when its text, its range and its tier are all those of one modifier this item can have. Anything else keeps the game's colour: a league's modifier ("CoW"), a line under the cursor or a line in doubt. When two different bases fit a magic item's name, nothing is coloured.
+- The colours stay as long as Alt is held, wherever the mouse goes, like the game's tooltip. Alt released, another key, a click, the wheel or leaving the game take them away.
+- The delay between Alt and the read is 50 ms (0 to 500). If nothing is coloured, or if the colours are out of place, make it longer: a slower computer needs more time to show the game's detailed tooltip.
+- No press is noted in the log and no picture is kept, except while you record a problem (Options → About): the recording then notes the steps of each press (never which keys), and keeps up to 5 pictures of the game when something wasn't recognised. A picture shows the whole game window, chat included. They aren't in the report and nothing is sent; a button opens their folder. They are deleted an hour after the recording stops, when a new one starts, at the next start of LazyPoe2, or when the option is turned off.
+- It works in the game on rare gear. Magic items were tried on full screenshots of the game only.
+
+**New: implicits can be marked and scored, by their value**
+
+- Click an implicit in the item check, such as "+13(10-15) to Spirit": the same menu as for a prefix or a suffix opens. An implicit has no tier, so each mark (★ ⚠ ⛔) takes the values it is for, "from" and "to"; an empty box has no limit. The menu says what the implicit can roll on this item, and which end is the better one when the game's data tells.
+- Without a range to choose from, or with two numbers ("Adds 2 to 6 damage"), an implicit has one colour, whatever its value. When an implicit has several lines, each line is marked on its own.
+- Gear score: an implicit has no points until you type some, so no score changes by itself. Give points to each range of values, or one number for any value; 0 and negative numbers work too. They are added to the score and to the potential, but an implicit doesn't fill a slot, and isn't counted in the average nor among the 3 modifiers a potential needs.
+- The points count everywhere the score is shown: the item, your saved gear, the comparisons and the price check's listings.
+- A rule applies to the same implicit on every base, for every item or only one item type, and is never mixed up with a prefix or a suffix of the same text. Those you marked are listed in Options → Item check, where they can be searched, changed and removed. "Default points" removes their points and keeps their colours.
+- Uniques, relics, enchantments and runes don't change. If you go back to an older version, it keeps your other rules but forgets the implicits' marks.
+- Tested with sample items, not in the game itself yet.
+
+**Comparison: a changed line is green when it is better, red when it is worse**
+
+- "Compare with my item" in the price check, and the comparison with your saved gear: "+3% (was 36%)" was always yellow. It is now green or red, in every game language.
+- The direction comes from the game's own tiers, not from the sign: less "Ignite Duration on you" or fewer "Flask Charges used" is green. A modifier without tiers is judged only when it is a plain gain, and a tablet's only when it gives more of a reward or an optional reward (waystones, Shrines, gold, Tribute…).
+- It keeps its usual colour when LazyPoe2 can't be sure: waystone modifiers, a tablet's harder monsters, trade-offs, "Adds 10 to 20" when one number rises and the other falls, and lines the game's data doesn't know.
+- A colour judges one line, not the whole item. The sentence under the comparison says so.
+- Tested with sample items, not in the game itself yet.
+
+## 0.3.57
+
+**New: the gear score shows the potential of an unfinished item**
+
+- An item with free slots shows a second number beside its gear score, such as "Gear score 360 · Potential 540 (2 free)": the score it would have if its free slots were filled with modifiers as good, on average, as the ones it has. A focus with four T2 modifiers has a score of 360, and a potential of 540. Hover the potential to read what it means. It is an estimate, not a promise of what crafting will give.
+- The verdict, and the colour of the title bar or border, follow the potential when there is one, the same in the item check and at the top of the price check. The score itself, your points and your verdicts' names and ranges don't change.
+- No potential for a full item, an item with fewer than 3 modifiers with points, nor one that can't be modified any more (corrupted, mirrored or sanctified). A modifier without known points keeps its slot: it isn't counted as free. One you set to 0 points counts in the average.
+- Compare, your saved gear and its total, and the price check's listings with their verdicts keep the score alone.
+- Tested with sample items, not in the game itself yet.
+
+**New: Wealth reads the other fixed stash tabs**
+
+- Open a tab in the game and click Refresh: LazyPoe2 recognises it by itself and reads its counts. As well as Currency: Expedition, Breach (Catalysts), Abyss, Fragments, Essences, Delirium, Ritual, Runes, Kalguuran Runes, Soul Cores, Idols and Ancient Augments. Any other screen is refused, and nothing is saved.
+- Each tab has its own line, with its counts, prices and total, and the total at the top adds them all. Reading one tab leaves the others as they were. One tab of each kind is kept in a league; you can still have several Currency tabs.
+- An empty slot counts as 0 only when it is recognised for certain. A count in doubt is "Unknown" and left out of the total, and an item without a price says so.
+- Not read yet: the Wombgifts page of Breach, and the Tablets and Trials pages of Fragments.
+- Your history is kept, and now holds the last 600 readings of each league instead of 200.
+- Still one screen read per click: nothing is sent to the game, and nothing is read by itself.
+- Tested on screenshots of a game window 1440 px high, not in the game itself yet. Other sizes were only simulated from them, or seen on a few public images at 1080. Ancient Augments was only seen empty. If a count is wrong, tell us on Discord.
+
+## 0.3.56
+
+**New: a unique is priced among copies in the same Corrupted state**
+
+- The price check of a unique starts with Corrupted on Yes if it is corrupted, on No if it isn't. The same goes for the Trade site button, Alt + T, Advanced Trading, unidentified uniques and the Price button of the uniques they can be. Nothing changes for other items, nor for Mirrored, Sanctified and Fractured.
+- A note under Corrupted says so, until you choose a value yourself. Your choice stays while you check the same item, even with the panel closed and opened again.
+- Options → Price check → "Corrupted, for uniques, at first" goes back to any copy, corrupted or not. "Rows ticked at first" and "Base only" don't change it.
+- When nothing is listed and Corrupted filters the search, for any item, LazyPoe2 says which items were left out and how to include them. It doesn't search again by itself.
+
+**New: waystones are priced by their tier and stats (#17)**
+
+- The price check of a waystone lists what it shows at the top: its tier, revives, item rarity, pack size, monster rarity, monster effectiveness and waystone drop chance. They are ticked at first, the tier exactly and the others from their value, with a slider. The modifiers stay in the list, unticked.
+- Zero revives isn't ticked: a minimum of 0 leaves nothing out.
+- The same search starts from the Trade site button, Alt + T and Advanced Trading, for normal, magic, rare and corrupted waystones, in every game language. An unidentified waystone shows no stats: it is searched by its base, as before. Tablets don't change.
+- Options → Price check → "Waystones: ticked at first": the tier and all its stats, the tier only, or its modifiers as on other items. "Rows ticked at first" on All or None comes before it, and "Base only" unticks everything.
+- No result, or too few? Untick a row or lower a slider, then search again.
+- Tested with sample items and a few real searches on the trade site, not in the game itself yet; the same goes for uniques, above.
+
+## 0.3.55
+
+**New: Heart of the Well at the Well of Souls (Alt + B)**
+
+- The three modifiers the Well of Souls offers for Heart of the Well are recognised, whatever item you checked before. Each has a single range and no tiers: LazyPoe2 shows the range and where the value falls in it (57 in 40-60: 85%). The window opens beside the options, not over them.
+- One click opens the whole list of what it can be offered: 35 prefixes and 38 suffixes with their ranges, one side at a time, the side offered first and the modifiers read at the top. Pinned, the window stays where you put it while you play, and Alt + B updates the options read in it, even when you check other items meanwhile. Five of the 73 have a weight of 0 in the game's data: they are listed last and say so.
+- Heart of the Well is named only when what is read proves it: its name on screen, or options no other item could be offered together. With the game in English, French or Spanish; a game in Russian, Korean or Traditional Chinese can't be read by Alt + B yet.
+- Tested on screenshots of the game, not in the game itself yet; so were the empty slots of Wealth, below.
+
+**Fixed: Alt + B at the Well of Souls**
+
+- When nothing read can be on the last item you checked, the message no longer names that item: it asks you to hover yours, check it and read again.
+- A modifier written on two or three lines is read whole, with its tier.
+- Small values: "2%" read as "20/0" by Windows is understood, a lone digit missed by one of the two reads is taken from the other, and a value that can't be read says so instead of being guessed.
+- Modifiers the game writes from the highest value ("(45-41)% reduced Duration of Bleeding on You") now get their tier.
+- The note about games in a language Alt + B can't read shows again in "Read on screen".
+
+**Fixed: the price check's filters for jewels, charms and flasks**
+
+- "Recover #% of maximum Mana on Kill" on a jewel (Heart of the Well included) searches the trade site's "(Jewel)" filter: it searched the one of other items, which no jewel has, without a word about it. An amulet's Desecrated one, which the site files under the same filter, is found too.
+- "#% increased Duration" on a charm or a flask was said to be missing from the trade site: it now uses the filter the site marks "(Charm)" or "(Flask)".
+- Also searched now: a belt's "Has 2 Charm Slots" and "+1 Charm Slot", and a tablet's "increased Gold found in Map".
+- In every game language, for the price check, Advanced Trading and the comparison with a listing. A filter the site marks this way later works with the daily data, without an update.
+
+**Fixed: changes and answers arriving late (#18)**
+
+- Map and item profiles: two changes made close together, one in the overlay and one in the options, are both kept, on different profiles or on the same one. The later one used to put back the other profiles as it had read them. Your profiles, old settings files and exports are read as before.
+- Alt + T, when the current league isn't known yet: the page opens for the item it was pressed on, and no longer opens once you checked another item or closed the overlay.
+- The main window's item price follows the league chosen in the options, as the overlay does. While the current league isn't known it says so, instead of opening the exchange in Standard.
+- With prices turned off, or just after a change of league, the prices kept from another league are no longer shown for an item.
+
+**Fixed: notes changed in two places at once**
+
+- A change made in Notepad no longer puts back the other notes, or the rest of the same note, as Notepad had read them: a note moved, resized or closed with its × on screen meanwhile stays so. A deleted note doesn't come back, and deleting one never makes another note's window show or change the wrong note.
+- The same text changed in two places at once: both are kept. The last one saved is the note's, the other goes in a note just after it, not shown on screen (in a list: on the line below).
+- What you are typing is no longer replaced when something else is saved meanwhile. A title or a list item is saved after a short pause in typing, and when you leave Notepad or the window.
+- A text written but not saved yet is found again when Notepad, the window or LazyPoe2 is closed and opened again, until you choose Save text or Cancel. Opening another note for editing no longer replaces it: LazyPoe2 asks you to save or cancel it first.
+- Notepad opened from its button or its shortcut no longer opens again the last note you double-clicked.
+- Your notes from earlier versions are read as before.
+
+**Fixed: empty slots in Wealth**
+
+- An empty slot of the Currency tab counts as 0 instead of "unreadable": Perfect Exalted Orb in a window 1440 px high, where the fault was found, and 16 other named slots at every height read, 1080 to 2880. The 20 others, never seen empty on a capture, are recognised when they look enough like these. It takes several signs at once (the slot's grey picture, no blue background, no digit, frame in place, enough counts read around it); with any doubt the slot stays unreadable, never 0. Alt + B on the Currency tab no longer writes "?" on these slots either.
+- The summary names what isn't counted, and why: "not counted: Perfect Exalted Orb (unreadable)". Beyond three names it says how many more. A click on it opens the tab's list.
+- Readings already in the history don't change.
+
+## 0.3.54
+
+**Fixed**
+
+- The overlay was cut on the right and at the bottom, "Search prices" out of sight, on computers where Windows' Text size (Settings → Accessibility → Text size) is above 100 %. Windows enlarges what LazyPoe2 shows by that much, and the overlay's window didn't follow: resizing it only helped for a second. All the windows now follow it, from 100 to 225 %, with any display scale, on every display, and at once when you change it. There is nothing to change in Windows.
+- With that setting, each resize also made the saved text of the overlay smaller. It no longer does; a size too small to be read goes back to normal, and one still too small for you only has to be enlarged once, from the overlay's edges.
+- The main window opens larger with that setting, so that as much of it stays in view. The overlay and the notes stay under the mouse while you move them.
+- Price check: when the overlay is taller than the game (small screen, large text), "Search prices", "Trade site" and "Back to the mods" stay in sight at the bottom.
+- An overlay too wide for the place beside the stash or the inventory covers part of it instead of going out of the screen.
+- A pinned overlay no longer changes the saved text size when its currencies are shown or hidden, or when it goes from the price check to the mods.
+- "Record a problem" and the log say the page's scale beside the display's.
+
+**Changed: your trade-site login is no longer given up at the first bad answer**
+
+- Until now, a single list of offers without your account, or one refusal, stopped your login until LazyPoe2 restarted. It now takes several signs of two kinds, and more of them, over five minutes, for a login the site has already recognised. A site that is down or a Cloudflare page no longer counts against it.
+- When the site really stops recognising it, your login stays saved. LazyPoe2 tries it again by itself with one of your later searches (after 15 minutes, then 30, 60 and 120), without any extra request, and uses it again as soon as the site knows it.
+- "Search again with my saved login", under the prices, tries it at once without pasting it. The same is in Options → Price check.
+- This can't bring back a session the site has ended: a new POESESSID then has to be saved. The message no longer says that your login expired, which LazyPoe2 can't know, but when it has to be replaced: GGG writes that logging out of its website and back in changes your POESESSID. Options and the detailed help say what is known of how long one lasts, and what is only a player's account.
+- The log says why the login is stopped or used again, and whether a newly saved one differs from the one before, never the login itself.
+
+## 0.3.53
+
+**New: guided recipes in Advanced Crafting (experimental)**
+
+- Three recipes beside Method 1: a ring, a helmet with Energy Shield only, a body armour with Armour only or Evasion only. Tick the modifiers you accept and the worst tier of each, then follow: LazyPoe2 reads the item as it is, even already begun, and says the next step, why, the omens to turn on, what to hope for and what to do if it fails. It also says when the recipe is over, and when the item is lost for it.
+- Your choices stay yours, shown with their known prices: Omen of Abyssal Echoes, Perfect orbs, Ancient or Preserved bones, a craft without catalysts, and the marks at the Reforging Bench. Those give random, Fractured modifiers for good and can be made only once, so all the unwanted modifiers are listed for a single pass.
+- What isn't confirmed says so, such as catalyst quality with Omen of Greater Exaltation. Corruption by a Vaal Armourer's Infuser comes last, with a warning.
+- Adapted from a Reddit post by a player of the community. No result is promised, and nothing is done in the game.
+
+**Changed: Method 1 can't be filled wrong any more**
+
+- Its lists only let you take what keeps your goal possible. The rest is greyed out and says why: already chosen and where, excluded by which modifier, prefixes or suffixes full, item level too low, or the item's Fractured modifier. Changing or emptying a slot, BIG MOD 1 and 2 included, frees the other lists at once.
+- A goal kept from another item, or that the item can't have any more, is shown to be corrected, with the reason beside the slot concerned. A goal that needs another base says so before you start.
+- The guided recipes say in the same way which modifiers the item can't have, and stop at once when its Fractured modifier leaves no place for what the recipe is built around, instead of letting you spend more on it.
+
+**Fixed**
+
+- Price check: Lineage Support Gems show their poe.ninja price at the top, with its league, even when the trade site finds nothing or doesn't answer. They are traded at the game's Currency Exchange, which the trade site doesn't list, so an Instant Buyout search often finds none. Nothing more is sent: the prices are those already loaded. When neither has a price, it says so.
+- Price check: skill and support gems copied from the game in French or Spanish are recognised too.
+- Price check: when nothing is listed and no filter can be loosened, it no longer tells you to untick one, but says what can find sellers. On gems, the buttons and filters that had no effect are gone, and so is the "Item Quality ≥ 0" filter.
+- Method 1 recognises the modifiers Essences give, on an item copied from the game. A modifier it can't read is said to be unknown: it is no longer taken for one you don't want.
+- Method 1 refused as a BIG MOD, or numbered wrongly, the few modifiers that also have a Desecrated version: additional Fissure (maces), Maximum Darkness and Shade Limit (daggers), 2 additional Projectiles (staves), Trap Limit.
+- Lists show the values of the best tier the item's level allows, no longer those of a T1 out of reach.
+
+## 0.3.52
+
+**Fixed**
+
+- Price check: the lines a unique draws from a list can be ticked and searched, such as "Grants Lesser Molten Affinity" on Pale Sovereign's Demand. All 97 Affinities of the trade site are known (19 Lesser, 59 Moderate, 19 Greater), alone or in any combination, and those the site adds later will be with the daily data. The same goes for "Passives in Radius of … can be Allocated", keystones, "Legacy of …", ring sizes, and "+# to Level of all … Skills", whose value is now searched too.
+- These searches found nothing even when the line was known: passives instilled on an amulet or allocated by an item ("Allocates …") are now searched the way the trade site expects.
+- The game's own notes, "(...)" and "Unscalable Value", are no longer shown on the lines, in the price check, the mod check and the comparisons.
+
+**Changed**
+
+- These lines are ticked at first on a unique, like a rolled value, as they tell copies apart. Options → Price check → A unique's lines ticked at first still decides: all of them, or none.
+
+## 0.3.51
+
+**Price check of crafting bases**
+
+- A normal or magic item you can still craft, identified or not, is now searched from its own item level: the box is ticked at first, for weapons, armour, jewellery, quivers, flasks, charms and relics. Jewels, waystones and tablets stay as they were: all their modifiers are open from item level 1.
+- An exceptional base has what makes it one ticked too, from the item's own value: quality above the usual maximum (20%, or 40% on the two bows made for it), or more augment sockets than its type usually has (Augmentable Sockets). A small "exceptional" mark says so, with the usual number under it.
+- Usual sockets: 2 for body armours, two-handed weapons, bows, crossbows, staves, talismans and traps; 1 for helmets, gloves, boots, shields, bucklers, foci and one-handed weapons, wands and sceptres. Where the usual number isn't established (a base LazyPoe2 doesn't know, one whose own line changes its sockets, a unique with its own number), nothing is ticked or marked.
+- Rare, unique, corrupted, mirrored and sanctified items: the mark only, nothing more is ticked.
+- New Item Quality row, on normal and magic weapons and armour, and on any exceptional one.
+- When nothing is listed, the filters the search used are shown, so that you can untick or lower one. No other search is sent by itself.
+- Options → Price check → Rows ticked at first → None of them: none of this is ticked.
 
 ## 0.3.50
 

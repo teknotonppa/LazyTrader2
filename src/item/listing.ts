@@ -31,10 +31,21 @@ export function age(iso: string) {
 /** "45 s", then as `age`: how long ago, from milliseconds. */
 export const elapsed = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.floor(ms / 1000))} ${short("s")}` : age(new Date(Date.now() - ms).toISOString()));
 
+/** The search was refused as too heavy (`too_heavy` in trade.rs): sent without a login, with one the site no
+ *  longer knows, or with one it knows. */
+const say = (text: string) => text;
+export const HEAVY: Record<string, string> = {
+  "heavy:visitor": say("The trade site refused this search because it was sent without an account. Since 30 December 2026, it only accepts very light searches from visitors: about two modifiers, and no DPS. Save your trade-site login in LazyPoe2 and search again, or press Trade site: the same search opens in your browser, where you can log in."),
+  "heavy:login": say("Your saved login has most likely expired: the trade site no longer recognises it, and refused this search as if you had no account. Log in on pathofexile.com, save your new POESESSID in LazyPoe2, then search again."),
+  "heavy:account": say("The trade site finds this search too heavy, even with your account. Untick some modifiers or filters, then search again."),
+};
+export const isHeavy = (error: string) => error in HEAVY;
+
 /** A trade-site error for TradeError.vue: as the user reads it, or when the wait the site asks for ends. */
 export function errorText(e: unknown) {
   const text = String(e);
   const wait = /^wait:(\d+)/.exec(text);
+  if (isHeavy(text)) return text;
   return wait ? `until:${Date.now() + Number(wait[1]) * 1000}` : t("Prices unavailable: {error}", { error: t(text) });
 }
 /** The end of the wait in an errorText (ms); undefined for any other error. */

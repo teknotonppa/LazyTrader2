@@ -26,6 +26,23 @@ https://github.com/turlockmike/poe2-stash-tracker
   search band, covered and unreadable slot handling, approximate (thousands) counts and the Exiled
   Exchange 2 integration were written for this project.
 
+## In LazyPoe2
+
+The lists above are the notice of **Exiled-Exchange-2-stashvalue** by greesyB, kept as it was written there:
+https://github.com/greesyB/Exiled-Exchange-2-stashvalue (MIT, see `UPSTREAM-LICENSE` in this folder).
+Its `assets/` files are not in LazyPoe2 under those names. What LazyPoe2 took from it:
+
+- **Currency tab** (commit `6c88b48e6702f85fee52ff73da7b3e070540cd45`): the layout, the frame and digit
+  templates and the reading method (`currency-layout.json`, `frames.json`, `digits.json`, `digits-1080.json`,
+  `glyphs.ts`, `small-digits.ts`), since changed.
+- **The twelve other fixed tabs** (commit `f48d4d27`): `stash-tabs.json` started from the places and names of its
+  `layouts.json`, itself first converted from poe2-stash-tracker. Every slot was then checked, and several corrected.
+
+`tab-pictures.json` and `empty-pictures.json` were made for LazyPoe2: 19 by 19 grey averages of single slots, some
+of them made from the official item icons. Path of Exile 2 and its artwork belong to Grinding Gear Games.
+The reader's code for these tabs (`stash-reader.ts`, `tall-digits.ts`, `empty.ts`) was written for LazyPoe2.
+OpenCV, which the upstream project uses, is not used here.
+
 ## License
 
 ```
