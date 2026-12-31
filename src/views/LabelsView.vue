@@ -11,7 +11,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { chosenBestColor, getSettings, themeColor, type Settings } from "../settings";
 import { bestOnTheme, chosenColumnColor, columnColors } from "../column-colors";
 import { askGemPrice, gemPrice, worth, type Asked, type GemAsk } from "../item/gem-asking-price";
-import { currencyName } from "../item/listing";
+import { age, currencyName } from "../item/listing";
 import { applyLanguage, language, t } from "../i18n";
 import { PRICE_UNITS, valueLabel } from "../prices";
 import { glassOf } from "../see-through";
@@ -99,10 +99,12 @@ function gemLabel(gem: GemAsk): { text: string; more?: string; press?: boolean; 
     case "error":
       return { text: found.login ? t("the trade site wants your login: Options → Price check") : t("search failed: try again"), press: true };
     case "price": {
-      const { price, lowest, total } = found;
+      const { price, lowest, total, at } = found;
+      // Kept from an earlier search: how old it is.
+      const old = now.value - at >= 10 * 60_000 ? [t("{age} ago", { age: age(new Date(at).toISOString()) })] : [];
       const same = price.amount === lowest.amount && price.currency === lowest.currency;
       const count = total === 1 ? t("1 listing") : t("{n} listings", { n: total.toLocaleString(language.value) });
-      return { text: askedText(price, gem), asked: true, more: [...(same ? [] : [t("from {price}", { price: amountText(lowest) })]), count, ...levels].join(" · ") };
+      return { text: askedText(price, gem), asked: true, more: [...(same ? [] : [t("from {price}", { price: amountText(lowest) })]), count, ...old, ...levels].join(" · ") };
     }
   }
 }

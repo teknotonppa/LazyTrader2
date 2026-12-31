@@ -2968,6 +2968,8 @@ export const ZH_HANT: Record<string, string> = {
   "the cheapest": "最便宜",
   "Listed under an hour ago": "刊登不到一小時",
   "Listed over two days ago: probably not selling at this price": "刊登超過兩天：以這個價格可能賣不出去",
+  "Short pause, so that the trade site doesn't block searches…": "稍作暫停，以免交易網站封鎖搜尋…",
+  "The trade site only shows its Bulk Item Exchange when you are logged in. Save your trade-site login, or open this exchange in your browser, where you can log in.": "交易網站的大量交換（Bulk Item Exchange）只在登入後顯示。請儲存你的交易網站登入，或在可以登入的瀏覽器中開啟此交換。",
   "The trade site is answering slowly…": "交易網站回應緩慢…",
   "Alt + F: the price check in the overlay. Alt + T: the search on the trade site, in your browser.": "Alt + F：在疊加視窗中查價。Alt + T：在您的瀏覽器中開啟交易網站搜尋。",
   "Advanced": "進階",

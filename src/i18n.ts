@@ -1250,6 +1250,8 @@ const FR: Record<string, string> = {
   "the cheapest": "la moins chère",
   "Listed under an hour ago": "Mise en vente il y a moins d'une heure",
   "Listed over two days ago: probably not selling at this price": "Mise en vente il y a plus de deux jours : ne se vend probablement pas à ce prix",
+  "Short pause, so that the trade site doesn't block searches…": "Courte pause, pour que le site d'échange ne bloque pas les recherches…",
+  "The trade site only shows its Bulk Item Exchange when you are logged in. Save your trade-site login, or open this exchange in your browser, where you can log in.": "Le site d'échange ne montre son échange en gros (Bulk Item Exchange) qu'aux joueurs connectés. Enregistrez votre connexion au site d'échange, ou ouvrez cet échange dans votre navigateur, où vous pouvez vous connecter.",
   "The trade site is answering slowly…": "Le site d'échange répond lentement…",
   "Fire Resistance": "Résistance au feu",
   "Cold Resistance": "Résistance au froid",

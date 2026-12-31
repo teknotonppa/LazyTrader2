@@ -14,11 +14,11 @@
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_http::reqwest;
 use tauri_plugin_http::reqwest::header::{COOKIE, HeaderMap, HeaderValue, SET_COOKIE};
 
@@ -278,6 +278,82 @@ fn with_limiter<T>(kind: Kind, f: impl FnOnce(&mut Limiter) -> T) -> T {
     })
 }
 
+/// LazyTrader 2: searches, listings and exchange offers counted together. The site also refuses quick
+/// bursts, for 10 minutes and without giving a limit (31 December 2026: 23 requests in 45 s, each kind
+/// within its own limits). Its threshold isn't known: these are ours, (requests, seconds).
+const PACE: [(usize, u64); 3] = [(6, 10), (12, 30), (18, 60)];
+/// A longer wait is told (the countdown) instead of being waited for.
+const LONGEST_PAUSE: u64 = 10;
+
+/// When each request of any kind left, in the last minute.
+struct Pace(VecDeque<Instant>);
+
+impl Pace {
+    /// Counts a request that leaves now, or says how many seconds to wait.
+    fn leave(&mut self, now: Instant) -> Result<(), u64> {
+        let wait = PACE
+            .iter()
+            .filter_map(|&(max, secs)| {
+                let period = Duration::from_secs(secs);
+                // The one that must leave the period before there is room.
+                let oldest = *self.0.iter().rev().nth(max - 1)?;
+                let since = now.duration_since(oldest);
+                (since < period).then(|| (period - since).as_secs() + 1)
+            })
+            .max();
+        if let Some(secs) = wait {
+            return Err(secs);
+        }
+        self.0.push_back(now);
+        if self.0.len() > PACE[PACE.len() - 1].0 {
+            self.0.pop_front();
+        }
+        Ok(())
+    }
+}
+
+static PACED: Mutex<Pace> = Mutex::new(Pace(VecDeque::new()));
+/// The latest search asked for: an older one still pausing isn't sent any more.
+static LATEST_SEARCH: AtomicU64 = AtomicU64::new(0);
+
+/// Waits for this request's turn, a few seconds at most. `tell`: whether a pause runs, for the windows.
+async fn pace(kind: Kind, account: bool, tell: impl Fn(bool)) -> Result<(), String> {
+    let search = matches!(kind, Kind::Search);
+    let mine = if search { LATEST_SEARCH.fetch_add(1, Ordering::SeqCst) + 1 } else { 0 };
+    let mut left = LONGEST_PAUSE;
+    let mut paused = false;
+    let turn = loop {
+        // Held by the site's own limits: `ask` says so, and nothing leaves.
+        if with_limiter(kind, |l| l.wait(account, Instant::now())).is_some() {
+            break Ok(());
+        }
+        let Err(secs) = PACED.lock().unwrap_or_else(|e| e.into_inner()).leave(Instant::now()) else { break Ok(()) };
+        if secs > left || (search && LATEST_SEARCH.load(Ordering::SeqCst) != mine) {
+            break Err(format!("wait:{secs}"));
+        }
+        if !paused {
+            paused = true;
+            tell(true);
+        }
+        left -= secs;
+        tokio::time::sleep(Duration::from_secs(secs)).await;
+        if search && LATEST_SEARCH.load(Ordering::SeqCst) != mine {
+            break Err("wait:1".into());
+        }
+    };
+    if paused {
+        tell(false);
+    }
+    turn
+}
+
+/// Refused without any limit given: the site refuses every kind of request, not this one only.
+fn block_all(secs: u64, now: Instant) {
+    for kind in [Kind::Search, Kind::Fetch, Kind::Exchange] {
+        with_limiter(kind, |l| l.block(secs, now));
+    }
+}
+
 /// How LazyPoe2 identifies itself to pathofexile.com (the data scripts: scripts/user-agent.mjs).
 ///
 /// GGG's rule (https://www.pathofexile.com/developer/docs, "User Agent") asks for
@@ -327,9 +403,17 @@ fn with_login(request: reqwest::RequestBuilder, login: &str) -> Result<reqwest::
 /// A search, its listings or offers. With the login when there is one to send (`trade_session::usable`):
 /// the listings then carry their travel ticket. Sent once, whatever the answer.
 async fn send(app: &AppHandle, login: Option<&str>, kind: Kind, request: impl FnOnce(reqwest::Client) -> reqwest::RequestBuilder) -> Result<Value, String> {
-    let Answer { status, body, account_limits } = ask(kind, login.is_some(), prepare(login, request)?).await?;
+    let request = prepare(login, request)?;
+    pace(kind, login.is_some(), |paused| {
+        let _ = app.emit("trade-pause", paused);
+    })
+    .await?;
+    let Answer { status, body, account_limits } = ask(kind, login.is_some(), request).await?;
     let heavy = is_too_heavy(status, &body);
     let Some(login) = login else {
+        if exchange_needs_login(kind, status, &body) {
+            return Err("heavy:exchange".into());
+        }
         return if heavy { Err(too_heavy(trade_session::stopped().is_some(), None).into()) } else { read(status, &body) };
     };
     if is_refusal(status, &body) {
@@ -348,6 +432,11 @@ async fn send(app: &AppHandle, login: Option<&str>, kind: Kind, request: impl Fn
 fn is_too_heavy(status: reqwest::StatusCode, body: &[u8]) -> bool {
     status.as_u16() == 400
         && serde_json::from_slice::<Value>(body).is_ok_and(|answer| answer["error"]["message"].as_str().is_some_and(|m| m.to_ascii_lowercase().contains("too complex")))
+}
+
+/// LazyTrader 2: the Bulk Item Exchange answers 401 to a visitor (31 December 2026), the item searches don't.
+fn exchange_needs_login(kind: Kind, status: reqwest::StatusCode, body: &[u8]) -> bool {
+    matches!(kind, Kind::Exchange) && status.as_u16() == 401 && is_refusal(status, body)
 }
 
 /// What the windows are told of it (HEAVY in src/item/listing.ts). `login`: one is saved, sent or stopped.
@@ -443,6 +532,9 @@ async fn ask(kind: Kind, account: bool, request: reqwest::RequestBuilder) -> Res
         }
         l.blocked_until.map(|until| until.saturating_duration_since(now).as_secs())
     });
+    if status.as_u16() == 429 && !matches!(kind, Kind::Travel) && policies(&headers).is_empty() {
+        block_all(wait.unwrap_or(60), now);
+    }
     let body = response.bytes().await;
     // From the sending to the whole answer. At most one line per request really sent, which the limits
     // themselves keep few.
@@ -629,6 +721,33 @@ mod tests {
 
     fn headers(list: &[(&str, &str)]) -> HeaderMap {
         list.iter().map(|(name, value)| (HeaderName::from_bytes(name.as_bytes()).unwrap(), HeaderValue::from_str(value).unwrap())).collect()
+    }
+
+    #[test]
+    fn quick_bursts_are_spread_over_all_kinds() {
+        let start = Instant::now();
+        let mut pace = Pace(VecDeque::new());
+        for _ in 0..6 {
+            assert_eq!(pace.leave(start), Ok(()));
+        }
+        assert_eq!(pace.leave(start + secs(4)), Err(7));
+        // The 10 s are over, not the 30 s.
+        for _ in 0..6 {
+            assert_eq!(pace.leave(start + secs(11)), Ok(()));
+        }
+        assert_eq!(pace.leave(start + secs(22)), Err(9));
+        for _ in 0..6 {
+            assert_eq!(pace.leave(start + secs(31)), Ok(()));
+        }
+        assert_eq!(pace.leave(start + secs(45)), Err(16));
+        assert_eq!(pace.leave(start + secs(61)), Ok(()));
+        // An item every 8 s, a search and its listings: never held back.
+        let mut pace = Pace(VecDeque::new());
+        for item in 0..20 {
+            for _ in 0..2 {
+                assert_eq!(pace.leave(start + secs(item * 8)), Ok(()), "item {item}");
+            }
+        }
     }
 
     #[test]
@@ -884,6 +1003,16 @@ mod tests {
     }
 
     /// The site's answer on 30 December 2026, without a login and with one it no longer knew.
+    #[test]
+    fn the_exchange_asks_a_visitor_to_log_in() {
+        let (no, body) = (reqwest::StatusCode::UNAUTHORIZED, br#"{"error":{"code":8,"message":"Unauthorized"}}"#);
+        assert!(exchange_needs_login(Kind::Exchange, no, body));
+        // Another kind, another answer, or a page that isn't the API's: said as they are.
+        assert!(!exchange_needs_login(Kind::Search, no, body));
+        assert!(!exchange_needs_login(Kind::Exchange, reqwest::StatusCode::FORBIDDEN, body));
+        assert!(!exchange_needs_login(Kind::Exchange, no, b"<html>Unauthorized</html>"));
+    }
+
     #[test]
     fn a_search_too_heavy_says_whose_limit_it_was() {
         let body = br#"{"error":{"code":2,"message":"Query is too complex. Please reduce the amount of filters used.\nLogging in will increase this limit."}}"#;

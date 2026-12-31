@@ -3043,6 +3043,8 @@ export const KO: Record<string, string> = {
   "the cheapest": "최저가",
   "Listed under an hour ago": "올린 지 한 시간 미만",
   "Listed over two days ago: probably not selling at this price": "올린 지 이틀 초과: 이 가격에는 팔리지 않는 것으로 보입니다",
+  "Short pause, so that the trade site doesn't block searches…": "거래소가 검색을 차단하지 않도록 잠시 대기 중…",
+  "The trade site only shows its Bulk Item Exchange when you are logged in. Save your trade-site login, or open this exchange in your browser, where you can log in.": "거래소의 대량 교환(Bulk Item Exchange)은 로그인해야만 볼 수 있습니다. 거래소 로그인을 저장하거나, 로그인할 수 있는 브라우저에서 이 교환을 여세요.",
   "The trade site is answering slowly…": "거래소 응답이 느립니다…",
   "Alt + F: the price check in the overlay. Alt + T: the search on the trade site, in your browser.": "Alt + F: 오버레이에서 가격 확인. Alt + T: 브라우저에서 거래소 검색.",
   "Advanced": "고급",

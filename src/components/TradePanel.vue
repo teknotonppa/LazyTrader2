@@ -26,6 +26,7 @@ import { nextSort, PROPERTY_SORT_NAMES, withSort, type ListingSort } from "../it
 import AppIcon from "./AppIcon.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { modData } from "../mod-data";
 import { t } from "../i18n";
 import { isTrialKey, type ParsedItem } from "../item/parser";
@@ -68,6 +69,7 @@ import {
 import { possibleUniques, uniqueIcon, UNIQUES_READ_ON, type PossibleUnique } from "../item/possible-uniques";
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText, isHeavy } from "../item/listing";
+import { gemWants, type GemWants } from "../item/gem-trade";
 import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
 import { formatPrice, priceLabel, prices, PRICE_UNITS, quotedGem } from "../prices";
 import { saveSettings } from "../settings";
@@ -209,6 +211,31 @@ const stateTitle = (id: ItemState) =>
   id !== "corrupted" || firstStates.value.corrupted === "any" || handStates.value.corrupted
     ? t("The search starts with every item, whatever its state. Corrupted, Mirrored, Sanctified and Fractured items may sell at other prices: choose Yes or No to filter them.")
     : t("Set by default, like your item. Press it to change: with or without, only those, none of those. To change this default: Options → Price check.");
+/** A gem's level, quality and sockets (LazyTrader 2): its own at first, what it doesn't have unticked. */
+interface GemFilter { id: "level" | "quality" | "sockets"; label: string; sign: string; on: boolean; value: number; min: number }
+function gemFiltersAtFirst(): GemFilter[] {
+  const gem = props.item.gem;
+  if (!gem) return [];
+  const own = gemWants(props.item);
+  const all: GemFilter[] = [
+    // This level alone: a gem's price jumps from one to the next.
+    { id: "level", label: "Gem Level", sign: "=", on: own.level !== undefined, value: own.level ?? 20, min: 1 },
+    { id: "quality", label: "Quality", sign: "≥", on: own.quality !== undefined, value: own.quality ?? 20, min: 0 },
+    { id: "sockets", label: "Gem Sockets", sign: "≥", on: own.sockets !== undefined, value: own.sockets ?? 5, min: 0 },
+  ];
+  // Support gems (Lineage ones too) have only what their copy shows.
+  return gem.kind === "skill" ? all : all.filter((f) => f.on);
+}
+const gemFilters = ref<GemFilter[]>(gemFiltersAtFirst());
+const wantedOfGem = computed<GemWants>(() => Object.fromEntries(gemFilters.value.filter((f) => f.on).map((f) => [f.id, f.value])));
+const gemFilterText = (f: GemFilter) => `${t(f.label)} ${f.sign} ${f.value}`;
+/** A number typed ticks its filter. */
+function setGemFilter(f: GemFilter, text: string) {
+  const n = Number(text);
+  if (text.trim() === "" || !Number.isInteger(n) || n < f.min) return;
+  f.value = n;
+  f.on = true;
+}
 /** Every filter shown (More filters), else only those in use. */
 const moreFilters = ref(false);
 /** Filters in use since the item came or the menu was closed: one turned off stays in place under the pointer. */
@@ -312,6 +339,7 @@ function resetFilters() {
   ilvlLimit.value = props.item.itemLevel ?? 1;
   maxRequiredLevel.value = start.maxRequiredLevel !== undefined;
   levelLimit.value = start.maxRequiredLevel ?? props.item.requiredLevel ?? 1;
+  gemFilters.value = gemFiltersAtFirst();
   useTier.value = false;
   tierLimit.value = props.item.unidentifiedTier ?? 1;
   asUnique.value = undefined;
@@ -476,6 +504,7 @@ const currentQuery = () =>
       asUnique: asUnique.value,
       asIdentified: asIdentified.value,
       states: states.value,
+      gem: props.item.gem ? wantedOfGem.value : undefined,
     },
     props.item,
   );
@@ -563,6 +592,14 @@ const phase = ref<"search" | "fetch">("search");
 /** The trade site has taken over `SLOW_MS` for the running request. */
 const slow = ref(false);
 const SLOW_MS = 3000;
+/** LazyTrader 2: the app pauses a few seconds before the next request (trade.rs), the site isn't slow. */
+const pausing = ref(false);
+let unlistenPause: (() => void) | undefined;
+let gone = false;
+listen<boolean>("trade-pause", (e) => { pausing.value = e.payload; }).then((stop) => { if (gone) stop(); else unlistenPause = stop; }).catch(() => {});
+onUnmounted(() => { gone = true; unlistenPause?.(); });
+/** What the running search is doing. */
+const doing = computed(() => t(pausing.value ? "Short pause, so that the trade site doesn't block searches…" : slow.value ? "The trade site is answering slowly…" : phase.value === "fetch" ? "Fetching listings…" : "Searching…"));
 /** A request to the trade site, with `slow` set while it takes long. */
 async function timed<T>(request: Promise<T>): Promise<T> {
   slow.value = false;
@@ -642,24 +679,35 @@ function toListing(x: any, instant?: boolean): Listing {
 
 /**
  * A unique's listings whatever its rolls (LazyTrader 2): its cheapest copies, the floor its rolls
- * add to. Searched once per item, after its own search, by name with the options' sale type and
- * age; none when that search was already by name alone.
+ * add to. By name with the options' sale type and age; none when the item's own search was already
+ * by name alone. Only from its button: each item's own search already takes from the trade site's limits.
  */
 const anyRoll = ref<{ total: number; listings: Listing[] } | null>(null);
 /** Bumped by each new item: an any-roll search still running for the one before is dropped. */
 let anyRollRun = 0;
-async function searchAnyRoll(run: number) {
+const anyRollBusy = ref(false);
+const anyRollError = ref("");
+/** Its search, or undefined when there is nothing more to learn from it. */
+const anyRollQuery = computed(() => {
   // Unidentified: its own search is by base alone already, and its name isn't known.
-  if (!found.value.unique || props.item.unidentified || run !== anyRollRun) return;
+  if (!found.value.unique || props.item.unidentified || !results.value) return;
   const options = { ...opts.value, sameBase: sameBase.value, sameRarity: sameRarity.value, minItemLevel: undefined, maxRequiredLevel: undefined, states: states.value };
   const query = tradeQuery(shown.value, presetPicks(shown.value, "base", options), options, props.item);
-  if (results.value && JSON.stringify(query) === results.value.query) return;
+  return JSON.stringify(withSort(query, results.value.sort)) === results.value.query ? undefined : query;
+});
+async function searchAnyRoll() {
+  const query = anyRollQuery.value;
+  if (!query || anyRollBusy.value || busy.value) return;
+  const run = anyRollRun;
+  anyRollError.value = "";
   const key = JSON.stringify([props.league, "any-roll", query]);
   const hit = cachedSearch<Listing>(key);
   if (hit) {
     anyRoll.value = { total: hit.total, listings: hit.listings };
+    nextTick(() => emit("layout"));
     return;
   }
+  anyRollBusy.value = true;
   try {
     const r = await invoke<{ id: string; total: number; result: string[] }>("trade_search", { league: props.league, query, fresh: false });
     if (run !== anyRollRun) return;
@@ -673,8 +721,11 @@ async function searchAnyRoll(run: number) {
     rememberSearch(key, { id: r.id, total: r.total, ids: r.result ?? [], listings, fetched: ids.length });
     nextTick(() => emit("layout"));
   } catch (e) {
-    // A help line, not the price check itself: a failure (rate limit…) leaves it out.
     debugLog(`any roll search: ${e}`);
+    if (run === anyRollRun) anyRollError.value = errorText(e);
+  } finally {
+    if (run === anyRollRun) anyRollBusy.value = false;
+    nextTick(() => emit("layout"));
   }
 }
 /** The any-roll listings' estimate, by poe.ninja's values like the main one. */
@@ -721,7 +772,7 @@ async function searchPrices(auto = false) {
   if (!auto) holdHeight();
   loosened.value = null;
   const run = ++searchRun;
-  const canLoosen = auto && (opts.value.autoLoosen ?? true) && !found.value.unique;
+  const canLoosen = auto && (opts.value.autoLoosen ?? true) && !found.value.unique && !props.item.gem;
   if (!canLoosen) return runSearch(() => true, auto);
   loosening.value = true;
   try {
@@ -875,11 +926,12 @@ function searchAnew() {
   anyRoll.value = null;
   held.value = 0;
   searchRun++;
-  const run = ++anyRollRun;
+  anyRollRun++;
+  anyRollBusy.value = false;
+  anyRollError.value = "";
   loosening.value = false;
   collapsed.value = compact.value;
-  // A unique's any-roll prices after its own search, not alongside it (the trade site's rate limits).
-  searchPrices(true).then(() => searchAnyRoll(run));
+  searchPrices(true);
 }
 watch([found, () => props.league], searchAnew, { immediate: true });
 
@@ -1047,6 +1099,7 @@ function comparedWith(): string[] {
   } else if (sameRarity.value && f.rarity) out.push(t(props.item.rarity));
   if (minItemLevel.value && props.item.itemLevel) out.push(t("Item level {n} or more", { n: ilvlLimit.value }));
   if (maxRequiredLevel.value) out.push(t("Requires level {n} or less", { n: levelLimit.value }));
+  out.push(...gemFilters.value.filter((f) => f.on).map(gemFilterText));
   out.push(...chosenStates().map(stateText));
   for (const r of f.rows) {
     const p = picks.value[r.key];
@@ -1088,6 +1141,7 @@ function activeFilters(): Filter[] {
   // An unidentified item is known by its base alone: never dropped by itself. A unique is always searched on its base.
   if (sameBase.value && found.value.category && !found.value.unique)
     out.push({ key: "base", label: t("Only {base}", { base: found.value.base }), drop: () => (sameBase.value = false), rank: props.item.unidentified ? undefined : 5 });
+  for (const f of gemFilters.value) if (f.on) out.push({ key: `gem-${f.id}`, label: gemFilterText(f), drop: () => (f.on = false) });
   if (useTier.value && props.item.unidentifiedTier && !asUnique.value)
     out.push({ key: "tier", label: `${t("Unidentified tier minimum")} ${tierLimit.value}`, drop: () => (useTier.value = false) });
   // Levelling gear: the first one dropped when the search finds too few (LazyTrader 2).
@@ -1244,6 +1298,11 @@ function openListing(l: Listing) {
         {{ t("Unidentified tier minimum") }}
         <NumberBox class="level" :min="1" :value="tierLimit" @change="setTierLimit" @enter="searchPrices()" />
       </label>
+      <label v-for="f in gemFilters" :key="f.id" class="chip" :class="{ on: f.on }">
+        <input v-model="f.on" type="checkbox" />
+        {{ t(f.label) }} {{ f.sign }}
+        <NumberBox class="level" :min="f.min" :value="f.value" @change="(v) => setGemFilter(f, v)" @enter="searchPrices()" />
+      </label>
       <button
         v-for="s in stateChoices.filter((c) => showsFilter(c.id))" :key="s.id" type="button" class="chip state" :class="{ on: states[s.id] !== 'any', without: states[s.id] === 'false' }"
         :title="stateTitle(s.id)"
@@ -1369,8 +1428,8 @@ function openListing(l: Listing) {
 
     <footer v-if="!compact" class="actions">
       <button class="primary" :disabled="loading || loosening" @click="searchPrices()">
-        <template v-if="busy && slow">{{ t("The trade site is answering slowly…") }}</template>
-        <template v-else>{{ busy ? t(phase === "fetch" ? "Fetching listings…" : "Searching…") : t("Search prices") }}<template v-if="!item.gem"> ({{ checkedCount }})</template></template>
+        <template v-if="busy && (slow || pausing)">{{ doing }}</template>
+        <template v-else>{{ busy ? doing : t("Search prices") }}<template v-if="!item.gem"> ({{ checkedCount }})</template></template>
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>
       <button @click="emit('back')">{{ t("Back to the mods") }}</button>
@@ -1388,7 +1447,7 @@ function openListing(l: Listing) {
       </span>
       <div ref="summaryBox" class="summary" :style="{ minHeight: held && heldSummary ? `${heldSummary}px` : undefined }">
       <p v-if="compact" class="prices-of" :title="pricesOf.hint || undefined">{{ pricesOf.text }}</p>
-      <p v-if="waiting" class="searching">{{ slow ? t("The trade site is answering slowly…") : t(phase === "fetch" ? "Fetching listings…" : "Searching…") }}</p>
+      <p v-if="waiting" class="searching">{{ doing }}</p>
       <template v-else-if="results">
         <p class="total">
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
@@ -1417,13 +1476,18 @@ function openListing(l: Listing) {
           <span v-if="trust" class="trust" :class="trust.level" :title="trustTitle">· {{ t(TRUST_LABELS[trust.level]) }}</span>
         </p>
         <p
-          v-if="anyRollEstimate"
+          v-if="anyRoll || anyRollQuery"
           class="any-roll"
           :title="t('This unique whatever its rolls (by name only, the same sale type and age): the price its rolls add to.')"
         >
-          {{ t("Any roll:") }} {{ t("cheapest") }} <strong><Money :value="anyRollEstimate.low" /></strong>
-          <span class="range">· {{ t("{n} listed", { n: anyRoll!.total }) }}</span>
+          {{ t("Any roll:") }}
+          <button v-if="!anyRoll" type="button" class="link" :disabled="anyRollBusy || busy" @click="searchAnyRoll">{{ anyRollBusy ? t("Searching…") : t("See the price") }}</button>
+          <template v-else>
+            <template v-if="anyRollEstimate">{{ t("cheapest") }} <strong><Money :value="anyRollEstimate.low" /></strong> · </template>
+            <span class="range">{{ t("{n} listed", { n: anyRoll.total }) }}</span>
+          </template>
         </p>
+        <TradeError v-if="anyRollError" :key="anyRollError" :error="anyRollError" @site="search" />
         <p v-if="ownRank && !results.sort" class="own-rank">
           {{ t("Your listing:") }} <strong>{{ ownRank.listing.amount }}</strong>
           <img v-if="currencyIcon(ownRank.listing.currency)" class="cur" :src="currencyIcon(ownRank.listing.currency)" :alt="currencyName(ownRank.listing.currency)" /><template v-else> {{ currencyName(ownRank.listing.currency) }}</template>
@@ -1553,10 +1617,8 @@ function openListing(l: Listing) {
 .head h2.hint { width: fit-content; cursor: help; text-decoration: underline dotted 1px; text-underline-offset: 3px; }
 .meta { margin: 0.1rem 0 0.2rem; color: var(--muted); font-size: 0.8em; }
 .presets { display: flex; gap: 0.3rem; }
-.presets button, .actions button {
-  background: var(--raised); color: var(--text2); border: 1px solid var(--line); border-radius: 4px; padding: 0.2rem 0.6rem; cursor: pointer; font: inherit; font-size: 0.85em;
-}
-.presets button.active { border-color: var(--good); color: var(--good); }
+/* Their colours are the theme's (glass.css): a colour here would win over it, on any background. */
+.presets button, .actions button { padding: 0.2rem 0.6rem; font-size: 0.85em; }
 .presets .more-filters { margin-left: auto; }
 /* The panel's own filters: chips, lit when on; a click on the chip (not its number) switches it. */
 .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0 0.2rem; }
@@ -1569,7 +1631,10 @@ function openListing(l: Listing) {
 /* Without them ("Corrupted: No"): lit too, in another colour than only those. */
 .chip.state.without { border-color: var(--warn); background: var(--field); }
 .chip.ignored { border-color: var(--line2); color: var(--warn); cursor: help; }
-.chip input[type="checkbox"] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+/* The tick says whether it filters. Without it: no lit edge (slate.css gives one to every chip), and dimmed. */
+.chip input[type="checkbox"] { width: 1.15em; height: 1.15em; }
+.chip:not(.on, .ignored) { box-shadow: none; border-color: transparent; }
+.chip:not(.on) .level { opacity: 0.55; }
 .chip .level { width: 4.3em; background: var(--field); }
 .hidden-mods, .uniques { color: var(--text2); font-size: 0.85em; line-height: 1.25; }
 .hidden-mods b { color: var(--warn); }
@@ -1668,7 +1733,7 @@ button.chip { font-family: inherit; cursor: pointer; }
 .counted { margin: 0 0 0 1.6rem; font-size: 0.72em; color: var(--muted); }
 .unknown { color: var(--muted); font-size: 0.75em; margin: 0.3rem 0 0; }
 .actions { position: sticky; bottom: var(--above-donate, 0px); z-index: 2; display: flex; gap: 0.4rem; margin-top: 0.5rem; border-radius: 5px; background: var(--cover, var(--lead)); box-shadow: 0 0.2em 0 0.25em var(--cover, var(--lead)); }
-.actions .primary { flex: 1; background: var(--good-pane); color: var(--good); border-color: var(--good); font-weight: 600; }
+.actions .primary { flex: 1; }
 .prices { margin-top: 0.4rem; border-top: 1px solid var(--line); padding-top: 0.3rem; }
 .prices .total { margin: 0 0 0.2rem; color: var(--text2); font-size: 0.85em; }
 .prices .stale { color: var(--warn); }

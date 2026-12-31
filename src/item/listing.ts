@@ -37,6 +37,7 @@ const say = (text: string) => text;
 export const HEAVY: Record<string, string> = {
   "heavy:visitor": say("The trade site refused this search because it was sent without an account. Since 30 December 2026, it only accepts very light searches from visitors: about two modifiers, and no DPS. Save your trade-site login in LazyPoe2 and search again, or press Trade site: the same search opens in your browser, where you can log in."),
   "heavy:login": say("Your saved login has most likely expired: the trade site no longer recognises it, and refused this search as if you had no account. Log in on pathofexile.com, save your new POESESSID in LazyPoe2, then search again."),
+  "heavy:exchange": say("The trade site only shows its Bulk Item Exchange when you are logged in. Save your trade-site login, or open this exchange in your browser, where you can log in."),
   "heavy:account": say("The trade site finds this search too heavy, even with your account. Untick some modifiers or filters, then search again."),
 };
 export const isHeavy = (error: string) => error in HEAVY;

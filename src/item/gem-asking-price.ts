@@ -23,15 +23,18 @@ export interface Asked { amount: number; currency: string }
 export type GemPrice =
   | { state: "searching" }
   /** `price`: see askedPrice. `lowest`: the cheapest listing. `total`: the listings the site found. */
-  | { state: "price"; price: Asked; lowest: Asked; total: number; at: number }
+  | { state: "price"; price: Asked; lowest: Asked; total: number; at: number; cheap?: boolean }
   | { state: "none"; at: number }
   /** The trade site's limits: nothing leaves before `until`. */
   | { state: "wait"; until: number }
   /** `login`: refused because the site wants an account. */
   | { state: "error"; login: boolean };
 
-/** How long an answer is shown again instead of the button. */
-export const KEPT_FOR = 10 * 60_000;
+/** How long an answer is shown again instead of the button (LazyTrader 2: 10 minutes for all in LazyPoe2). */
+export const KEPT_FOR = 60 * 60_000;
+/** A gem asked at CHEAP Exalted Orbs or less: what it sells for exactly hardly matters. */
+export const CHEAP_KEPT_FOR = 24 * 60 * 60_000;
+const CHEAP = 5;
 /** The sellers the price is taken from. */
 const SELLERS = 5;
 const FETCH = 10;
@@ -66,14 +69,41 @@ export function askedPrice(listings: { amount: number; currency: string; seller:
   return { price: cheapest[Math.floor(cheapest.length / 2)]!, lowest: cheapest[0]! };
 }
 
-const known = reactive(new Map<string, GemPrice>());
+/** Kept on this computer too, so that a restart doesn't ask the trade site again. */
+const STORED = "lazytrader2.gem-prices";
+function stored(): [string, GemPrice][] {
+  try {
+    const list = JSON.parse(localStorage.getItem(STORED) ?? "[]");
+    const asked = (p: any) => typeof p?.amount === "number" && typeof p.currency === "string";
+    return (Array.isArray(list) ? list : []).filter(([key, p]: any) => typeof key === "string" && typeof p?.at === "number" && (p.state === "none" || (p.state === "price" && asked(p.price) && asked(p.lowest) && typeof p.total === "number")));
+  } catch {
+    return [];
+  }
+}
+const known = reactive(new Map<string, GemPrice>(stored()));
+function store() {
+  const now = Date.now();
+  try {
+    localStorage.setItem(STORED, JSON.stringify([...known].filter(([, p]) => "at" in p && now - p.at < keptFor(p))));
+  } catch {
+    // Full or not there: kept until the app is closed.
+  }
+}
+function keptFor(found: GemPrice): number {
+  return found.state === "price" && found.cheap ? CHEAP_KEPT_FOR : KEPT_FOR;
+}
+function isCheap(price: Asked, league: string): boolean {
+  const value = worth(price, league);
+  const exalted = prices.snapshot?.units.exalted;
+  return value !== undefined && !!exalted && value / exalted <= CHEAP;
+}
 const saleType = (trade: Settings["trade"] | undefined) => (SALE_TYPES.some((s) => s.id === trade?.saleType) ? trade!.saleType : DEFAULT_TRADE_OPTIONS.saleType);
 const keyOf = (gem: GemAsk, trade: Settings["trade"] | undefined) => JSON.stringify([gem.league, gem.name, gem.level ?? null, saleType(trade), trade?.account ?? ""]);
 
 /** What is known of this gem now; undefined: nothing, it can be searched. */
 export function gemPrice(gem: GemAsk, trade: Settings["trade"] | undefined, now = Date.now()): GemPrice | undefined {
   const found = known.get(keyOf(gem, trade));
-  if (found && "at" in found && now - found.at >= KEPT_FOR) return undefined;
+  if (found && "at" in found && now - found.at >= keptFor(found)) return undefined;
   return found?.state === "wait" && now >= found.until ? undefined : found;
 }
 
@@ -84,6 +114,7 @@ export async function askGemPrice(gem: GemAsk, trade: Settings["trade"] | undefi
   const key = keyOf(gem, trade);
   known.set(key, { state: "searching" });
   known.set(key, await search(gem, trade).catch(failure));
+  store();
 }
 
 function failure(e: unknown): GemPrice {
@@ -115,5 +146,5 @@ async function search(gem: GemAsk, trade: Settings["trade"] | undefined): Promis
     if (new Set(listings.map((l) => l.seller)).size >= SELLERS) break;
   }
   const found = askedPrice(listings, (price) => worth(price, gem.league));
-  return found ? { state: "price", ...found, total: answer.total, at } : { state: "none", at };
+  return found ? { state: "price", ...found, total: answer.total, at, cheap: isCheap(found.price, gem.league) } : { state: "none", at };
 }

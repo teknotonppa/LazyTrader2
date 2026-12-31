@@ -2515,6 +2515,8 @@ export const ES: Record<string, string> = {
   "the cheapest": "el más barato",
   "Listed under an hour ago": "Anunciado hace menos de una hora",
   "Listed over two days ago: probably not selling at this price": "Anunciado hace más de dos días: probablemente no se vende a este precio",
+  "Short pause, so that the trade site doesn't block searches…": "Breve pausa, para que el sitio de comercio no bloquee las búsquedas…",
+  "The trade site only shows its Bulk Item Exchange when you are logged in. Save your trade-site login, or open this exchange in your browser, where you can log in.": "El sitio de comercio solo muestra su intercambio al por mayor (Bulk Item Exchange) si has iniciado sesión. Guarda tu sesión del sitio de comercio, o abre este intercambio en tu navegador, donde puedes iniciar sesión.",
   "The trade site is answering slowly…": "El sitio de comercio responde con lentitud…",
   "Alt + F: the price check in the overlay. Alt + T: the search on the trade site, in your browser.": "Alt + F: la consulta de precio en el overlay. Alt + T: la búsqueda en el sitio de comercio, en su navegador.",
   "Advanced": "Avanzado",

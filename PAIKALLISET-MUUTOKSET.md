@@ -146,6 +146,16 @@ versioon on muutettu ja miksi.
 - **31.12.2026: crafting-pohjan vahinko- ja puolustusmodit hakuun** (`trade.ts`, `presetPicks`): Magic-esine item levelistä 65
   haetaan modeilla eikä DPS:llä. Esim. T3 increased Physical Damage jäi silloin kokonaan pois hausta. Nyt suuremman
   vahinkolajin ja puolustusten modit ruksataan tieristä riippumatta. Testi: `src/item/trade-crafting-damage.test.ts`.
+- **31.12.2026: kauppasivun hakujen tahti** (`src-tauri/src/trade.rs`, `PACE`): haut, listausten lataukset ja exchange-haut lasketaan
+  yhteen, enintään 6 / 10 s, 12 / 30 s ja 18 / 60 s. Lyhyt tauko (yhteensä enintään 10 s) odotetaan ja sanotaan paneelissa, pidemmästä
+  tulee laskuri. Syy: sivu esti haut 10 minuutiksi (429 ilman rajoja), vaikka sen ilmoittamat rajat eivät olleet täynnä. Rajat ovat omia
+  arvioita. Tällainen esto pysäyttää nyt kaikki kolme pyyntölajia. Uniquen "Any roll" -haku lähtee vain **See the price** -napista
+  (korvaa kohdan 8 automaattisen haun). Search prices -napista poistettu vanha vihreä väri. Testit: `any-roll-view.test.ts`, `trade.rs`.
+- **31.12.2026: gemin level, quality ja socketit suodattimina** hintahaussa (`gem-trade.ts` `GemWants`, `TradePanel.vue` `gemFilters`): gemin omat arvot
+  ruksattuina alussa, puuttuvat ruksaamatta (20 / 20 / 5). Level haetaan tasan, muut vähintään. Tukigemeillä vain ne, jotka kopiossa näkyvät.
+  Gemin hakua ei löysennetä itsestään. Paneelin nappien omat vanhat värit poistettu (peittivät teeman). Suodattimien ruksit näkyviin ja valitsemattomat himmeiksi (slate-teema antoi kaikille valitun reunan). Testi: `gem-filters-view.test.ts`.
+- **31.12.2026: Bulk Exchange ilman kirjautumista** (401): paneeli kertoo, että sivu vaatii kirjautumisen, ja antaa napin asetukseen (`heavy:exchange`, `trade.rs`, `listing.ts`).
+- **31.12.2026: gemien kysytyt hinnat muistissa** (`gem-asking-price.ts`): enintään 5 ex vuorokauden, muut tunnin (tekijällä 10 min), myös uudelleenkäynnistyksen yli (localStorage `lazytrader2.gem-prices`). Yli 10 min vanhan hinnan ikä näkyy.
 - **31.12.2026: tekijän 0.3.63 yhdistetty** (`origin/main` 80688dd, haara `paivitys-0.3.63`). Tarkistettu ennen kääntämistä: ei uusia riippuvuuksia eikä
   ohjelmalle uusia verkko-osoitteita; peliin lähetetään näppäimiä edelleen vain esineen kopiointiin. Uutta: kun kopiointi epäonnistuu, Windowsilta kysytään,
   onko peli käynnissä järjestelmänvalvojana (ei pääsyä pelin muistiin). Klikkaus gemin hintanappiin jää ohjelmalle eikä mene peliin.

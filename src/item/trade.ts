@@ -12,7 +12,7 @@ import { affixSlots, grantedSkill, isDesecrated, isFractured, isSimpleCopy, isTr
 import { findBaseName, isRelic, itemLevelMatters, tierCount, type ModData, type PhysicalRune, type TradeStatIds } from "./possible-mods";
 import { ELEMENTS, elementalDps, physicalDpsWith, weaponDps, type Element, type Range, type WeaponDps } from "./weapon";
 import type { SaleType } from "../settings";
-import { gemQuery } from "./gem-trade";
+import { gemQuery, type GemWants } from "./gem-trade";
 import type { PossibleUnique } from "./possible-uniques";
 import { isCraftingBase, normalQuality, normalSockets } from "./exceptional";
 import { everyKind, itemKinds, remarkedKeys, siteKeys } from "./site-remarks";
@@ -34,6 +34,8 @@ export interface TradeOptions {
   rarity?: SearchRarity;
   /** Corrupted, Mirrored…: with, without, or either; set in the panel (see startStates). */
   states?: ItemStates;
+  /** A gem's level, quality and sockets as the panel has them; left out: the gem's own. */
+  gem?: GemWants;
   /** Only items needing at most this character level (levelling gear); set in the panel. */
   maxRequiredLevel?: number;
   /** Unidentified items only: the lowest tier shown on them; set in the panel. */
@@ -1479,7 +1481,7 @@ export function impliedTotals(rows: TradeRow[], picks: Picks): Set<string> {
 
 /** The trade site search for the ticked rows. */
 export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions, item: ParsedItem): object {
-  if(item.gem)return gemQuery(item,SALE_TYPES.some(s=>s.id===options.saleType)?options.saleType:DEFAULT_TRADE_OPTIONS.saleType,options.states?.corrupted);
+  if(item.gem)return gemQuery(item,SALE_TYPES.some(s=>s.id===options.saleType)?options.saleType:DEFAULT_TRADE_OPTIONS.saleType,options.states?.corrupted,options.gem);
   const filters: object[] = [];
   /** A stat with a choice ("Allocates …") is asked by the site's whole id, "<stat>|<option>". With the option as
    *  the value, the site finds nothing (28 December 2026: 0 listings, against 990 for Lesser Molten Affinity). */

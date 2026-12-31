@@ -6,15 +6,16 @@ import { createViewApp, ViewNode } from "./components/view-nodes";
 const app = vi.hoisted(() => {
   const nothing = () => {};
   vi.stubGlobal("window", { devicePixelRatio: 1.5, addEventListener: nothing, removeEventListener: nothing });
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: nothing, removeItem: nothing });
-  return { invoke: vi.fn(), listeners: new Map<string, (e: { payload: unknown }) => void>() };
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: nothing });
+  return { kept, invoke: vi.fn(), listeners: new Map<string, (e: { payload: unknown }) => void>() };
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: app.invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async (name: string, f: (e: { payload: unknown }) => void) => { app.listeners.set(name, f); return () => {}; }, emit: async () => {} }));
 
 const { default: LabelsView } = await import("./views/LabelsView.vue");
 const { prices } = await import("./prices");
-const { askedPrice, knownGem, KEPT_FOR } = await import("./item/gem-asking-price");
+const { askedPrice, knownGem, KEPT_FOR, CHEAP_KEPT_FOR } = await import("./item/gem-asking-price");
 
 Object.assign(ViewNode.prototype, { getBoundingClientRect: () => ({ left: 100, top: 40, width: 80, height: 20 }) });
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
@@ -105,10 +106,42 @@ it("keeps a price for a while by gem and level, the labels closed and opened aga
   await show();
   await show(gem(20), gem(19));
   expect(texts()).toEqual([expect.stringMatching(/^asked/), "See the price"]);
+  // A cheap one: a day, with its age.
   vi.setSystemTime(Date.now() + KEPT_FOR);
+  await show(gem(20));
+  expect(texts()[0]).toMatch(/^asked.*1 h ago/);
+  vi.setSystemTime(Date.now() + CHEAP_KEPT_FOR - KEPT_FOR);
   await show(gem(20));
   expect(texts()).toEqual(["See the price"]);
   expect(calls("trade_search")).toHaveLength(1);
+});
+
+it("asks again sooner for a dear gem", async () => {
+  fetched = ["a", "b", "c"].map((s) => listing(2, "divine", s));
+  await show(gem(20));
+  await press();
+  expect(texts()[0]).toMatch(/^asked/);
+  vi.setSystemTime(Date.now() + KEPT_FOR);
+  await show(gem(20));
+  expect(texts()).toEqual(["See the price"]);
+});
+
+it("knows the prices again after a restart, never a failure nor what it can't read", async () => {
+  await show(gem(20));
+  await press();
+  search = async () => { throw "wait:42"; };
+  await show(gem(19));
+  await press();
+  const trade = { saleType: "securable", account: "" } as any;
+  vi.resetModules();
+  const again = await import("./item/gem-asking-price");
+  expect(again.gemPrice(gem(20), trade)).toMatchObject({ state: "price", total: 3341 });
+  expect(again.gemPrice(gem(19), trade)).toBeUndefined();
+  for (const broken of ["{", '{"a":1}', '[["x",{"state":"price","at":1}],null]']) {
+    app.kept.set("lazytrader2.gem-prices", broken);
+    vi.resetModules();
+    expect((await import("./item/gem-asking-price")).gemPrice(gem(20), trade)).toBeUndefined();
+  }
 });
 
 it("counts down the wait the trade site asks for, then only gives the button back", async () => {

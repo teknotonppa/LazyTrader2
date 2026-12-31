@@ -3233,6 +3233,8 @@ export const RU: Record<string, string> = {
   "the cheapest": "самое дешёвое",
   "Listed under an hour ago": "Выставлено меньше часа назад",
   "Listed over two days ago: probably not selling at this price": "Выставлено больше двух дней назад: вероятно, по этой цене не продаётся",
+  "Short pause, so that the trade site doesn't block searches…": "Короткая пауза, чтобы торговый сайт не заблокировал поиск…",
+  "The trade site only shows its Bulk Item Exchange when you are logged in. Save your trade-site login, or open this exchange in your browser, where you can log in.": "Торговый сайт показывает массовый обмен (Bulk Item Exchange) только после входа. Сохраните вход на торговый сайт или откройте этот обмен в браузере, где можно войти.",
   "The trade site is answering slowly…": "Торговый сайт отвечает медленно…",
   "Alt + F: the price check in the overlay. Alt + T: the search on the trade site, in your browser.": "Alt + F: проверка цены в оверлее. Alt + T: поиск на торговом сайте в вашем браузере.",
   "Advanced": "Дополнительно",

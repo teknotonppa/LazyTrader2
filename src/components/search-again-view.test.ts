@@ -204,6 +204,7 @@ it("reads the errors of the trade site", () => {
 it.each([
   ["heavy:visitor", "sent without an account", 1],
   ["heavy:login", "Your saved login has most likely expired", 1],
+  ["heavy:exchange", "only shows its Bulk Item Exchange when you are logged in", 1],
   ["heavy:account", "too heavy, even with your account", 0],
 ])("a search refused as too heavy says why, with the way to the login and to the site: %s", async (code, text, toLogin) => {
   // In doubt too: its quiet "still used" isn't said over the refusal.
