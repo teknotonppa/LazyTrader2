@@ -143,6 +143,9 @@ versioon on muutettu ja miksi.
 - **31.12.2026: pääikkunan nasta muistetaan** (`src/main-window-pin.ts`, `TitleBar.vue`): kiinnitetty ikkuna pysyy pelin päällä
   myös ilmaisinalueelle sulkemisen ja uudelleenkäynnistyksen jälkeen. Tekijän versiossa nasta nollautuu suljettaessa.
   Ilman nastaa klikkaus peliin sulkee ikkunan kuten ennen. Testi: `src/main-window-pin.test.ts`.
+- **31.12.2026: crafting-pohjan vahinko- ja puolustusmodit hakuun** (`trade.ts`, `presetPicks`): Magic-esine item levelistä 65
+  haetaan modeilla eikä DPS:llä. Esim. T3 increased Physical Damage jäi silloin kokonaan pois hausta. Nyt suuremman
+  vahinkolajin ja puolustusten modit ruksataan tieristä riippumatta. Testi: `src/item/trade-crafting-damage.test.ts`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.

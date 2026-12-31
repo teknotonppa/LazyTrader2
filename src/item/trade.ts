@@ -1327,7 +1327,11 @@ export function presetPicks(found: TradeRows, preset: Preset, options: TradeOpti
   const important = (r: TradeRow): boolean =>
     r.parts
       ? totals !== "mods" && importantRow(r, found.rows)
-      : importantRow(r, found.rows) || (totals !== "total" && !!r.partOf?.some((k) => byKey.get(k)?.group === "total" && importantRow(byKey.get(k)!, found.rows)));
+      : importantRow(r, found.rows) || (totals !== "total" && !!r.partOf?.some((k) => insteadOf(byKey.get(k)) && importantRow(byKey.get(k)!, found.rows)));
+  // LazyTrader 2: with the modifiers only (a crafting base), also those of the defences and of the larger kind of
+  // DPS, whatever their tier. Not through the total DPS: it would bring the smaller kind's too.
+  const insteadOf = (whole?: TradeRow) =>
+    whole?.group === "total" || (totals === "mods" && (whole?.group === "defence" || (whole?.group === "weapon" && whole.key !== "w-dps")));
   const totals = options.totals ?? "total";
   /** A modifier is ticked itself when it counts in nothing, or when the user wants the modifiers too. */
   // Any element: a fire, cold or lightning modifier isn't ticked itself with "both" in Similar,
