@@ -26,17 +26,17 @@ import type { BookEvent, BookRead } from "../book";
 import ExpeditionView from "../components/ExpeditionView.vue";
 import MapCheckView from "../components/MapCheckView.vue";
 import { isMapItem } from "../item/map-check";
-import { editMapCheck, mapProfile, profileRules, saveProfileRules } from "../profiles";
+import { statColors } from "../item/waystone-stats";
+import { editMapCheck, mapProfile, profileRules, saveProfileRules, waystoneStats } from "../profiles";
 import type { MapCheck } from "../settings";
 import { readCurrency } from "../wealth/reader";
 import { shortPrice, stashLabels, type Stash } from "../wealth/stash-labels";
-import { DEFAULT_TRADE_OPTIONS } from "../item/trade";
-import { gemReward, isSearched, priceGems, type GemPrice, type GemReward } from "../item/gem-rewards";
-import { gemReward as readReward, noteAnchor, rewardRows, unpricedRewards, type ScreenLine } from "../item/screen-read";
-import { inTooltip, wellNotes } from "../item/screen-base";
+import { knownGem, type GemAsk } from "../item/gem-asking-price";
+import { gemReward, noteAnchor, rewardRows, unpricedRewards, type ScreenLine } from "../item/screen-read";
 import { hasModPool, readTiers, screenItem, type TierMatch } from "../item/screen-families";
+import { besideOptions, inTheWay, offered, wellOpen, wellOptions, wellTiers, type WellRead } from "../item/well-options";
 import { matchPriced } from "../item/screen-language";
-import { screenMessage } from "../screen-message";
+import { columnHeader, screenMessage } from "../screen-message";
 import MarketView from "../components/MarketView.vue";
 import { exchangeUrl, marketName } from "../item/market";
 import { isTrialKey, type ParsedItem } from "../item/parser";
@@ -46,7 +46,9 @@ import { applyLanguage, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
-import { amountLabel, priceLabel, prices, refreshPrices } from "../prices";
+import { priceLabel, prices, refreshPrices } from "../prices";
+import { runePrice, runeRewards, type RuneTable } from "../item/rune-prices";
+import { currencyIcon, elapsed } from "../item/listing";
 import { followLeague, LEAGUE_UNKNOWN } from "../league";
 import { modData } from "../mod-data";
 import { getReady, tooltipMarks, type ReadTooltip } from "../item/tooltip-marks";
@@ -75,6 +77,8 @@ const item = ref<ParsedItem | null>(null);
  * such as an omen): the screen read uses it when the item on screen can't be read.
  */
 const lastItem = ref<ParsedItem | null>(null);
+/** Its copied text, for another overlay window. */
+let lastText = "";
 /** The item checked a screen read may be about: the one shown if it can get modifiers, else the last. */
 const tierItem = computed(() => screenItem(item.value, lastItem.value, modData));
 /** The copied text of the item shown (saved as "my gear" on request). */
@@ -111,7 +115,9 @@ watch(() => settings.value?.textColors, applyTextColors, { immediate: true, deep
 const glass = computed(() => glassOf(settings.value?.overlay.opacity));
 watch(glass, (value) => document.documentElement.style.setProperty("--glass", String(value)), { immediate: true });
 const seeThrough = computed(() => glass.value < 1);
-useHiddenBeneath(panel, seeThrough);
+// Stained slate's header fades into the stone: nothing covers what scrolls under it, solid or not.
+const fadedHead = computed(() => settings.value?.theme === "stained-slate");
+useHiddenBeneath(panel, computed(() => seeThrough.value || fadedHead.value), fadedHead);
 watch(() => settings.value?.overlay.strikeRemoved, applyStrikeRemoved, { immediate: true });
 const columns = ref(1);
 const pinned = ref(false);
@@ -149,6 +155,10 @@ let avoid: [number, number] | undefined;
 /** Pinned on a screen read: a later one is sent to this window, even once checks go to another. */
 const keepsScreenRead = computed(() => pinned.value && !!screenRead.value && !screenRead.value.rumours);
 watch(keepsScreenRead, (on) => invoke("keep_screen_list", { on }).catch(() => {}));
+/** Pinned, and the user keeps pinned overlays (Options → Overlay): nothing else takes this window's place. */
+const kept = () => pinned.value && settings.value?.overlay.pinnedStays !== false;
+/** Shows this in another overlay window, the pinned one left as it is. False: this window shows it. */
+const showElsewhere = (event: "item-copy" | "screen-read-here", payload: object) => invoke<boolean>("show_elsewhere", { event, payload }).catch(() => true);
 /**
  * Colours with Alt in a language of the game never tried: said once, the first time they are used there (alt_marks.rs).
  * `alone`: opened for it, with nothing else; closed too soon to be read, it comes with the next item instead.
@@ -215,8 +225,21 @@ watch(league, (name) => {
 const supporter = ref(true);
 const refreshSupporter = async () => (supporter.value = await invoke<boolean>("supporter_status"));
 
+/** The price check of an item is shown (TradePanel): neither the exchange nor another view. */
+const priceView = computed(() => !!item.value && tradeMode.value && !market.value && !screenRead.value && !craftView.value && !tradingView.value && !(isMap.value && mapView.value) && !notice.value?.alone);
+/** Where its prices are: in a second panel at the right of the filters, or under them. Null: they haven't come yet. */
+const side = ref<"beside" | "below" | null>(null);
+const beside = computed(() => priceView.value && side.value === "beside");
+/** The game has the room for both, at this text size; under a pinned window's filters otherwise: its width is the user's. */
+const roomForBoth = ref(false);
+const besideFits = () => !detached.value && !tradePanel.value?.stacked && settings.value?.overlay.twoColumns !== false && roomForBoth.value;
+/** The window already has the width of two columns: the prices take the second one at once, and nothing moves. */
+const startSide = () => (priceView.value && columns.value === 2 ? "beside" : null);
+watch(priceView, () => (side.value = startSide()), { flush: "sync" });
+const sidePanel = ref<HTMLElement | null>(null);
+
 /** Unscaled width of the content: columns, plus the currency bar when open. */
-const contentWidth = () => COLUMN_WIDTH * columns.value + (currencyBar.value && !notice.value?.alone && !tradeMode.value && !advancedView.value && !book.value ? CURRENCY_BAR_WIDTH : 0);
+const contentWidth = () => beside.value ? COLUMN_WIDTH * 2 : COLUMN_WIDTH * columns.value + (currencyBar.value && !notice.value?.alone && !tradeMode.value && !advancedView.value && !book.value ? CURRENCY_BAR_WIDTH : 0);
 
 const savedScale = () => usableZoom(settings.value?.overlay.scale);
 
@@ -241,20 +264,34 @@ onUpdated(measureActions);
 onMounted(() => { measureActions(); window.addEventListener("resize", measureActions); });
 onUnmounted(() => window.removeEventListener("resize", measureActions));
 
+/** The width of a panel: the whole window, or its half beside the prices. */
+const panelWidth = computed(() => (detached.value ? (beside.value ? "50vw" : "100vw") : `${(beside.value ? COLUMN_WIDTH : contentWidth()) * zoom.value}px`));
 const panelStyle = computed(() => ({
   ...(actionsRoom.value ? { "--actions-room": `${actionsRoom.value}px` } : {}),
-  width: detached.value ? "100vw" : `${contentWidth() * zoom.value}px`,
-  height: detached.value ? "100vh" : undefined,
+  "--wide": panelWidth.value,
+  width: panelWidth.value,
+  height: detached.value || beside.value ? "100vh" : undefined,
   fontSize: `${BASE_FONT_SIZE * zoom.value}px`,
   ...tintOf(frameAt("title")),
   ...(frameAt("border") ? { "--frame": frameAt("border") } : {}),
 }));
 
-/** Full height of the panel content, borders included, without scrolling. */
+const pricesStyle = computed(() => ({ ...panelStyle.value, "--actions-room": "0px", left: panelWidth.value }));
+
+/** Full height of the content, borders included, without scrolling: of the taller panel with the prices beside. */
 function measure(): number {
-  const el = panel.value;
-  if (!el) return 200;
-  return Math.ceil(el.scrollHeight + (el.offsetHeight - el.clientHeight)) + 1;
+  if (!panel.value) return 200;
+  if (beside.value && sidePanel.value) return Math.max(naturalHeight(panel.value), naturalHeight(sidePanel.value));
+  return fullHeight(panel.value);
+}
+const fullHeight = (el: HTMLElement) => Math.ceil(el.scrollHeight + (el.offsetHeight - el.clientHeight)) + 1;
+/** Height of its content alone, even when the panel is taller (pinned, or beside the other: it fills the window). */
+function naturalHeight(el: HTMLElement): number {
+  const height = el.style.height;
+  el.style.height = "auto";
+  const natural = fullHeight(el);
+  el.style.height = height;
+  return natural;
 }
 
 /** The overlay is on screen. */
@@ -274,12 +311,18 @@ let placedAt: { x: number; y: number } | null = null;
 interface How { refit?: boolean; inPlace?: boolean; onlyShown?: boolean }
 /** Being opened, and not placed yet: a change of content that overtakes the opening opens it in its stead. */
 let opening = false;
+/** The last fit was the price check's, with its prices beside or to come there: the left edge stays in place. */
+let fittedForBoth = false;
 async function fitWindow(contentWidth: number, contentHeight: number, how: How, ticket = lifetime.ticket(), ocrSession?: number) {
   if (!lifetime.current(ticket)) return;
   markAutoResize();
   const asked = opening ? {} : how;
   opening = false;
-  await invoke("show_overlay", { contentWidth, contentHeight, pageScale: pageScale(), ocrSession, how: { ...asked, stays: advancedView.value, avoid: screenRead.value ? avoid : undefined } });
+  const both = beside.value || (priceView.value && !side.value && besideFits());
+  // Placed for both columns before the prices come: the filters don't move under the cursor when they do.
+  const prices = both || fittedForBoth ? { hold: fittedForBoth || beside.value, down: beside.value, room: both ? COLUMN_WIDTH * 2 * zoom.value : undefined } : {};
+  fittedForBoth = both;
+  await invoke("show_overlay", { contentWidth, contentHeight, pageScale: pageScale(), ocrSession, how: { ...asked, ...prices, stays: advancedView.value, avoid: screenRead.value ? avoid : undefined } });
   const pos = await getCurrentWindow().outerPosition();
   placedAt = { x: pos.x, y: pos.y };
 }
@@ -292,12 +335,16 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   const ticket = lifetime.open();
   if (!lifetime.current(ticket)) return;
   shown.value = true;
-  if (!how.refit && !how.onlyShown) opening = true;
+  if (!how.refit) {
+    if (!how.onlyShown) opening = true;
+    side.value = keepColumns || pinned.value ? startSide() : null;
+  }
   if (notice.value) noticeSince ||= performance.now();
   if (pinned.value) {
     opening = false;
     // Pinned: keep the user's position, size and layout (the backend ignores the size).
     await invoke("show_overlay", { contentWidth: window.innerWidth, contentHeight: window.innerHeight, pageScale: pageScale(), ocrSession, how: { ...how, stays: advancedView.value } });
+    placeWaiting();
     return;
   }
   detached.value = false;
@@ -310,7 +357,13 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
   /** Both columns side by side stay inside the game, at the text size wanted. */
   const twoFit = COLUMN_WIDTH * 2 * zoom.value <= room.width;
   if (!twoFit) columns.value = 1;
+  // Never smaller text for the prices to be beside (one pixel: the window's own width, rounded).
+  roomForBoth.value = COLUMN_WIDTH * 2 * zoom.value <= room.width + 1;
+  if (beside.value && !roomForBoth.value) side.value = "below";
   zoom.value = zoomToFit(zoom.value, contentWidth(), room);
+  await nextTick();
+  // The room for the buttons is the one of this width, not of the window before: the title wraps as it will.
+  measureActions();
   await nextTick();
   let height = measure();
   if (height > room.height && twoFit && settings.value?.overlay.twoColumns !== false && !tradeMode.value && !advancedView.value && !screenRead.value) {
@@ -321,6 +374,38 @@ async function show(keepColumns = false, ocrSession?: number, how: How = {}) {
     height = measure();
   }
   await fitWindow(contentWidth() * zoom.value, Math.min(height, room.height), how, ticket, ocrSession);
+  if (lifetime.current(ticket)) placeWaiting();
+}
+/** Prices that came before the window was in its place. */
+function placeWaiting() {
+  if (!side.value && tradePanel.value?.priced) onPrices(performance.now());
+}
+
+/** The last time the user did something in this window: the view never moves by itself after that. */
+let touchedAt = 0;
+const onTouch = () => (touchedAt = performance.now());
+const TOUCHES = ["pointerdown", "wheel", "keydown"];
+/** The price check has prices, or why there are none: beside its filters if the game has the room, else under them, in sight. */
+async function onPrices(since: number | null) {
+  if (!shown.value || opening) return; // Once the window is there: placeWaiting.
+  if (priceView.value) side.value ??= besideFits() ? "beside" : "below";
+  await nextTick();
+  await onLayout();
+  if (since === null || !shown.value) return;
+  if (beside.value) sidePanel.value?.scrollTo?.(0, 0);
+  else if (touchedAt <= since) goToPrices();
+}
+/** Under the filters: down to the first prices, "Search prices" just under the item's name. */
+function goToPrices() {
+  const box = panel.value, prices = box?.querySelector(".prices");
+  if (!box || !prices) return;
+  const height = (selector: string) => box.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0;
+  const { top, bottom } = box.getBoundingClientRect(), from = prices.getBoundingClientRect().top;
+  const row = prices.querySelector(".listings tr"), first = (row ?? prices).getBoundingClientRect();
+  const foot = bottom - height(":scope > .donate") - ACTIONS_GAP;
+  if (first.bottom <= foot && first.top >= top + height(".item-head")) return;
+  const under = top + height(".item-head") + height(".trade > .actions") + ACTIONS_GAP * 1.5;
+  box.scrollTop += row ? Math.max(from - under, first.bottom - foot) : from - under;
 }
 const overlayRoom = () => invoke<Room>("overlay_room", { pageScale: pageScale() });
 
@@ -375,12 +460,24 @@ function onResize() {
       settings.value = await saveSettings({ overlay: { scale: zoom.value } });
     }
     rescaled = false;
-    // Resizing from the top or left edges moves the window too.
+    // Resizing from the top or left edges moves the window too. A pinned one whose height follows its content didn't: beside another, its place isn't the usual one.
     const pos = await getCurrentWindow().outerPosition();
     if (!lifetime.current(ticket)) return;
-    if (detached.value || !placedAt || pos.x !== placedAt.x || pos.y !== placedAt.y) await invoke("remember_overlay_position");
-    if (!detached.value && shown.value) await show(false, undefined, { onlyShown: true });
+    if (!placedAt || pos.x !== placedAt.x || pos.y !== placedAt.y) await rememberPosition();
+    if (!detached.value && shown.value) await (side.value ? onLayout() : show(false, undefined, { onlyShown: true }));
   }, 400);
+}
+
+const rememberPosition = () => invoke("remember_overlay_position");
+/** Dropped by the user: the place kept is that one, then the prices come back in sight if they are past the screen's edge. */
+async function onDropped() {
+  if (dragging.value) return;
+  const ticket = lifetime.ticket();
+  await rememberPosition();
+  if (dragging.value || !lifetime.current(ticket) || !(beside.value || (priceView.value && !side.value && besideFits()))) return;
+  await invoke("prices_in_sight", { contentWidth: COLUMN_WIDTH * 2 * zoom.value, pageScale: pageScale() });
+  const pos = await getCurrentWindow().outerPosition();
+  placedAt = { x: pos.x, y: pos.y };
 }
 
 // Dragging the overlay (from anywhere except its buttons). Done by hand so the
@@ -414,7 +511,7 @@ function onPointerUp(e: PointerEvent) {
   panel.value?.releasePointerCapture(e.pointerId);
   // Remember where the user put it, once the last move has been applied.
   if (drag.moved) avoid = undefined;
-  if (drag.moved) requestAnimationFrame(() => setTimeout(() => invoke("remember_overlay_position"), 50));
+  if (drag.moved) requestAnimationFrame(() => setTimeout(onDropped, 50));
 }
 
 function startResize(direction: ResizeDirection) {
@@ -454,17 +551,6 @@ async function toggleCurrencyBar() {
   }
 }
 
-/** Height of the content alone, even when the window is taller (pinned: the panel fills it). */
-function naturalHeight(): number {
-  const el = panel.value;
-  if (!el) return window.innerHeight;
-  const height = el.style.height;
-  el.style.height = "auto";
-  const natural = measure();
-  el.style.height = height;
-  return natural;
-}
-
 /**
  * The content changed size (currency bar, picked currency): fit the window again. Pinned, only
  * its height follows, as far as the game window allows; its place and width stay the user's.
@@ -473,7 +559,7 @@ async function onLayout() {
   if (!shown.value || (!item.value && !advancedView.value && !screenRead.value && !notice.value && !book.value)) return;
   if (!detached.value) return show(true, undefined, { refit: true, inPlace: true });
   markAutoResize();
-  await invoke("fit_overlay_height", { contentHeight: naturalHeight(), pageScale: pageScale(), stays: advancedView.value });
+  await invoke("fit_overlay_height", { contentHeight: beside.value || !panel.value ? measure() : naturalHeight(panel.value), pageScale: pageScale(), stays: advancedView.value });
 }
 
 /**
@@ -483,11 +569,13 @@ async function onLayout() {
  * watched, not the panel itself.
  */
 let contentFrame = 0;
+/** Of the content alone, both columns when the prices are beside. */
+const measured = () => (beside.value || !panel.value ? measure() : naturalHeight(panel.value));
 const contentObserver = new ResizeObserver(() => {
   cancelAnimationFrame(contentFrame);
   contentFrame = requestAnimationFrame(() => {
     if (!shown.value || (!item.value && !book.value) || dragging.value || performance.now() - userResizeAt < 1000) return;
-    if (Math.abs(naturalHeight() - window.innerHeight) < 2) return;
+    if (Math.abs(measured() - window.innerHeight) < 2) return;
     onLayout();
   });
 });
@@ -495,7 +583,7 @@ const contentObserver = new ResizeObserver(() => {
 const childObserver = new MutationObserver(() => observeContent());
 function observeContent() {
   contentObserver.disconnect();
-  for (const child of Array.from(panel.value?.children ?? [])) contentObserver.observe(child);
+  for (const box of [panel.value, sidePanel.value]) for (const child of Array.from(box?.children ?? [])) contentObserver.observe(child);
 }
 
 /** A tooltip taller than the window: grow it (down to the game's height), then back. */
@@ -507,7 +595,7 @@ async function onTooltipSpace(event: Event) {
   if (!lifetime.current(ticket)) return;
   const height = Math.min(Math.max(measure(), wanted), room.height);
   if (Math.abs(height - window.innerHeight) < 2) return;
-  await fitWindow(contentWidth() * zoom.value, height, { refit: true }, ticket);
+  await fitWindow(contentWidth() * zoom.value, height, { refit: true, inPlace: !!side.value }, ticket);
 }
 /** See OverlayKeyboard. A list keeps the keyboard after a box: giving it back would close the list. */
 const TYPED = "input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea";
@@ -539,7 +627,11 @@ const boxes = new MutationObserver(() => {
 
 async function togglePin() {
   pinned.value = !pinned.value;
-  if (pinned.value) detached.value = true;
+  if (pinned.value) {
+    detached.value = true;
+    // Its width stays, whatever is shown in it next.
+    if (beside.value) columns.value = 2;
+  }
   await invoke("set_overlay_pinned", { pinned: pinned.value });
 }
 
@@ -572,6 +664,7 @@ onMounted(async () => {
   if (panel.value) {
     observeContent();
     childObserver.observe(panel.value, { childList: true });
+    if (sidePanel.value) childObserver.observe(sidePanel.value, { childList: true });
   }
   window.addEventListener("blur", onBlur);
   window.addEventListener("focusin", onFocusIn);
@@ -582,6 +675,7 @@ onMounted(async () => {
   window.addEventListener("change", onListChange);
   if (panel.value) boxes.observe(panel.value, { childList: true, subtree: true });
   window.addEventListener("resize", onResize);
+  for (const name of TOUCHES) window.addEventListener(name, onTouch, { capture: true, passive: true });
   window.addEventListener("tooltip-space", onTooltipSpace);
   settings.value = await getSettings();
   leagues.check();
@@ -632,7 +726,7 @@ onMounted(async () => {
     }),
   );
   unlisteners.push(
-    await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean; session: number; rumours?: { rows: string[][]; sides: [number, number] } | null }>("screen-read", async ({ payload }) => {
+    await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean; session: number; rumours?: { rows: string[][]; sides: [number, number] } | null; runeshape?: RuneTable | null }>("screen-read", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       cancelBook();
       const revision = ocrRevision;
@@ -646,23 +740,32 @@ onMounted(async () => {
       if (revision !== ocrRevision) return;
       // The Atlas' Uncharted Waters (expedition.rs): the island rumours. Before the prices, as it names a priced item too.
       if (payload.rumours) {
-        avoid = payload.rumours.sides;
-        showScreenRead({ lines: payload.lines, error: null, rumours: payload.rumours.rows }, payload.session);
+        await openScreenRead({ lines: payload.lines, error: null, rumours: payload.rumours.rows }, payload.session, payload.rumours.sides);
         return;
       }
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
       // over the game, instead of this panel.
+      if (payload.runeshape && (await showRunePrices(payload.runeshape, payload.session))) return;
       if (await showPriceLabels(payload.lines, false, payload.session)) return;
       // The Well of Souls' options: the tier of each, beside its line on screen. A unique with modifiers
       // of its own (Heart of the Well) has no tiers: its options and its whole list, in the panel.
       const { target, matches } = readTiers(tierItem.value, payload.lines, modData);
-      avoid = undefined;
-      if (target.unique && matches.length) {
+      const list = !!target.unique && matches.length > 0;
+      if (list) {
         if (await invoke<boolean>("update_screen_list", { session: payload.session, lines: payload.lines, unique: target.unique })) return;
-        avoid = besideOptions(matches);
       } else if (await showTierLabels(payload.lines, payload.session)) return;
       if (revision !== ocrRevision) return;
-      showScreenRead({ lines: payload.lines, error: payload.error }, payload.session);
+      await openScreenRead({ lines: payload.lines, error: payload.error }, payload.session, list ? besideOptions(matches) : undefined, list);
+    }),
+  );
+  unlisteners.push(
+    // A screen read asked to another window, which is pinned: with the item its tiers are for.
+    await listen<{ window: string; read: NonNullable<typeof screenRead.value>; session: number; sides?: [number, number] | null; text: string }>("screen-read-here", ({ payload }) => {
+      if (!forMe(payload.window)) return;
+      if (payload.text) lastItem.value = readItem(payload.text);
+      lastText = payload.text;
+      avoid = payload.sides ?? undefined;
+      showScreenRead(payload.read, payload.session);
     }),
   );
   // The first press as fast as the next ones: the modifiers are made ready in small steps, once the start is over.
@@ -700,7 +803,7 @@ onMounted(async () => {
       const colors = settings.value?.tooltipMarks;
       if (!forMe(payload.window) || !colors?.enabled) return;
       const start = performance.now();
-      const marks = tooltipMarks(payload.tooltip, modData, profileRules(settings.value), colors, mapProfile(settings.value), payload.language);
+      const marks = tooltipMarks(payload.tooltip, modData, profileRules(settings.value), colors, mapProfile(settings.value), payload.language, waystoneStats(settings.value));
       // Told even with nothing to colour: a problem recording says why nothing shows.
       invoke("show_tooltip_marks", { session: payload.session, took: Math.round(performance.now() - start), ...marks }).catch((e) => debugLog(`Alt colours: ${e}`));
     }),
@@ -743,13 +846,22 @@ onMounted(async () => {
   unlisteners.push(
     await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
+      if (payload.status !== "copied" && kept()) {
+        // Nothing copied: what is pinned stays, and Advanced Crafting or Trading opens in another window, on the same item.
+        const { trade } = payload;
+        if (trade !== "craft" && trade !== "advanced") return;
+        if (await showElsewhere("item-copy", itemText.value ? { status: "copied", text: itemText.value, trade } : { ...payload })) return;
+      }
       if (notice.value) notice.value.alone = false;
       screenRead.value = null;
       cancelBook();
       if (payload.status === "copied") {
         item.value = readItem(payload.text);
         if (item.value) rememberItem(item.value, payload.text);
-        if (item.value && hasModPool(item.value, modData)) lastItem.value = item.value;
+        if (item.value && hasModPool(item.value, modData)) {
+          lastItem.value = item.value;
+          lastText = payload.text;
+        }
         itemText.value = payload.text;
         error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
         // A trial key has nothing to craft: its price check at once (LazyTrader 2).
@@ -784,7 +896,7 @@ onMounted(async () => {
       } else {
         item.value = null;
         craftView.value = tradingView.value = false;
-        error.value = payload.error;
+        error.value = t(payload.error);
       }
       show();
     }),
@@ -809,6 +921,7 @@ onUnmounted(() => {
   window.removeEventListener("change", onListChange);
   boxes.disconnect();
   window.removeEventListener("resize", onResize);
+  for (const name of TOUCHES) window.removeEventListener(name, onTouch, true);
   window.removeEventListener("tooltip-space", onTooltipSpace);
 });
 /** The last screen read whose image was looked at for the Currency tab. */
@@ -842,12 +955,49 @@ async function showStashLabels(stash: Stash, session: number): Promise<boolean> 
 }
 
 /**
+ * The Runeshape window's rewards: their prices in a column past the window's edge, level with each reward.
+ * Nothing goes over the window, so it can still be read when the OCR fails.
+ */
+async function showRunePrices(table: RuneTable, session: number): Promise<boolean> {
+  const { snapshot } = prices;
+  const units = settings.value?.prices?.enabled ? settings.value.prices.units : [];
+  if (!snapshot || !units.length) return false;
+  const rewards = runeRewards(table, Object.keys(snapshot.values), modData);
+  if (!rewards.length) return false;
+  const priced = rewards.map((r) => (r.name ? runePrice(r.name, r.count, units, snapshot.units.divine, snapshot.values[r.name]!) : undefined));
+  const worth = rewards.map((r, i) => (priced[i] ? snapshot.values[r.name!]! * r.count : 0));
+  // The highest price stands out (Options → Experimental), when there are several.
+  const highest = settings.value?.screenReadBest && priced.filter(Boolean).length > 1 ? Math.max(...worth) : undefined;
+  const labels = rewards.map(({ y, height }, i) => ({
+    x: table.side, y, height,
+    // A gem poe.ninja has no price for: its button, as beside a line. Never the best: what sellers ask isn't a quote.
+    ...(priced[i] ? { text: priced[i]!.text } : unquoted(rewards[i]!.text)),
+    muted: !priced[i],
+    best: highest !== undefined && worth[i] === highest,
+    icon: (priced[i] && currencyIcon(priced[i]!.unit)) || "",
+  }));
+  const column = { x: table.side, left: table.left - Math.round(table.row / 8), row: table.row, title: t("Price"), tag: t("Experimental"), note: `poe.ninja · ${t("{age} ago", { age: elapsed(Date.now() - snapshot.fetchedAt) })}` };
+  // Refused (the page was touched meanwhile): nothing else is shown in its place.
+  await invoke("show_labels", { session, labels, names: rewards.map((r) => r.name ?? r.text), column }).catch(() => {});
+  return true;
+}
+
+/**
  * Price labels beside the priced items a screen read found, over the game (labels window).
  * False when there's none: the screen read panel shows the modifiers instead.
  */
-type PriceTag = { x: number; y: number; height: number; text: string; muted: boolean; key: string; value?: number };
+type PriceTag = { x: number; y: number; height: number; text: string; muted: boolean; key: string; value?: number; gem?: GemAsk };
 /** The labels last put (without the note), to keep a line one read misses (read again: same page). */
 let lastTags: PriceTag[] = [];
+function unquoted(line: string): { text: string; gem?: GemAsk } {
+  const reward = gemReward(line);
+  if (!reward) return { text: t("no price") };
+  // Never a guess: another level, or another gem, has another price.
+  if (Number.isNaN(reward.level)) return { text: t("gem level not read") };
+  const name = knownGem(reward.name);
+  if (!name) return { text: t("gem not recognised") };
+  return { text: t("See the price"), gem: { name, level: reward.level, league: league.value || prices.snapshot!.league } };
+}
 async function showPriceLabels(lines: ScreenLine[], again = false, session?: number): Promise<boolean> {
   const units = settings.value?.prices?.enabled ? settings.value.prices.units : [];
   const values = prices.snapshot?.values;
@@ -862,8 +1012,9 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
   if (!found.length && !unpriced.length) return false;
   const tags: PriceTag[] = [
     ...found.map((m) => ({ x: m.x + m.width, y: m.y, height: m.height, text: priceLabel(m.name, units, m.count) || "?", muted: false, key: m.name, value: values[m.name] === undefined ? undefined : values[m.name] * m.count })),
-    // Rewards poe.ninja has no price for (named skill and support gems…): said so, greyed.
-    ...unpriced.map((l) => ({ x: l.x + l.width, y: l.y, height: l.height, text: readReward(l.text) ? t("no economy quote") : t("no price"), muted: true, key: l.text })),
+    // Rewards poe.ninja has no price for: said so, greyed. A gem (skill or support) gets a button: its
+    // price is only searched, on the trade site, when the user clicks on it (LabelsView.vue).
+    ...unpriced.map((l) => ({ x: l.x + l.width, y: l.y, height: l.height, ...unquoted(l.text), muted: true, key: l.text })),
   ];
   // Read again on the same page (most lines found again): a line this read missed keeps its
   // label, so it doesn't blink on and off from one read to the next.
@@ -874,62 +1025,11 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
     }
   }
   lastTags = tags;
-  const show = () => putPriceTags(tags, [...found.map((m) => m.name), ...unpriced.map((l) => l.text)], session);
-  const shown = await show();
-  if (shown && !again) void priceGemTags(tags, units, session, show);
-  // A rejected label session must never fall back to reopening the OCR panel.
-  return true;
-}
-
-/** The read whose gems are being priced: a newer one stops it. */
-let gemSession: number | undefined;
-/** The gems of the list, priced on the trade site one by one (LazyTrader 2): each label changes as its price comes. */
-async function priceGemTags(tags: PriceTag[], units: string[], session: number | undefined, show: () => Promise<boolean>) {
-  gemSession = session;
-  const rates = prices.snapshot;
-  if (!rates || !league.value || rates.league !== league.value) return;
-  const plain = !!settings.value?.screenReadPlainGems;
-  const gems = tags.flatMap((tag) => {
-    const gem = tag.muted ? gemReward(tag.key) : undefined;
-    return gem && isSearched(gem, plain) ? [{ tag, gem }] : [];
-  });
-  if (!gems.length) return;
-  const revision = ocrRevision;
-  let shown = true;
-  let queued = false;
-  const update = (at: number, price: GemPrice) => {
-    Object.assign(gems[at]!.tag, gemLabel(gems[at]!.gem, price, units));
-    // Several change together: shown once.
-    if (queued) return;
-    queued = true;
-    queueMicrotask(async () => { queued = false; shown = (await show()) && shown; });
-  };
-  const live = () => shown && revision === ocrRevision && gemSession === session;
-  await priceGems(gems.map((g) => g.gem), { league: league.value, status: settings.value?.trade?.saleType ?? DEFAULT_TRADE_OPTIONS.saleType, rates, live }, update);
-}
-function gemLabel(gem: GemReward, price: GemPrice, units: string[]): Pick<PriceTag, "text" | "muted" | "value"> {
-  if (price.state === "price") {
-    // Without its level, the cheapest one only: never the list's best line.
-    return gem.level === undefined
-      ? { text: t("from {price}", { price: amountLabel(price.low, units) }), muted: true, value: undefined }
-      : { text: `≈ ${amountLabel(price.value, units)}`, muted: false, value: price.value };
-  }
-  const text =
-    price.state === "searching" ? t("trade site: searching…")
-    : price.state === "none" ? t("none listed")
-    : price.state === "later" ? t("press {key} again", { key: settings.value?.shortcuts.screenRead?.label ?? "" })
-    : price.state === "wait" ? t("trade site limit: {n} s", { n: price.seconds })
-    : t("search failed");
-  return { text, muted: true, value: undefined };
-}
-
-/** Puts these labels over the game; false when the read is over (its labels are gone). */
-async function putPriceTags(tags: PriceTag[], names: string[], session?: number): Promise<boolean> {
   // The most expensive line stands out (Options → Experimental), when there are several.
   const priced = tags.filter((tag) => tag.value !== undefined);
   const highest = settings.value?.screenReadBest && priced.length > 1 ? Math.max(...priced.map((tag) => tag.value!)) : undefined;
-  const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean }[] = tags.map(({ x, y, height, text, muted, value }) => ({
-    x, y, height, text, muted, best: highest !== undefined && value === highest,
+  const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean; gem?: GemAsk }[] = tags.map(({ x, y, height, text, muted, value, gem }) => ({
+    x, y, height, text, muted, gem, best: highest !== undefined && value === highest,
   }));
   // Above the first line: the prices come from an experimental screen read.
   // Of all the labels, kept ones included.
@@ -944,11 +1044,37 @@ async function putPriceTags(tags: PriceTag[], names: string[], session?: number)
     live: !!settings.value?.screenReadFollow,
   });
   try {
-    await invoke("show_labels", { session, labels, names });
+    await invoke("show_labels", { session, labels, names: [...found.map((m) => m.name), ...unpriced.map(l=>l.text)] });
     return true;
   } catch {
-    return false;
+    // A rejected label session must never fall back to reopening the OCR panel.
+    return true;
   }
+}
+
+/**
+ * The Well of Souls' options: their tiers in a column past the window's edge, level with each option. Nothing goes
+ * over the window, so it can still be read when the OCR fails. False when they aren't the Well's: another list.
+ */
+async function showTierColumn(lines: ScreenLine[], found: TierMatch[], session: number): Promise<boolean> {
+  const options = wellOptions(found, lines);
+  if (!options || !wellOpen(lines, found, options.row)) return false;
+  const again = await invoke<WellRead | null>("well_options", { session, options }).catch(() => null);
+  if (!again) return false;
+  const { target, options: tiers, row } = wellTiers(tierItem.value, lines, found, again, modData);
+  const ranks = tiers.flatMap((m) => m.rank ?? []);
+  const { height } = options;
+  const labels = tiers.map((m) => ({
+    x: again.side, y: Math.round((m.y + m.bottom - height) / 2), height,
+    text: m.rank ? `T${m.rank}${m.of ? `/${m.of}` : ""}${m.family.abyssal ? " ◆" : ""}` : "T?",
+    detail: m.rank && m.roll !== undefined ? t("roll {pct}", { pct: `${Math.round(m.roll * 100)}%` }) : "",
+    muted: !m.rank,
+    best: ranks.length > 1 && m.rank === Math.min(...ranks),
+  }));
+  const column = { x: again.side, left: options.left, before: inTheWay(lines, options, again.side), row, size: Math.round(height * 1.12), ...columnHeader(target, tiers, settings.value) };
+  // Refused (the page was touched meanwhile): nothing else is shown in its place.
+  await invoke("show_labels", { session, labels, names: tiers.map((m) => m.text), column }).catch(() => {});
+  return true;
 }
 
 /**
@@ -957,12 +1083,11 @@ async function putPriceTags(tags: PriceTag[], names: string[], session?: number)
  * tier depends on it. False when no modifier was recognised.
  */
 async function showTierLabels(lines: ScreenLine[], session?: number): Promise<boolean> {
-  // The item's tooltip may be on screen too: only the lines under its "Well of Souls" note.
-  const notes = wellNotes(lines);
-  const top = Math.min(...notes.map((n) => n.y));
   const { target, matches } = readTiers(tierItem.value, lines, modData);
-  const found = matches.filter((m) => (m.rank || m.unsure) && (!notes.length || (m.y > top && !notes.some((n) => inTooltip(m, n)))));
+  // The item's tooltip may be on screen too: only the lines under its "Well of Souls" note.
+  const found = offered(matches, lines);
   if (!found.length) return false;
+  if (session !== undefined && (await showTierColumn(lines, found, session))) return true;
   const ranks = found.flatMap((m) => m.rank ?? []);
   const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean }[] = found.map((m) => ({
     x: m.x + m.width,
@@ -991,15 +1116,13 @@ async function showTierLabels(lines: ScreenLine[], session?: number): Promise<bo
   }
 }
 
-/** What the Well of Souls takes across the screen, from its options: its frame is as wide whatever they say. */
-function besideOptions(matches: TierMatch[]): [number, number] {
-  const height = Math.max(...matches.map((m) => m.height));
-  const left = Math.min(...matches.map((m) => m.x)), right = Math.max(...matches.map((m) => m.x + m.width));
-  const middle = (left + right) / 2, half = Math.max((right - left) / 2 + 4 * height, 20 * height);
-  return [Math.round(middle - half), Math.round(middle + half)];
-}
-
 /** The panel of a screen read, instead of what this window showed. */
+/** A screen read's panel. `same`: a unique's options, for the list this window may be pinned on. */
+async function openScreenRead(read: NonNullable<typeof screenRead.value>, session: number, sides?: [number, number], same = false) {
+  if (kept() && !(same && keepsScreenRead.value) && (await showElsewhere("screen-read-here", { read, session, sides, text: lastText }))) return;
+  avoid = sides;
+  showScreenRead(read, session);
+}
 function showScreenRead(read: NonNullable<typeof screenRead.value>, session: number) {
   if (notice.value) notice.value.alone = false;
   screenRead.value = read;
@@ -1095,7 +1218,7 @@ async function searchTrade() {
   <div
     ref="panel"
     class="panel"
-    :class="{ pinned, detached, dragging, 'see-through': seeThrough, 'with-donate': !supporter }"
+    :class="{ pinned, detached, dragging, beside, 'see-through': seeThrough, 'with-donate': !supporter }"
     :style="panelStyle"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
@@ -1198,6 +1321,7 @@ async function searchTrade() {
       v-else-if="item && isMap && mapView && settings"
       :item="item"
       :check="settings.mapCheck"
+      :colors="statColors(settings)"
       @change="saveMapCheck"
       @layout="onLayout"
     />
@@ -1216,6 +1340,8 @@ async function searchTrade() {
       v-else-if="item && tradeMode"
       ref="tradePanel"
       :item="item"
+      :prices-to="beside ? sidePanel : null"
+      :placing="!side"
       :options="settings?.trade"
       :league="league"
       :price-units="settings?.prices?.enabled ? settings.prices.units : undefined"
@@ -1226,6 +1352,7 @@ async function searchTrade() {
       @back="toggleTrade"
       @craft="toggleCraft"
       @advanced="openTrading"
+      @prices="onPrices"
       @layout="onLayout"
     />
     <ItemView v-else-if="item" :item="item" :columns="columns" :currency-bar="currencyBar"
@@ -1257,6 +1384,15 @@ async function searchTrade() {
       </button>
     </footer>
   </div>
+  <!-- The price check's results, sent here by TradePanel: beside its filters, each scrolling on its own. -->
+  <div
+    v-show="beside"
+    ref="sidePanel"
+    class="panel prices-panel"
+    :class="{ detached, dragging, 'see-through': seeThrough }"
+    :style="pricesStyle"
+    @pointerdown="onPointerDown"
+  ></div>
   <!-- Resize edges, pinned or not; the corner grip only when pinned. -->
   <div
     v-for="edge in RESIZE_EDGES"
@@ -1286,6 +1422,8 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 /* What a view keeps at the bottom edge stays above "Support LazyPoe2". */
 .panel.with-donate { --above-donate: 2.2em; }
 .panel.detached { max-height: none; }
+/* The filters keep their place on screen while the window takes the prices' width. */
+.panel.prices-panel { position: absolute; top: 0; }
 .panel.dragging { cursor: move; }
 /* Its first lines leave the room of the buttons at the top right. */
 .notice { margin: 0 0 0.5em; }
@@ -1330,8 +1468,9 @@ html.overlay, html.overlay body { background: transparent; overflow: hidden; }
 }
 .icon {
   display: flex; align-items: center; justify-content: center;
-  /* Smaller only in an overlay narrower than its default width, to leave room for the title. */
-  width: clamp(20px, 5.4vw, 28px); height: clamp(20px, 5.4vw, 28px); padding: 0; flex: none;
+  /* Smaller only in an overlay narrower than its default width, to leave room for the title. From the panel's
+     width, not the window's: that one is still the last view's when the height is measured. */
+  --icon: clamp(20px, calc(var(--wide) * 0.054), 28px); width: var(--icon); height: var(--icon); padding: 0; flex: none;
   border-radius: 50%; box-shadow: 0 0 0 1px var(--line2);
 }
 /* A solid disc with its own rim: the icon reads the same over any piece of the glass. */

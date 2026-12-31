@@ -8,7 +8,7 @@
  * Anything else is left as the game shows it: no colour rather than a wrong one.
  *
  * Waystones and tablets are recognised the same way, but take the marks of the map check: by line,
- * whatever the tier.
+ * whatever the tier. What a waystone shows at its top takes a colour by its value (waystone-stats.ts).
  *
  * In a game in another language, the text is checked against the game's own words there (tooltip-language.ts); what
  * is found, and its marks, stay in English.
@@ -19,9 +19,10 @@ import { gradeOf, implicitGrade, ruleFor, ruleKey, type Grade, type ItemRules } 
 import type { ParsedItem } from "./parser";
 import { activeMark, type Mark } from "./map-check";
 import { canSpawn, type BaseDef, type ModData, type ModDef } from "./possible-mods";
-import type { MapProfile } from "../settings";
+import type { MapProfile, StatColors } from "../settings";
 import { charCounts, similarity, similarityBound, type ScreenLine } from "./screen-read";
 import { affixNames as localAffixes, baseNames, DATA, LATIN_LANGUAGES, lettersOf, localTexts, MAGIC_NAMES, NUMBER, plainSigns, TIER_WORD, UNSCALABLE, type TooltipLanguage } from "./tooltip-language";
+import { marksOf, STAT_NAMES, statMark, type WaystoneStat } from "./waystone-stats";
 
 export interface ReadTooltip {
   width: number;
@@ -29,6 +30,8 @@ export interface ReadTooltip {
   title_lines?: number | null;
   /** The text, read several times: each read misses lines now and then. */
   reads: ScreenLine[][];
+  /** A waystone's top, between its title and its modifiers, read several times too; only when asked. */
+  stats?: ScreenLine[][];
   /** The tier column; no tier: an implicit's "I", a league's mark in red letters (`league`)… */
   tiers: { y: number; tier: number | null; league?: boolean }[];
 }
@@ -526,6 +529,39 @@ function mapGraded(found: { top: number; bottom: number; text: string; shown: st
   return grades.map((grade, i) => ({ top: top + i * PITCH, bottom: top + (i + 1) * PITCH, grade }));
 }
 
+/** A percentage has its sign, which can pass for a digit ("+60%" read "460%"); its "%" is often read "0/0" or "0/6". */
+const PERCENT = /\+\s*(\d{1,3}?)\s*(?:%|0\s*\/\s*[0-9O])(?!\d)/gi;
+/** Any other number, alone on its line: "Revives Available: 1". */
+const ALONE = /^\D*?(\d{1,2})\s*$/;
+
+/**
+ * What a waystone shows at its top: "Item Rarity: +25%". The names are grey, lost with the game behind them: one read may
+ * be the only one to have them. No range tells a digit misread: two reads must agree on the value, and none give another.
+ */
+export function knownStats(read: ReadTooltip, language: TooltipLanguage = "en"): { top: number; bottom: number; key: WaystoneStat; value: number }[] {
+  const reads = read.stats ?? [];
+  const names = STAT_NAMES.map(({ name, ...stat }) => ({ ...stat, letters: lettersOf(name, language) })).filter((n) => n.letters);
+  const rows = reads.flatMap((lines) => rowsOf(lines, read.width, 0, Infinity)).map(({ y, text }) => ({ y, text: plainSigns(text, language) }));
+  const named = new Map<WaystoneStat, { y: number; percent: boolean; twice: boolean }>();
+  for (const { y, text } of rows) {
+    const letters = lettersOf(text, language);
+    const found = names.find((n) => similarity(letters, n.letters) >= 0.9);
+    if (!found) continue;
+    const seen = named.get(found.key);
+    if (!seen) named.set(found.key, { y, percent: found.percent, twice: false });
+    // One name at two places: which one is it?
+    else if (Math.abs(seen.y - y) > OFF) seen.twice = true;
+  }
+  return [...named].flatMap(([key, { y, percent, twice }]) => {
+    const values = rows
+      .filter((row) => Math.abs(row.y - y) <= OFF)
+      .flatMap(({ text }) => (percent ? [...text.matchAll(PERCENT)].map((m) => m[1]) : (ALONE.exec(text)?.[1] ?? [])))
+      .map(Number);
+    if (twice || values.length < 2 || new Set(values).size !== 1) return [];
+    return [{ top: y - PITCH / 2, bottom: y + PITCH / 2, key, value: values[0]! }];
+  });
+}
+
 export interface TooltipColors {
   /** Highlights the tier labels themselves. */
   tierLabels: boolean;
@@ -555,10 +591,11 @@ export interface TooltipMarks {
  * What to colour: a line by its mark, a tier label by its tier, each on its own. An implicit's "I" stays as it is.
  * `maps`: the profile whose map marks colour waystones and tablets; undefined when the map check is off.
  * Their tier labels stay as they are: a tablet's modifiers have one tier only, a waystone's are nearly all "T1".
+ * `stats`: the colours of a waystone's stats, by the same profile; undefined when they are off.
  * `language`: the game's, known from the last item copied; none copied yet: the first one that recognises something.
  */
-export function tooltipMarks(read: ReadTooltip, data: ModData, rules: ItemRules | undefined, colors: TooltipColors, maps?: MapProfile, language?: TooltipLanguage | null): TooltipMarks {
-  const marks = (as: TooltipLanguage): TooltipMarks => ({ language: as, ...marksIn(read, data, rules, colors, maps, as) });
+export function tooltipMarks(read: ReadTooltip, data: ModData, rules: ItemRules | undefined, colors: TooltipColors, maps?: MapProfile, language?: TooltipLanguage | null, stats?: Required<StatColors>): TooltipMarks {
+  const marks = (as: TooltipLanguage): TooltipMarks => ({ language: as, ...marksIn(read, data, rules, colors, maps, as, stats) });
   if (language) return marks(language);
   let first: TooltipMarks | undefined;
   for (const as of LATIN_LANGUAGES) {
@@ -568,17 +605,24 @@ export function tooltipMarks(read: ReadTooltip, data: ModData, rules: ItemRules 
   }
   return { ...first!, language: null };
 }
-function marksIn(read: ReadTooltip, data: ModData, rules: ItemRules | undefined, colors: TooltipColors, maps: MapProfile | undefined, language: TooltipLanguage): Omit<TooltipMarks, "language"> {
+function marksIn(read: ReadTooltip, data: ModData, rules: ItemRules | undefined, colors: TooltipColors, maps: MapProfile | undefined, language: TooltipLanguage, stats?: Required<StatColors>): Omit<TooltipMarks, "language"> {
   const base = baseOf(read, data, language);
   const known = knownLines(read, data, rules, language, base);
   const implicits = knownImplicits(read, data, rules, language, base);
   const map = !!base && isMap(data.bases[base]!);
   const marked: { top: number; bottom: number; grade?: Grade }[] = map ? (maps ? [...implicits, ...known].flatMap((k) => mapGraded(k, data, maps)) : []) : [...implicits, ...known];
+  const ranked = stats && maps && base && data.bases[base]!.domain === "area" ? knownStats(read, language) : [];
   return {
     base: !!base,
     known: known.length,
     missed: read.tiers.filter((t) => t.tier && !known.some((k) => k.y === t.y)).map((t) => t.tier!),
-    lines: marked.flatMap((k) => (k.grade ? [{ top: k.top, bottom: k.bottom, color: colors[k.grade] }] : [])),
+    lines: [
+      ...ranked.flatMap(({ top, bottom, key, value }) => {
+        const mark = statMark(value, marksOf(maps!, key));
+        return mark ? [{ top, bottom, color: stats![mark] }] : [];
+      }),
+      ...marked.flatMap((k) => (k.grade ? [{ top: k.top, bottom: k.bottom, color: colors[k.grade] }] : [])),
+    ],
     labels: colors.tierLabels && !map ? known.filter((k) => !k.league && colors.tiers.includes(k.tier)).map((k) => ({ y: k.y, color: colors.tierColor })) : [],
   };
 }

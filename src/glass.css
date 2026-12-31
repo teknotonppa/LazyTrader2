@@ -142,8 +142,8 @@
   }
 
   /* See-through: its art fades with its colour, as one picture under the name. */
-  :root:not([data-theme="slate"]) .panel.see-through .item-head { --head-glass: 1; background: none; }
-  :root:not([data-theme="slate"]) .panel.see-through .item-head::before {
+  :root:not([data-theme$="slate"]) .panel.see-through .item-head { --head-glass: 1; background: none; }
+  :root:not([data-theme$="slate"]) .panel.see-through .item-head::before {
     content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none; opacity: var(--glass);
     background: linear-gradient(90deg, var(--head) 0 45%, transparent 85%), var(--head-art) var(--head-art-place) / var(--head-art-size) no-repeat, var(--head);
   }

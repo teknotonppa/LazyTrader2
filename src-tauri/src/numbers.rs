@@ -171,6 +171,13 @@ fn is_number(text: &str) -> bool {
 /// The lines under `from` with the numbers no read has, each where it is in the picture.
 /// `letters`: the text alone, in grey on black, that these reads are from.
 pub fn lost(letters: &Image, reads: &[Vec<Line>], from: i32) -> Vec<Line> {
+    rebuilt(letters, reads, from, false)
+}
+/// Every line whose numbers are read by their shapes, whether a read has them too: one more look at their value.
+pub fn drawn_ones(letters: &Image, reads: &[Vec<Line>]) -> Vec<Line> {
+    rebuilt(letters, reads, 0, true)
+}
+fn rebuilt(letters: &Image, reads: &[Vec<Line>], from: i32, all: bool) -> Vec<Line> {
     let letters = Letters { image: letters };
     let middle = |l: &Line| l.y + l.height / 2;
     let mut middles: Vec<i32> = Vec::new();
@@ -191,14 +198,14 @@ pub fn lost(letters: &Image, reads: &[Vec<Line>], from: i32) -> Vec<Line> {
             })
             .collect();
         // Known already, or put back: the first way to look at the line that fits its words.
-        found.extend(SHARES.iter().find_map(|&share| completed(&letters, at, share, &texts)).flatten());
+        found.extend(SHARES.iter().find_map(|&share| completed(&letters, at, share, &texts, all)).flatten());
     }
     found
 }
 
 /// The line whose middle is at `at`, its numbers put back between the words of a read. Some(None): a read has it whole;
-/// None: what is drawn doesn't fit any read.
-fn completed(letters: &Letters, at: i32, share: f32, texts: &[Vec<&str>]) -> Option<Option<Line>> {
+/// None: what is drawn doesn't fit any read. `all`: given even then.
+fn completed(letters: &Letters, at: i32, share: f32, texts: &[Vec<&str>], all: bool) -> Option<Option<Line>> {
     let (words, foot) = letters.words(at, share)?;
     let numbers: Vec<Option<String>> = words.iter().map(|w| letters.number(w, foot)).collect();
     let count = numbers.iter().flatten().count();
@@ -209,7 +216,7 @@ fn completed(letters: &Letters, at: i32, share: f32, texts: &[Vec<&str>]) -> Opt
     let text = texts.iter().find(|text| text.iter().filter(is_word).count() == words.len() - count)?;
     let mut others = text.iter().filter(is_word).copied();
     let whole: Vec<&str> = numbers.iter().filter_map(|n| n.as_deref().or_else(|| others.next())).collect();
-    if texts.contains(&whole) {
+    if !all && texts.contains(&whole) {
         return Some(None);
     }
     let (left, right) = (words[0][0].0, words[words.len() - 1].iter().map(|w| w.2).max().unwrap_or(0));

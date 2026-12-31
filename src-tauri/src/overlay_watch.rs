@@ -274,6 +274,27 @@ mod tests {
         assert_eq!(scene.click(1500, 300), Some(Reason::ClickOutside));
     }
 
+    /// The price check's results open beside the filters: neither that nor going to them closes it.
+    #[test]
+    fn it_stays_while_it_widens_and_the_cursor_goes_to_the_other_column() {
+        for wide in [Area { right: 2100, ..TALL }, Area { left: -900, ..TALL }] {
+            for stays in [true, false] {
+                let mut scene = Scene::new(stays);
+                assert_eq!(scene.wait(500), None);
+                scene.s.area = wide;
+                assert_eq!(scene.wait(500), None);
+                let there = if wide.left < 0 { -500 } else { 1700 };
+                for x in [there / 2 + 300, there] {
+                    scene.s.cursor = (x, 300);
+                    assert_eq!(scene.wait(300), None);
+                }
+                assert_eq!(scene.click(there, 500), None);
+                // Out of both: as ever.
+                assert_eq!(scene.click(there, 1200), Some(Reason::ClickOutside));
+            }
+        }
+    }
+
     #[test]
     fn a_click_where_the_overlay_just_was_is_not_a_click_in_the_game() {
         let mut scene = Scene::new(true);

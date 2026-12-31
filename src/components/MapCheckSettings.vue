@@ -3,20 +3,22 @@
 // for the active build profile (the same marks as clicking them in the overlay).
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { getSettings, type MapCheck, type Settings } from "../settings";
+import { getSettings, type MapCheck, type Settings, type StatMarks } from "../settings";
 import { editMapCheck } from "../profiles";
 import { modData } from "../mod-data";
 import { activeProfile, mapModTexts, markCount, markOf, withMark, withProfile, type Mark } from "../item/map-check";
+import { marksOf, STAT_ICONS, statColors, STATS, statName, withoutStats, withStat, withStats, type StatMark, type WaystoneStat } from "../item/waystone-stats";
+import StatLimits from "./StatLimits.vue";
 import { remembered } from "../options-place";
-import { modText, t } from "../i18n";
+import { language, modText, t } from "../i18n";
 
 const settings = ref<Settings | null>(null);
 const search = remembered("maps.search", "");
 const onlyMarked = remembered("maps.onlyMarked", false);
 /** Clearing asks for a second click (no browser dialog in this window). */
-const armed = ref<"clear" | null>(null);
+const armed = ref<"clear" | "limits" | null>(null);
 let disarm: number | undefined;
-function confirmed(action: "clear"): boolean {
+function confirmed(action: "clear" | "limits"): boolean {
   window.clearTimeout(disarm);
   if (armed.value === action) {
     armed.value = null;
@@ -47,6 +49,22 @@ const save = (next: MapCheck) => editMapCheck(settings, next);
 
 const setMark = (key: string, mark: Mark | undefined) => save(withProfile(check.value, withMark(profile.value, key, mark)));
 const pick = (index: number) => save({ ...check.value, active: index });
+
+const statsOn = computed(() => !!check.value.stats?.enabled);
+const setStat = (key: WaystoneStat, marks: StatMarks) => save(withProfile(check.value, withStat(profile.value, key, marks)));
+/** The columns: a mark's name and its colour, the same for every profile. */
+const COLUMNS: { mark: StatMark; title: string }[] = [
+  { mark: "good", title: "Good from" },
+  { mark: "best", title: "Best from" },
+  { mark: "danger", title: "Dangerous" },
+  { mark: "brick", title: "Brick" },
+];
+const COLOUR_NAMES: Record<StatMark, string> = { good: "Good stats", best: "Best stats", danger: "Dangerous", brick: "Brick" };
+const colours = computed(() => statColors(settings.value));
+const setColour = (mark: StatMark, event: Event) => save(withStats(check.value, { colors: { ...check.value.stats?.colors, [mark]: (event.target as HTMLInputElement).value } }));
+function defaultLimits() {
+  if (confirmed("limits")) save(withProfile(check.value, withoutStats(profile.value)));
+}
 
 function clearMarks() {
   if (!confirmed("clear")) return;
@@ -83,6 +101,32 @@ onUnmounted(() => unlisten?.());
         <span class="help inline">{{ t("Create, copy or rename profiles in Build profiles.") }}</span>
       </div>
 
+      <label class="check">
+        <input type="checkbox" :checked="statsOn" @change="save(withStats(check, { enabled: !statsOn }))" />
+        <span>
+          <span class="name">{{ t("Colour a waystone's stats by their values") }}</span>
+          <span class="help">{{ t("What a waystone shows at its top, such as item rarity, revives or drop chance: in the map check, where a click on a stat opens these same limits, and on the game's tooltip while Alt is held.") }}</span>
+        </span>
+      </label>
+      <div v-if="statsOn" class="stats-block">
+        <div class="stats">
+          <span class="head"></span>
+          <span v-for="c in COLUMNS" :key="c.mark" class="head" :style="{ color: colours[c.mark] }">{{ STAT_ICONS[c.mark] }} {{ t(c.title) }}</span>
+          <template v-for="s in STATS" :key="s.key">
+            <span class="label">{{ statName(s.key, language) }}</span>
+            <StatLimits :name="statName(s.key, language)" :marks="marksOf(profile, s.key)" :percent="s.percent" @change="setStat(s.key, $event)" />
+          </template>
+        </div>
+        <p class="help">{{ t("These limits are the active profile's. Good and best: empty or 0, never. Dangerous and brick: an empty box has no limit, both empty is never. When several fit: brick, then dangerous, best, good. The limits set at first are only a starting point: adjust them to your maps.") }}</p>
+        <button type="button" :disabled="!profile.stats" :class="{ armed: armed === 'limits' }" @click="defaultLimits">{{ armed === "limits" ? t("Click again to confirm") : t("Default limits") }}</button>
+        <div class="colors">
+          <span class="name">{{ t("Colours, for every profile") }}</span>
+          <label v-for="c in COLUMNS" :key="c.mark"><input type="color" :value="colours[c.mark]" @change="setColour(c.mark, $event)" /> {{ STAT_ICONS[c.mark] }} {{ t(COLOUR_NAMES[c.mark]) }}</label>
+          <button type="button" :disabled="!Object.keys(check.stats?.colors ?? {}).length" :title="t('The colours set at first: those of your tier marks on the game\'s tooltip (Options → Item check), and an orange closer to red for dangerous')" @click="save(withStats(check, { colors: {} }))">{{ t("Default colours") }}</button>
+        </div>
+        <p class="help">{{ t("Good and best limits: from an idea and code by Crystilac.") }}</p>
+      </div>
+
       <div class="row">
         <input v-model="search" class="search" type="search" :placeholder="t('Search a modifier…')" />
         <label class="check small"><input v-model="onlyMarked" type="checkbox" /> {{ t("Only marked") }}</label>
@@ -110,6 +154,17 @@ onUnmounted(() => unlisten?.());
 
 <style scoped>
 .label { color: var(--text); font-weight: 600; }
+.stats-block { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 0.5em; margin: 0.2em 0 0.8em 1.7em; }
+.stats-block p { margin: 0; }
+.stats { display: grid; grid-template-columns: repeat(5, auto); justify-items: start; align-items: center; gap: 0.3em 1em; }
+.head { font-weight: 600; white-space: nowrap; }
+.colors { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1.2em; }
+/* A narrow window: each stat's name above its boxes, each with its mark (StatLimits.vue). */
+@container (max-width: 46em) {
+  .stats { grid-template-columns: repeat(2, auto); gap: 0.3em 1.6em; }
+  .head { display: none; }
+  .stats .label { grid-column: 1 / -1; margin-top: 0.4em; }
+}
 input.search { width: 16em; }
 .count { font-size: calc(var(--u) * 0.88); }
 .group { display: grid; gap: 0.15em; }

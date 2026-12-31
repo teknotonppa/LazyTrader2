@@ -84,6 +84,18 @@ it("every text about the user's own chat commands is listed", () => {
   expect(missing(texts)).toEqual([]);
 });
 
+it("every error of the item copy, the screen read and the prices has a version in each language", () => {
+  const rust = import.meta.glob(["../src-tauri/src/{item_copy,ocr,prices,trade}.rs"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const found = Object.values(rust).flatMap((source) =>
+    [...source.split("#[cfg(test)]")[0]!.matchAll(/(?:Err\((?:format!\()?|const [A-Z_]+: &str = |format!\(|map_err\(\|\w\| (?:format!\()?)"((?:\\.|[^"])+)"/g)].map((m) => unescape(m[1]!)));
+  const bare = (text: string) => text.replace(/\{\w*\}/g, "{}");
+  const known = [...FR].filter((k) => k in ES && k in RU && k in KO && k in ZH_HANT).map(bare);
+  // The first ones say more than the rest: "the trade site answered 400: message" is read as "the trade site answered {status}".
+  const errors = found.map(bare).filter((text) => /couldn't|can't|failed|copied|runs as|Nothing to|answered/i.test(text) && !/^(Mod check|\[)/.test(text));
+  expect(errors.length).toBeGreaterThan(9);
+  expect(errors.filter((text) => !known.includes(text) && !known.includes(text.replace("{}: {}", "{}")))).toEqual([]);
+});
+
 it("every message Wealth and Send /played can show has a version in each language", () => {
   const wealth = import.meta.glob(["./wealth/*.ts", "./components/WealthPanel.vue", "!./**/*.test.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const rust = import.meta.glob(["../src-tauri/src/{wealth,played,chat_command}.rs"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;

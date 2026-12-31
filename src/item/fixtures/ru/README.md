@@ -8,6 +8,7 @@ Test data only: none of it is part of the app.
   `unique_boots_report21` are its users' own reports. Only the files' names were changed.
 - `live/report-*`: texts posted in public bug reports: Kvan7/Exiled-Exchange-2 #677 and #1136,
   pobredux/pob-redux #229.
+- `live/report_karayuschaya_lovushka`: a belt sent by a player with a bug report.
 - `pairs/real-*`: the same item copied in both languages, from Kvan7/Exiled-Exchange-2 #1033 and #698.
 - `pairs/`, the others: the Russian text is poe2-oracle's, written from a listing of the official
   trade site (same licence); the English one was written the same way from the same listing's English

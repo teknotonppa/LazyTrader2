@@ -68,7 +68,7 @@ onUnmounted(() => unlisten?.());
         {{ refreshing ? t("Refreshing…") : t("Refresh prices now") }}
       </button>
       <p class="help">
-        <template v-if="prices.error && !prices.failed.length">{{ t("Couldn't get the prices:") }} {{ prices.error }}</template>
+        <template v-if="prices.error && !prices.failed.length">{{ t("Couldn't get the prices:") }} {{ t(prices.error) }}</template>
         <template v-else-if="prices.snapshot">{{ t("Prices of {league}, updated at {time}. Refreshed every hour.", { league: prices.snapshot.league, time: updated }) }}</template>
         <template v-else-if="prices.failed.length">{{ t("poe.ninja didn't answer. LazyPoe2 asks again later.") }}</template>
       </p>

@@ -91,6 +91,10 @@ const props = defineProps<{
   ownLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
   /** Verdicts the listings are coloured by (undefined: not coloured). */
   scoreLevels?: { min: number | null; max?: number | null; label: string; color?: string; listing?: string }[];
+  /** The column beside the filters, where the prices go (none: under the filters). */
+  pricesTo?: HTMLElement | null;
+  /** Where the prices go isn't decided yet: they aren't shown under the filters for a moment first. */
+  placing?: boolean;
 }>();
 /** Each listed item's score, counted once per rules and item class: by modifier, as the copied item's own. */
 const listedScores = computed(() => {
@@ -122,7 +126,9 @@ function scoreStyle(l: { item?: ListingItem }) {
   const v = verdictOf(l);
   return v ? { "--verdict": v.color } : {};
 }
-const emit = defineEmits<{ back: []; layout: []; frame: [colours: { grade?: string; score?: string } | null] }>();
+const emit = defineEmits<{ back: [];
+  /** Prices, or why there are none, came: when their search began (null: the listings only changed order). */
+  prices: [since: number | null]; layout: []; frame: [colours: { grade?: string; score?: string } | null] }>();
 
 // This item's own gear score and verdict, and its colours for the title bar or border, as in the
 // item view. Hidden modifiers have no score.
@@ -474,12 +480,19 @@ const currentQuery = () =>
     props.item,
   );
 
-defineExpose({ search });
+/** Prices, or why there are none. */
+const priced = computed(() => !!priceError.value || (!!results.value && !waiting.value));
+/** The unidentified uniques' own view (LazyTrader 2): its filters are folded away, its prices stay under them. */
+const stacked = compact;
+defineExpose({ search, priced, stacked });
+let searchedAt: number | null = null;
+const arrived = () => nextTick(() => (priced.value ? emit("prices", searchedAt) : emit("layout")));
 /** An item whose base and kind are unknown, or no league yet: says so, and no search is sent. */
 function refused(): boolean {
   if (found.value.searchable && props.league) return false;
   priceError.value = t(found.value.searchable ? LEAGUE_UNKNOWN : UNKNOWN_BASE);
-  nextTick(() => emit("layout"));
+  searchedAt = performance.now();
+  arrived();
   return true;
 }
 /** Opens the search on the trade site, in the browser. */
@@ -603,7 +616,7 @@ async function fetchMore() {
     if (results.value === r) priceError.value = errorText(e);
   } finally {
     if (results.value === r) loading.value = false;
-    nextTick(() => emit("layout"));
+    arrived();
   }
 }
 
@@ -725,7 +738,10 @@ async function searchPrices(auto = false) {
     }
     if (run === searchRun && dropped.length) loosened.value = { dropped, restore };
   } finally {
-    if (run === searchRun) loosening.value = false;
+    if (run === searchRun) {
+      loosening.value = false;
+      arrived();
+    }
   }
 }
 
@@ -761,7 +777,8 @@ function showUnique(u?: PossibleUnique) {
   opened.value = {};
   if (!u && ownResults) {
     results.value = ownResults;
-    nextTick(() => emit("layout"));
+    searchedAt = performance.now();
+    arrived();
   } else runSearch(() => true, true);
 }
 
@@ -798,6 +815,8 @@ const latest = latestSearch();
  */
 async function runSearch(fetchIf: (total: number) => boolean, reusable = false, sort: ListingSort = results.value?.sort ?? null, openFirst = false) {
   const before = results.value;
+  // Only another order: the view stays on the line clicked.
+  searchedAt = sort === (before?.sort ?? null) ? performance.now() : null;
   const query = withSort(currentQuery(), sort);
   // As the search is sent: the ticks may change while it runs.
   const compared = comparedWith();
@@ -841,7 +860,7 @@ async function runSearch(fetchIf: (total: number) => boolean, reusable = false, 
   const first = openFirst && results.value !== before ? shownListings.value[0]?.l.id : undefined;
   if (first) opened.value = { [first]: true };
   held.value = 0;
-  nextTick(() => emit("layout"));
+  arrived();
 }
 // Each new item: its prices searched once, right away (two requests).
 onUnmounted(() => { latest.invalidate(); results.value = null; });
@@ -1357,7 +1376,9 @@ function openListing(l: Listing) {
       <button @click="emit('back')">{{ t("Back to the mods") }}</button>
     </footer>
 
-    <section v-if="results || priceError || busy || compact" ref="pricesBox" class="prices" :class="{ busy: busy && !waiting, compact }" :style="{ minHeight: held ? `${held}px` : undefined }">
+    <!-- Beside the filters when the game has the room for it (OverlayView), else under them. -->
+    <Teleport :to="pricesTo" :disabled="!pricesTo || compact">
+    <section v-if="results || priceError || busy || compact || pricesTo" v-show="compact || !placing" ref="pricesBox" class="prices" :class="{ busy: busy && !waiting, compact }" :style="{ minHeight: held ? `${held}px` : undefined }">
       <LoginNote v-if="!isHeavy(priceError)" :busy="loading || loosening" @again="refreshPrices" />
       <TradeError v-if="priceError" :key="priceError" :error="priceError" @site="search" />
       <div class="hero">
@@ -1433,7 +1454,7 @@ function openListing(l: Listing) {
         <button @click="emit('back')">{{ t("Back to the mods") }}</button>
       </div>
       <template v-if="results && !waiting">
-        <p v-if="quoted && !results.total" class="none-listed">{{ t("This gem is traded at the game's Currency Exchange, which the trade site doesn't list. The poe.ninja price above comes from there.") }}</p>
+        <p v-if="quoted && !results.total" class="none-listed">{{ t("This gem is traded at the game's Currency Exchange, which the trade site doesn't list. The poe.ninja price shown comes from there.") }}</p>
         <p v-if="item.gem && !quoted && !results.total && (item.gem.level || item.quality)" class="none-listed">{{ t("Advanced Trading can look for other levels, qualities and sockets of this gem.") }}</p>
         <div v-if="loosen.length" class="loosen">
           <p>{{ t("No results. Search again without:") }}</p>
@@ -1521,6 +1542,7 @@ function openListing(l: Listing) {
 
       </template>
     </section>
+    </Teleport>
   </section>
 </template>
 

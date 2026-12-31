@@ -26,3 +26,15 @@ export function screenMessage(target: ScreenTarget, matches: TierMatch[], settin
       : t("Item not recognised. Set a Mod check key in Options → Shortcuts, then use it on the item.");
   return { kind: "unknown", text };
 }
+
+/** The same above a column of tiers: the item in the title, or what to do under "Item not recognised". */
+export function columnHeader(target: ScreenTarget, matches: TierMatch[], settings: Shortcuts | null | undefined): { title: string; note: string; tag: string; tagBelow: boolean } {
+  const message = screenMessage(target, matches, settings);
+  if (message?.kind === "unknown") {
+    // Its first sentence, in every language.
+    const [title, note] = message.text.split(/(?<=[.。])\s*(.*)/s);
+    return { title: title!.replace(/[.。]$/, ""), note: note ?? "", tag: "", tagBelow: false };
+  }
+  const base = target.base && gameName(target.base);
+  return { title: base || t("Tiers"), note: base ? t("Tiers") : "", tag: t("Experimental"), tagBelow: true };
+}

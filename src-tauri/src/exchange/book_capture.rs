@@ -458,7 +458,8 @@ pub fn on_book_read(app: &AppHandle) {
         overlay::show_after_capture(&app, &hidden);
         // After show_after_capture: switching to the spare window first would leave a pinned
         // overlay hidden. A failed capture isn't a new result: its error goes where it is.
-        let window = if image.is_ok() { overlay::target_for_new_item(&app) } else { overlay::current_label(&app) };
+        // None: another check came meanwhile, and shows its own result.
+        let Some(window) = (if image.is_ok() { overlay::target_for_new_item(&app) } else { Some(overlay::current_label(&app)) }) else { return };
         let _ = app.emit("book-reading", &window);
         let event = match image {
             Err(error) => {

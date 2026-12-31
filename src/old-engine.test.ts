@@ -54,9 +54,9 @@ describe("an old WebView2 (109)", () => {
 
 describe("Background opacity", () => {
   const theme = uncommented(read("./theme.css"));
-  const slate = uncommented(read("./slate.css"));
+  const slate = uncommented(read("./slate.css")) + uncommented(read("./stained-slate.css"));
   const BACKGROUNDS = ["lead", "pane", "page", "raised", "field", "btn", "btn-hover", "btn-off", "sel-pane", "main1", "main2", "close", "disc", "warn-pane", "bad-pane", "good-pane", "info-pane", ...["defence", "implicit", "prefix", "suffix", "plain"].flatMap((r) => [r, `${r}-lit`])];
-  it("reaches every background colour, in the four themes", () => {
+  it("reaches every background colour, in every theme", () => {
     for (const name of BACKGROUNDS) {
       const values = [...`${theme}${slate}`.matchAll(new RegExp(`--${name}: ([^;]+);`, "g"))].map((m) => m[1]!);
       expect(values.length, name).toBeGreaterThan(0);

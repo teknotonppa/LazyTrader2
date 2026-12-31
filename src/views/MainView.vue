@@ -193,7 +193,7 @@ onMounted(async () => {
     unlistenSearch = await listen<string>("options-search", ({ payload }) => (optionsSearch.value = { text: payload }));
     unlisten = await listen<ItemCopyEvent>("item-copy", ({ payload }) => {
       if (payload.status === "copied") showItem(payload.text, true);
-      else error.value = payload.error;
+      else error.value = t(payload.error);
     });
   } catch {
     // Running in a plain browser (frontend development): no Tauri events.

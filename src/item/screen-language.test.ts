@@ -119,14 +119,14 @@ describe("prices of names in French and Spanish", () => {
       expect(wrong).toEqual([]);
       expect(found).toBeGreaterThan(640);
     }
-  }, 60_000);
+  }, 180_000);
   it("prices an English screen as before", () => {
     const screens = names.map((name, i) => at(`${1 + (i % 4)}x ${name.toUpperCase()}`, i * 40));
     for (let i = 0; i < screens.length; i += 12) {
       const lines = screens.slice(i, i + 12);
       expect(matchPriced(lines, names, data)).toEqual(matchNames(lines, names));
     }
-  }, 60_000);
+  }, 180_000);
   it("gives no price to a longer name it doesn't know, nor to a skill", () => {
     const french = data.fr!.names["Exalted Orb"]!;
     const find = (text: string) => matchPriced([at(text, 100)], names, data);

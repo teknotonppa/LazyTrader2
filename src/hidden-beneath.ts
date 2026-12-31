@@ -9,6 +9,11 @@ export function cutOff(box: Box, above: number, below: number): [number, number]
   return [top, Math.min(height - top, Math.max(0, box.bottom - below))];
 }
 
+/** The height what goes under the header fades out in, as much as went under it at most. */
+const FADE = 14;
+/** A mask also cuts what goes past the element's own box: not while a menu is open in it. */
+const fade = (el: HTMLElement, top: number) => (top > 0 && !el.querySelector(".menu") ? `linear-gradient(transparent ${top}px, black ${top + Math.min(FADE, top)}px)` : "");
+
 /** What scrolls under the header: its own neighbours, then those of the views around it; not the panel's own fixed parts. */
 function scrolled(panel: HTMLElement, head: Element | null): HTMLElement[] {
   const all: Element[] = [];
@@ -23,9 +28,10 @@ function scrolled(panel: HTMLElement, head: Element | null): HTMLElement[] {
 
 /**
  * The item's name and the bottom bar stay in place while the rest scrolls under them. Once they are
- * see-through, what goes under them is cut off at their edge instead of being covered.
+ * see-through, what goes under them is cut off at their edge instead of being covered. `soft`: it fades out just
+ * before the header, for one that has no edge of its own.
  */
-export function useHiddenBeneath(panel: Ref<HTMLElement | null>, on: Ref<boolean>) {
+export function useHiddenBeneath(panel: Ref<HTMLElement | null>, on: Ref<boolean>, soft?: Ref<boolean>) {
   let cut = new Set<HTMLElement>();
   let sizes: ResizeObserver | undefined;
   let content: MutationObserver | undefined;
@@ -38,21 +44,22 @@ export function useHiddenBeneath(panel: Ref<HTMLElement | null>, on: Ref<boolean
       const head = box.querySelector(".item-head");
       const headBox = head?.getBoundingClientRect();
       const foot = box.querySelector(":scope > .donate")?.getBoundingClientRect();
-      const styles: [HTMLElement, string][] = [];
+      const styles: [HTMLElement, string, string][] = [];
       for (const el of watched) {
         // What comes before the header (the tabs of a map) leaves by the top, never under it.
         const before = !!head && !!(el.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING);
         const rect = el.getBoundingClientRect();
         const passing = before && !!headBox && rect.bottom > headBox.top;
         const [top, bottom] = passing ? [rect.height, 0] : cutOff(rect, before || !headBox ? -Infinity : headBox.bottom, foot?.top ?? Infinity);
-        if (top > 0 || bottom > 0) styles.push([el, `inset(${top}px -200vmax ${bottom}px)`]);
+        if (top > 0 || bottom > 0) styles.push([el, `inset(${top}px -200vmax ${bottom}px)`, soft?.value ? fade(el, passing ? 0 : top) : ""]);
       }
-      for (const [el, clip] of styles) {
+      for (const [el, clip, mask] of styles) {
         next.add(el);
         if (el.style.clipPath !== clip) el.style.clipPath = clip;
+        if (el.style.webkitMaskImage !== mask) el.style.webkitMaskImage = mask;
       }
     }
-    for (const el of cut) if (!next.has(el)) el.style.clipPath = "";
+    for (const el of cut) if (!next.has(el)) el.style.clipPath = el.style.webkitMaskImage = "";
     cut = next;
   }
 
@@ -77,7 +84,7 @@ export function useHiddenBeneath(panel: Ref<HTMLElement | null>, on: Ref<boolean
     panel.value.addEventListener("scroll", update, { passive: true });
     follow();
   });
-  watch(on, follow, { flush: "post" });
+  watch(soft ? [on, soft] : on, follow, { flush: "post" });
   onUnmounted(() => {
     sizes?.disconnect();
     content?.disconnect();

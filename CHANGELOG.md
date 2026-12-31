@@ -1,4 +1,86 @@
 # Changelog
+## 0.3.63
+
+**Price check: the results beside the filters, no longer under them**
+
+- After a search, the prices open in a second column of the same window: always at the right of the filters. The text keeps its size, and each column scrolls on its own. Before the first answer, the window keeps its width.
+- At the edge of the screen, with no other display after it, the whole window moves left, just enough for both columns to be visible. It opens there at once, so that the filters don't move when the prices come. Dragged too far right, it comes back when you release the mouse. Back to the mods, it returns to where you had it.
+- With another display at the right, the column goes on over it. Not when that display has another scale in Windows, or doesn't cover the window's whole height: the window then moves left as at the edge.
+- Everything about the results goes there: listings, sort orders, comparison, errors, the saved login's message.
+- When the game is too narrow for both columns (large text…), the prices stay under the filters and the view goes down to them by itself, unless you clicked, typed or scrolled meanwhile.
+- A pinned window keeps its place and width: its prices stay under the filters, unless it was pinned with both columns. Dropped past the edge of the screen, that one comes back too. The window moves aside to leave another pinned one uncovered, when moving left or right is enough.
+- Neither the wider window nor its move is saved as your size or your position. **Options → Overlay → One column** keeps everything in one column.
+- Small text: "Search prices" no longer moves up a few pixels when the prices come. The window opened a little too tall after another check.
+- The column can cover the inventory.
+
+**Fixed: a pinned overlay was replaced by the next check**
+
+- With "Opens another overlay: the pinned one stays" chosen (the default), a key pressed about a second or less after pinning still took the pinned window: the other one was loading. It is now waited for, and the pinned window is never used in its place. That goes for every key: item check, price check, compare, Advanced Crafting and Trading, and a screen read (**Alt + B**), which always took the pinned window.
+- The new window no longer opens over the pinned one while there is room beside it, above or below it. Without room, it covers as little of it as it can: it used to go to the left side of the game, over most of a wide one.
+- A pinned window whose height follows its content no longer changes the place saved for the next ones.
+- "Replace the pinned item" works as before.
+
+**When an item can't be copied, the message says what to do**
+
+- If the game runs as administrator and LazyPoe2 doesn't, Windows keeps LazyPoe2's keys from the game: the message now says so, and to restart the game and Steam without those rights. Otherwise, it advises restarting them if it happens every time.
+- These messages, and the errors of the screen read, the prices and the trade site, are translated in every language.
+- **Copy diagnostic info** also says the rights of both programs, whether the colours on the game's tooltip are on, and how the last copy went. Never what was copied.
+- A Russian belt with two charm slots is searched with them, and a belt's "Fecund" flask modifier shows its own tiers, no longer those of Life.
+
+**A new theme, now the default: Stained slate**
+
+- Stained glass's colours on Slate and gold's dark stone: coloured panes for prefixes, suffixes, implicits and defences, golden main button and white ticks, on a calmer background that is easier to read.
+- It is the theme of a new install. If you were on Stained glass, the former default, it changes once to Stained slate; to go back: **Options → Language and window → Theme → Stained glass**, and it stays. Slate and gold, Amethyst and gold, Minimal, the colours you chose and your notes' styles don't change.
+- The coloured glass of the headers has no frame: it fades into the stone, towards the name and towards the bottom, and follows the corner of the window.
+- The colour of a header (your tier marks' or the gear score's) fades towards the bottom too, with no line where it ends; what scrolls under it fades out just before it.
+- The score of a listing is filled with its verdict's colour, hollow for a weak one, as in Stained glass, and that colour washes over the start of its line. The ticked modifiers of Advanced Trading, the changed ones of Advanced Crafting, the item check's rules and the map check's verdict have their colour back too.
+- In the map check, the signs beside the lines no longer sit in a small dark frame with the stone themes.
+
+**Runeshape Combinations: the prices in a column beside the window** (idea and first code by Crystilac)
+
+- With **Alt + B**, the prices no longer cover the window: they are in a panel past its frame, each level with its reward, in your theme and as see-through as the overlay. One price a line: in divines from one divine up, else in the first other currency you chose.
+- The best price stands out with a star and a rim, in the colour of **Options → Experimental**. The background of the column can be chosen there too, and put back to your theme's; texts stay readable on any colour.
+- A gem's **See the price** button is in the column, and what sellers ask is shown in its place, marked as asked: it never passes for a poe.ninja price nor for the best one. The column doesn't move or grow while it answers.
+- When the game ends close to the window, the column is smaller, or goes before the rewards: it never covers them.
+- The list is read a second time to check the first read, and twice more only when the two differ. That adds 0.02 to 0.06 s on saved pictures of the window, up to 0.8 s in 4K when they differ, and nothing on any other page.
+- Checked on saved pictures of the window at 1440p and 4K; at 1080p, only on pictures made smaller. Tried in the game itself.
+
+**Well of Souls: the tiers in a column beside the window** (idea and first code by Crystilac)
+
+- With **Alt + B**, each option's tier and roll are in a column past the window, level with it, with the item's name above, or what to do when it isn't known. The best tier stands out. Same theme, opacity and background as the column of prices.
+- The options are read a second time from the same picture, and twice more only when needed: 0.03 to 0.04 s more on saved pictures. That picture stays in memory for 3 seconds at most and is never saved.
+- When a description is in the way, the column goes to the other side. Another screen's list of modifiers, or a second read that fails, keeps the labels beside each line. Heart of the Well keeps its own window.
+- Checked on saved pictures at 1440p; at 1080p and 4K, only on resized ones. Not tried in the game itself yet.
+
+**Runeshape Combinations: the price of a gem, on a click**
+
+- With **Alt + B**, a gem poe.ninja has no price for ("Skill Level 20: Skyfall", "Support: Healing Runes"…) now has a **See the price** button instead of "no economy quote". One click makes one search on the trade site, for that gem at the level of its line, within the same limits as the price check. Nothing is searched without a click. A gem poe.ninja quotes keeps its price.
+- It shows what sellers ask, not what the gem sells for: the middle price of the five cheapest sellers, so that a lone listing far below the others doesn't pass for the price; that lowest one is written beside it, with the number of listings. A line without a level is searched at every level, and says so.
+- It says when it is searching, when there is no listing, when the trade site asks to wait and for how long, and when it failed. A second click while it searches sends nothing. A price is kept for 10 minutes by league, gem and level, the window closed and opened again too.
+- Only the button takes the mouse: every other click goes to the game as before, and the game keeps the focus. With such a button the labels stay up to 20 seconds, and longer while a search is under way.
+- A gem whose name or level can't be read for certain has no button, and says why.
+- Not tried in the game itself yet.
+
+**Fixed: with Alt held, "no tier seen" on an item whose tiers were on screen**
+
+- With the mouse on the item, the tooltip's sides are found from its title. When the edge of an inventory cell came right at the height of the title's last line, it passed for a longer title: the tiers were then looked for beside the tooltip, and nothing was coloured. It depended on where the tooltip opened, not on the item or on the delay.
+- The right side is now checked against the middle of the item's name, which the game always centres.
+- **Delay before reading the tooltip**: a value typed there is now saved while you type. It was only saved once you left the box, so going back to the game to try it could lose it. The delay itself stays at 50 ms by default.
+- Checked on saved pictures of the game at 1440p and 4K. At 1080p, the tiers were only checked on pictures made smaller, not on a real one.
+
+**Map check: a waystone's own stats, marked by their value** (idea and first code by Crystilac)
+
+- Monster level, revives, item rarity, pack size, monster rarity, monster effectiveness and waystone drop chance can be clicked in the map check, like the modifiers. A small menu opens in place: **Good from**, **Best from**, and a range for dangerous and for brick, such as brick at 0 revives. An empty end of a range has no limit; good or best at 0 or empty is never.
+- When several fit, brick wins, then dangerous, best and good. Brick and dangerous stats count in the banner, as modifiers do.
+- Off by default: turn it on from any stat, or in **Options → Map check**, where the same limits are in one table. They belong to each build profile, and go with it in a copy, an export or a backup. Settings and backups from before are read as they were.
+- The limits set at first are only a starting point, to adjust: they suppose that every modifier is as likely as another, which isn't known.
+- Four colours of their own, beside the table, the same for every profile: at first **best is green, good is yellow orange**, dangerous an orange closer to red, brick red. Until you change one, best, good and brick follow the colours of your tier marks. A colour you chose stays.
+- **With Alt held on a rare or magic waystone**, each of these lines takes the same colour on the game's own tooltip, only when its name and its value are read for certain: two looks at the one screenshot must agree, and none disagree. Only waystones have their top read: other items take no longer than before.
+- **Hover a stat to see the lowest and the highest it can be** on a waystone of that tier: with 6 modifiers, with one of them Desecrated, and with as many as yours. It is added up from what each modifier gives in the game's files. Delirium and corruption aren't counted. Revives and monster level come from no modifier: nothing is said of theirs.
+- The first limits were counted again from the same data. One was wrong: Monster Rarity is good from 36%, not 25%. Limits you set yourself don't change. The menu now says where the first ones come from.
+- With a stat's menu open, its hover text shows above it instead of over the boxes.
+- Checked on three saved pictures of real waystones, in English, not in the game itself yet.
+
 ## 0.3.62
 
 **Fixed: with Alt held, magic items with a long name kept the game's colour**

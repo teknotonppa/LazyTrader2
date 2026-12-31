@@ -94,7 +94,7 @@ export function withProfile(check: MapCheck, profile: MapProfile): MapCheck {
 /** "Monster Pack Size: +17%": the waystone's summary lines, without "(augmented)". */
 export function mapSummary(item: ParsedItem): { label: string; value: string }[] {
   return (item.properties ?? [])
-    .map((l) => /^([^:]+):\s*(.+?)(?:\s*\((?:augmented|augmenté)\))?$/.exec(l.trim()))
+    .map((l) => /^([^:：]+?)\s*[:：]\s*(.+?)(?:\s*\((?:augmented|augmenté)\))?$/.exec(l.trim()))
     .filter((m): m is RegExpExecArray => !!m)
     .map((m) => ({ label: m[1], value: m[2] }));
 }

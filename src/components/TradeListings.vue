@@ -107,7 +107,11 @@ function scoreClass(l: Listing) {
 /** The verdict's colour on the score badge and the row. */
 function scoreStyle(l: Listing) {
   const v = verdictOf(l);
-  return v ? { "--verdict": readable(v.color) } : {};
+  if (!v) return {};
+  const color = readable(v.color);
+  // Its channels too, for a wash of it: older WebView2 can't make a colour fainter itself.
+  const channels = /^#[0-9a-f]{6}$/i.test(color) ? { "--verdict-rgb": [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).join(" ") } : {};
+  return { "--verdict": color, ...channels };
 }
 
 /** The listings whose item is shown under their row. */

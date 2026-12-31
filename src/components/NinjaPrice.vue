@@ -68,7 +68,7 @@ watch([one, total, sparkline], () => nextTick(() => emit("layout")));
     </p>
   </div>
   <p v-else class="pane source">
-    {{ prices.error && !prices.failed.length ? prices.error : t(league ? "No poe.ninja price for this item yet." : LEAGUE_UNKNOWN) }}
+    {{ prices.error && !prices.failed.length ? t(prices.error) : t(league ? "No poe.ninja price for this item yet." : LEAGUE_UNKNOWN) }}
     <template v-if="missing">{{ t("Missing for now: {list}. Items of these categories show no price. LazyPoe2 asks for them again later.", { list: missing }) }}</template>
   </p>
 </template>

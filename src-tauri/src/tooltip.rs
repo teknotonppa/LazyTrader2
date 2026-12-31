@@ -39,6 +39,10 @@ pub struct Tooltip {
     /// Then the lines whose number they all lost, if any (numbers.rs).
     pub reads: Vec<Vec<Line>>,
     pub tiers: Vec<Tier>,
+    /// What a waystone shows between its title and its modifiers, read the same way, then by the shapes of its digits.
+    /// Only when asked: the other items have nothing there to read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stats: Vec<Vec<Line>>,
 }
 
 /// The tier column's digits, 0 to 9: 8 × 12 grey levels, then the top and bottom from the baseline
@@ -253,10 +257,12 @@ fn banded(image: &Image, s: f32) -> Vec<(Corner, u8)> {
             } else if from >= 0 && (x == image.width || x - last > gap) {
                 let (l, r) = (from, last + 1);
                 from = -1;
-                if !(300.0 * s..=1300.0 * s).contains(&((r - l) as f32)) || seen * 100 < (r - l) * 92 {
+                if ((r - l) as f32) < 300.0 * s || seen * 100 < (r - l) * 92 {
                     continue;
                 }
-                let Some(top) = band_top(&level, (l, r), y, s) else { continue };
+                let fits = |(l, r): (i32, i32)| (r - l) as f32 <= 1300.0 * s;
+                let whole = if fits((l, r)) { band_top(&level, (l, r), y, s).map(|top| (top, (l, r))) } else { None };
+                let Some((top, (l, r))) = whole.or_else(|| band_within(&level, (l, r), y, s)).filter(|&(_, sides)| fits(sides)) else { continue };
                 let (l, r) = if one_line(y - top, s) { band_sides(image, (l, r), top, s) } else { (l, r) };
                 // Several lines of the same band: the fullest.
                 match bands.iter_mut().find(|b| (b.1 - top).abs() <= near && b.0 < r && b.2 > l) {
@@ -308,13 +314,77 @@ fn band_top(level: &impl Fn(i32, i32) -> u8, (l, r): (i32, i32), y: i32, s: f32)
     })
 }
 
+/// The same, when a line of the game behind goes on from the band's last one, far past its side (the edge of
+/// an inventory's cell, for one): the band is no wider than its first line. With its sides.
+fn band_within(level: &impl Fn(i32, i32) -> u8, (l, r): (i32, i32), y: i32, s: f32) -> Option<(i32, (i32, i32))> {
+    let (end, gap, least) = ((40.0 * s) as i32, (8.0 * s) as i32, (300.0 * s) as i32);
+    ((y - (95.0 * s) as i32).max(0)..y - (36.0 * s) as i32).find_map(|row| {
+        let (mut from, mut last) = (-1, 0);
+        for x in l..=r {
+            if x < r && level(x, row) >= 90 {
+                if from < 0 {
+                    from = x;
+                }
+                last = x;
+            } else if from >= 0 && (x == r || x - last > gap) {
+                let sides = (if from - l > end { from } else { l }, if r - last > end { last + 1 } else { r });
+                if last - from >= least && sides != (l, r) && band_top(level, sides, y, s) == Some(row) {
+                    // A rare item's is too dark to be seen here over its corners, 37 px wide.
+                    let corner = if one_line(y - row, s) { 0 } else { (37.0 * s) as i32 };
+                    return Some((row, (if sides.0 > l { (from - corner).max(l) } else { l }, if sides.1 < r { (last + 1 + corner).min(r) } else { r })));
+                }
+                from = -1;
+            }
+        }
+        None
+    })
+}
+
+/// The same band with its right side as far from the middle of its title as its left one: the game centres the
+/// title, whereas what is seen of that side also depends on the game behind. None: no title, or already there.
+fn centred(image: &Image, (l, t, r, b): Corner, title_lines: u8, s: f32) -> Option<Corner> {
+    let px = |v: f32| (v * s).round() as i32;
+    let rows = (t + px(12.0)).max(0)..(t + px(if title_lines == 1 { 44.0 } else { 74.0 })).min(image.height);
+    // The widest group of columns with its colour: the ornaments at both ends are apart from the letters.
+    let (mut widest, mut from, mut last) = ((0, 0), -1, 0);
+    let to = r.min(image.width);
+    for x in l.max(0)..=to {
+        let ink = x < to && rows.clone().any(|y| title_ink(rgb(image, x, y)) == Some(title_lines));
+        if ink {
+            if from < 0 {
+                from = x;
+            }
+            last = x;
+        } else if from >= 0 && (x == to || x - last > px(28.0)) {
+            if last - from > widest.1 - widest.0 {
+                widest = (from, last);
+            }
+            from = -1;
+        }
+    }
+    let right = widest.0 + widest.1 + 1 - l;
+    (widest.1 > 0 && (300.0 * s..=1320.0 * s).contains(&((right - l) as f32)) && (right - r).abs() > px(4.0)).then_some((l, t, right, b))
+}
+
+/// The colour of a title's letters: 2 for a rare item's, in two lines, 1 for a magic one's, in one.
+fn title_ink((red, green, blue): (i32, i32, i32)) -> Option<u8> {
+    if red.max(green).max(blue) < 170 {
+        None
+    } else if red - green < 45 && green >= 160 && red - blue >= 70 {
+        Some(2)
+    } else {
+        // Paler, nearly white, while the game highlights the tooltip.
+        (blue - red >= 48).then_some(1)
+    }
+}
+
 /// This part of the image as it is.
 pub fn part(image: &Image, area: Rect) -> Image {
     crop(image, (area.left, area.top, area.left + area.width, area.top + area.height), 1.0)
 }
 
 /// This part of the image, at the size it has in a 1440 px high game.
-fn crop(image: &Image, (l, t, r, b): Corner, s: f32) -> Image {
+pub fn crop(image: &Image, (l, t, r, b): Corner, s: f32) -> Image {
     let (w, h) = (((r - l) as f32 / s).round() as i32, ((b - t) as f32 / s).round() as i32);
     if (s - 1.0).abs() < 0.005 {
         return copy(image, (l, t, r, b));
@@ -691,15 +761,14 @@ fn may_have_tiers(image: &Image, (l, t, r, _): Corner, title_lines: u8, s: f32) 
     for y in (t + px(12.0)).max(0)..bottom.min(image.height) {
         // Without the ornaments at both ends.
         for x in (l + px(100.0)).max(0)..(r - px(100.0)).min(image.width) {
-            let (red, green, blue) = rgb(image, x, y);
+            let here = rgb(image, x, y);
             all += 1;
-            if red.max(green).max(blue) < 170 {
-                continue;
+            bright += i32::from(here.0.max(here.1).max(here.2) >= 170);
+            match title_ink(here) {
+                Some(2) => rare += 1,
+                Some(_) => magic += 1,
+                None => {}
             }
-            bright += 1;
-            rare += i32::from(red - green < 45 && green >= 160 && red - blue >= 70);
-            // Paler, nearly white, while the game highlights the tooltip.
-            magic += i32::from(blue - red >= 48);
         }
     }
     // A few letters on a dark band: the gold plate of a panel's title ("Inventory") is bright all over.
@@ -716,6 +785,17 @@ pub fn find(image: &Image, cursor: (i32, i32), s: f32) -> Result<Found, Missing>
     bands.retain(|&(band, _)| away(band) as f32 <= REACH * s);
     let mut seen = format!("{all} title band(s), {} near the mouse", bands.len());
     let mut found = with_tiers(image, bands.iter().map(|b| b.0).collect(), s);
+    if found.is_empty() {
+        // The tier column is looked for from the right side: a line of the game behind may have moved it.
+        for (band, lines) in &mut bands {
+            if may_have_tiers(image, *band, *lines, s)
+                && let Some(place) = centred(image, *band, *lines, s)
+            {
+                *band = place;
+            }
+        }
+        found = with_tiers(image, bands.iter().map(|b| b.0).collect(), s);
+    }
     for ((_, top, _, bottom), tiers) in &mut found {
         let end = end_of_tiers(tiers);
         tiers.retain(|t| t.y <= end);
@@ -843,11 +923,53 @@ impl Zones {
     }
 }
 
+/// A waystone's top: as it is, its letters alone, and where it is in the tooltip.
+struct Top {
+    image: Image,
+    letters: Image,
+    left: i32,
+    top: i32,
+}
+
+impl Top {
+    /// From the title down to the first modifier, its lines being in the middle.
+    fn of(tooltip: &Image, tiers: &[Tier], title_lines: Option<u8>) -> Option<Top> {
+        const HALF: i32 = 320;
+        let top = if title_lines == Some(1) { 52 } else { 82 };
+        let bottom = tiers.iter().filter(|t| t.is_modifier()).map(|t| t.y).min()?.min(tooltip.height);
+        let middle = tooltip.width / 2;
+        let (left, right) = ((middle - HALF).max(84), (middle + HALF).min(tooltip.width - 58));
+        if bottom - top < 20 || right - left < 100 {
+            return None;
+        }
+        let image = crop(tooltip, (left, top, right, bottom), 1.0);
+        let letters = Grey::of(&image, (0, 0, image.width, image.height), 100, 200).without_underlines().image();
+        Some(Top { image, letters, left, top })
+    }
+    fn read(&self, reader: &str) -> Vec<Vec<Line>> {
+        let mut reads: Vec<Vec<Line>> = several(&self.image, &self.letters, reader).into_iter().map(Result::unwrap_or_default).collect();
+        reads.push(numbers::drawn_ones(&self.letters, &reads));
+        for line in reads.iter_mut().flatten() {
+            line.x += self.left;
+            line.y += self.top;
+        }
+        reads
+    }
+}
+
+/// Whether a title has a number: only a waystone's has one, its tier, in every language of the game.
+fn is_waystone(tooltip: &Tooltip) -> bool {
+    let end = if tooltip.title_lines == Some(1) { 52 } else { 82 };
+    tooltip.reads.iter().flatten().any(|l| l.y + l.height / 2 < end && l.text.bytes().any(|b| b.is_ascii_digit()))
+}
+
 /// A tooltip read lately: its letters, exactly, and what was read.
 struct Known {
     /// The text recognition it was read with.
     reader: &'static str,
     letters: Image,
+    /// Those of a waystone's top, when it was read.
+    top: Option<Vec<u8>>,
     tooltip: Tooltip,
 }
 static KNOWN: std::sync::Mutex<Vec<Known>> = std::sync::Mutex::new(Vec::new());
@@ -861,21 +983,30 @@ impl Known {
 }
 
 /// The tooltip's text, with this text recognition (`ocr::reader`). Read again only when a letter differs from the last ones read; true: it wasn't.
-pub fn read(tooltip: &Image, tiers: Vec<Tier>, title_lines: Option<u8>, reader: &'static str) -> Result<(Tooltip, bool), String> {
+/// `stats`: a waystone's top too, once its title says it is one, so that the other items take no longer.
+pub fn read(tooltip: &Image, tiers: Vec<Tier>, title_lines: Option<u8>, stats: bool, reader: &'static str) -> Result<(Tooltip, bool), String> {
     let zones = Zones::of(tooltip, &tiers, title_lines);
     let letters = zones.letters();
     let known = || KNOWN.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(same) = known().iter().find(|k| k.is(reader, &letters, tooltip.width, &tiers, title_lines)) {
+    let top = std::cell::OnceCell::new();
+    let top = || top.get_or_init(|| Top::of(tooltip, &tiers, title_lines)).as_ref();
+    // Two waystones can have the same name and modifiers, and not the same top.
+    let same_top = |k: &Known| !stats || !is_waystone(&k.tooltip) || k.top.as_ref() == top().map(|t| &t.letters.pixels);
+    if let Some(same) = known().iter().find(|k| k.is(reader, &letters, tooltip.width, &tiers, title_lines) && same_top(k)) {
         return Ok((same.tooltip.clone(), true));
     }
-    let read = read_zones(&zones, &letters, tooltip.width, tiers, title_lines, reader)?;
+    let mut read = read_zones(&zones, &letters, tooltip.width, tiers.clone(), title_lines, reader)?;
+    let top = if stats && is_waystone(&read) { top() } else { None };
+    if let Some(top) = top {
+        read.stats = top.read(reader);
+    }
     // Kept only when nothing failed.
     if read.reads.iter().all(|lines| !lines.is_empty()) {
         let mut known = known();
         if known.len() >= KNOWN_MOST {
             known.remove(0);
         }
-        known.push(Known { reader, letters, tooltip: read.clone() });
+        known.push(Known { reader, letters, top: top.map(|t| t.letters.pixels.clone()), tooltip: read.clone() });
     }
     Ok((read, false))
 }
@@ -902,19 +1033,24 @@ pub fn get_ready() {
 /// Read from the image as it is, and with the game behind it taken away: as is, and enlarged with sharp pixels, then with soft
 /// ones. Each loses numbers the others keep ("73(71-80)%" was read with soft pixels only).
 fn read_zones(zones: &Zones, clean: &Image, width: i32, tiers: Vec<Tier>, title_lines: Option<u8>, reader: &str) -> Result<Tooltip, String> {
-    let plain = &zones.image;
-    let (first, others) = std::thread::scope(|scope| {
-        let others = [(plain, Size::Same), (clean, Size::Sharp(2)), (clean, Size::Soft)].map(|(image, size)| scope.spawn(move || ocr::read_at(image, reader, size, (0, 0))));
-        (ocr::read(clean, reader, 1, (0, 0)), others.map(|o| o.join().ok().and_then(Result::ok).unwrap_or_default()))
-    });
+    let [first, others @ ..] = several(&zones.image, clean, reader);
     let mut reads = vec![first?];
-    reads.extend(others);
+    reads.extend(others.into_iter().map(Result::unwrap_or_default));
     let lost = numbers::lost(clean, &reads, zones.mods.1);
     if !lost.is_empty() {
         reads.push(lost);
     }
     let reads = reads.into_iter().map(|lines| lines.into_iter().map(|l| zones.back(l)).collect()).collect();
-    Ok(Tooltip { width, title_lines, reads, tiers })
+    Ok(Tooltip { width, title_lines, reads, tiers, stats: Vec::new() })
+}
+
+fn several(plain: &Image, clean: &Image, reader: &str) -> [Result<Vec<Line>, String>; 4] {
+    std::thread::scope(|scope| {
+        let others = [(plain, Size::Same), (clean, Size::Sharp(2)), (clean, Size::Soft)].map(|(image, size)| scope.spawn(move || ocr::read_at(image, reader, size, (0, 0))));
+        let first = ocr::read(clean, reader, 1, (0, 0));
+        let [a, b, c] = others.map(|o| o.join().unwrap_or_else(|_| Err("a read failed".into())));
+        [first, a, b, c]
+    })
 }
 
 #[cfg(test)]
@@ -961,6 +1097,44 @@ mod tests {
             assert!((l - (left - 5)).abs() <= 3 && (t - (top - 3)).abs() <= 1 && (r - (left + 835 + 5)).abs() <= 3, "{found:?}");
             // No tier in it: not an advanced tooltip.
             assert!(find(&image, (left - 60, top + 200), 1.0).is_err());
+        }
+    }
+
+    /// The edge of an inventory's cell at the height of the band's last line goes on from it, for a cell or a whole panel:
+    /// the tier column was looked for out there, and nothing was coloured ("no tier seen").
+    #[test]
+    fn a_line_of_the_game_beside_the_band_does_not_move_the_tier_column() {
+        let (left, top, right) = (330, 150, 1165);
+        for (from, to) in [(left, right + 45), (left, 1400), (0, right), (0, 1400)] {
+            let mut image = with_band(left, top, right - left, false);
+            let mut paint = |(l, t, r, b): Corner, step: usize, (red, green, blue): (u8, u8, u8)| {
+                for y in t..b {
+                    for x in (l..r).step_by(step) {
+                        let i = ((y * image.width + x) * 4) as usize;
+                        image.pixels[i..i + 3].copy_from_slice(&[blue, green, red]);
+                    }
+                }
+            };
+            // The first line is dark over the round corners.
+            paint((left, top, left + 37, top + 1), 1, (60, 50, 30));
+            paint((right - 37, top, right, top + 1), 1, (60, 50, 30));
+            for (l, r) in [(from, left), (right, to)] {
+                paint((l, top + 74, r, top + 77), 1, (45, 40, 31));
+                paint((l, top + 77, r, top + 82), 1, (9, 9, 9));
+            }
+            // A title in its middle, and "T1" in the column.
+            let middle = (left + right) / 2;
+            paint((middle - 100, top + 20, middle + 101, top + 40), 5, (255, 255, 119));
+            let (side, foot) = (right + 5 - 14, 310);
+            for (n, v) in DIGITS[1].grey.iter().enumerate() {
+                let (x, y) = (side - 8 + n as i32 % 8, foot - 12 + n as i32 / 8);
+                paint((x, y, x + 1, y + 1), 1, (*v, *v, *v));
+            }
+            paint((side - 20, foot - 12, side - 10, foot - 10), 1, (230, 230, 230));
+            paint((side - 16, foot - 12, side - 14, foot), 1, (230, 230, 230));
+            let found = find(&image, (300, 400), 1.0).unwrap_or_else(|m| panic!("{from}..{to}: {}", m.why));
+            assert_eq!(found.tiers.iter().filter_map(|t| t.tier).collect::<Vec<_>>(), [1], "{from}..{to}");
+            assert!((found.place.left + found.place.width - right - 5).abs() <= 4, "{from}..{to}: {:?}", (found.place.left, found.place.width));
         }
     }
 
@@ -1066,7 +1240,7 @@ mod tests {
     fn a_tooltip_is_known_again_only_when_every_letter_is_the_same() {
         let letters = |v: u8| Image { width: 4, height: 1, pixels: vec![0, 0, 0, 255, v, v, v, 255, 0, 0, 0, 255, 9, 9, 9, 255] };
         let tiers = vec![Tier { y: 300, tier: Some(2), league: false }];
-        let known = Known { reader: "en", letters: letters(80), tooltip: Tooltip { width: 800, title_lines: Some(1), reads: vec![], tiers: tiers.clone() } };
+        let known = Known { reader: "en", letters: letters(80), top: None, tooltip: Tooltip { width: 800, title_lines: Some(1), reads: vec![], tiers: tiers.clone(), stats: vec![] } };
         assert!(known.is("en", &letters(80), 800, &tiers, Some(1)));
         assert!(!known.is("ru", &letters(80), 800, &tiers, Some(1)));
         assert!(!known.is("en", &letters(81), 800, &tiers, Some(1)));
@@ -1074,6 +1248,19 @@ mod tests {
         assert!(!known.is("en", &letters(80), 800, &tiers, Some(2)));
         assert!(!known.is("en", &letters(80), 800, &[Tier { y: 300, tier: Some(1), league: false }], Some(1)));
         assert!(!known.is("en", &letters(80), 800, &[Tier { y: 330, tier: Some(2), league: false }], Some(1)));
+    }
+
+    /// A waystone's top is read at its place; no other title has a number.
+    #[test]
+    fn a_waystones_top_is_between_its_title_and_its_modifiers() {
+        let image = Image { width: 1060, height: 480, pixels: vec![0; 1060 * 480 * 4] };
+        let tiers = [Tier { y: 296, tier: Some(1), league: false }, Tier { y: 325, tier: Some(1), league: false }];
+        let top = Top::of(&image, &tiers, Some(2)).unwrap();
+        assert_eq!((top.left, top.top, top.image.width, top.image.height), (210, 82, 640, 214));
+        assert!(Top::of(&image, &[], Some(2)).is_none());
+        let titled = |text: &str, y: i32| Tooltip { width: 1060, title_lines: Some(2), reads: vec![vec![Line { text: text.into(), x: 399, y, width: 260, height: 29 }]], tiers: vec![], stats: vec![] };
+        assert!(is_waystone(&titled("WAYSTONE (TIER 15)", 46)) && is_waystone(&titled("換界石（階級 15）", 46)));
+        assert!(!is_waystone(&titled("CINCHED BOOTS", 46)) && !is_waystone(&titled("+41(41-45)% TO FIRE RESISTANCE", 280)));
     }
 
     #[test]
@@ -1117,7 +1304,7 @@ mod tests {
     }
 
     /// Reads saved screenshots (private, never in the repository): `TOOLTIP_IMAGES=folder TOOLTIP_OUT=file.json
-    /// cargo test tooltip -- --ignored --nocapture`. A name ending in "@1080" is a 1080 px high game's.
+    /// cargo test tooltip -- --ignored --nocapture`, with a waystone's top unless `NO_STATS` is set. A name ending in "@1080" is a 1080 px high game's.
     #[test]
     #[ignore]
     fn reads_saved_tooltips() {
@@ -1136,7 +1323,7 @@ mod tests {
             let s = height / 1440.0;
             let read = find(&image, cursor.unwrap_or((image.width / 2, image.height / 2)), s).map(|Found { place, image, tiers, title_lines, seen }| {
                 let search = start.elapsed().as_millis();
-                let (read, _) = read(&image, tiers, title_lines, "en").unwrap();
+                let (read, _) = read(&image, tiers, title_lines, std::env::var("NO_STATS").is_err(), "en").unwrap();
                 serde_json::json!({ "x": place.left, "y": place.top, "width": place.width, "height": place.height, "scale": s, "search": search as u64, "ms": start.elapsed().as_millis() as u64, "seen": seen, "tooltip": read })
             });
             println!("{name}: {banded:?} {}", read.as_ref().map_or_else(|m| format!("{} (without tiers: {:?})", m.why, m.without_tiers.map(|r| (r.left, r.top, r.width, r.height))), |r| format!("{} {} ms, search {}", r["seen"], r["ms"], r["search"])));
@@ -1168,8 +1355,8 @@ mod tests {
                 took[0].push(start.elapsed().as_secs_f32() * 1000.0);
                 let Ok(found) = found else { continue };
                 let start = std::time::Instant::now();
-                let zones = Zones::of(&found.image, &found.tiers, found.title_lines);
-                read_zones(&zones, &zones.letters(), found.image.width, found.tiers, found.title_lines, "en").unwrap();
+                KNOWN.lock().unwrap().clear();
+                read(&found.image, found.tiers, found.title_lines, std::env::var("NO_STATS").is_err(), "en").unwrap();
                 took[1].push(start.elapsed().as_secs_f32() * 1000.0);
             }
             let first: Vec<_> = took.iter().map(|t| t.first().copied().unwrap_or_default().round()).collect();

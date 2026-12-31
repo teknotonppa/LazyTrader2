@@ -87,8 +87,10 @@ async function place(el: HTMLElement, fontSize: string) {
   const below = vh - MARGIN - (rect.bottom + 4);
   const above = rect.top - 4 - MARGIN;
   const fits = (room: number) => tip.offsetHeight <= room;
-  const side: "below" | "above" = fits(below) || (!fits(above) && below >= above) ? "below" : "above";
-  const room = side === "below" ? below : above;
+  // Something open under it that must stay in reach (a stat's menu): above, over its own line at worst.
+  const over = el.hasAttribute("data-tip-above");
+  const side: "below" | "above" = over ? "above" : fits(below) || (!fits(above) && below >= above) ? "below" : "above";
+  const room = over ? rect.bottom - MARGIN : side === "below" ? below : above;
   // A side too small to be of use: the whole height (over the mouse then, as before).
   const limit = room > 6 * MARGIN ? room : vh - 2 * MARGIN;
   for (let columns = 2; columns <= 3 && tip.offsetHeight > limit; columns++) {
@@ -105,7 +107,8 @@ async function place(el: HTMLElement, fontSize: string) {
   let x = mouse.x + OFFSET;
   if (x + w > vw - MARGIN) x = Math.max(MARGIN, mouse.x - OFFSET - w);
   let y = side === "below" ? rect.bottom + 4 : rect.top - 4 - h;
-  if (y < MARGIN || y + h > vh - MARGIN) {
+  if (over) y = Math.max(MARGIN, y);
+  else if (y < MARGIN || y + h > vh - MARGIN) {
     // Too big even so: under or over the mouse, as close as it can.
     y = mouse.y + OFFSET;
     if (y + h > vh - MARGIN) y = Math.max(MARGIN, mouse.y - OFFSET - h);

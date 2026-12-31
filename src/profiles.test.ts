@@ -26,6 +26,13 @@ describe("what a window sends", () => {
     expect(mapCheckChanges(now, { ...now })).toEqual({});
     expect(mapCheckChanges(now, { ...now, enabled: false })).toEqual({ enabled: false });
   });
+  it("only the stat, the switch or the colour changed of a waystone's stats", () => {
+    const now = { ...check(cases[0]!.before), stats: { enabled: true, colors: { best: "#112233" } } } as MapCheck;
+    const first = (stats: MapProfile["stats"]) => ({ ...now, profiles: now.profiles.map((p, i) => (i ? p : { ...p, stats })) });
+    const [before, id] = [first({ packSize: { good: 5 }, revives: { brick: { to: 0 } } }), now.profiles[0]!.id];
+    expect(mapCheckChanges(before, first({ packSize: { good: 5 }, dropChance: { best: 60 } }))).toEqual({ profileEdits: { edit: [{ id, stats: { dropChance: { best: 60 }, revives: null } }] } });
+    expect(mapCheckChanges(before, { ...before, stats: { enabled: false, colors: {} } })).toEqual({ stats: { enabled: false, colors: { best: null } } });
+  });
   it("gives a new profile a number none has", () => {
     const now = check(cases[0]!.before);
     expect(newProfileId(now)).toBeGreaterThan(2);

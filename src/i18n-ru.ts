@@ -89,9 +89,10 @@ export const RU: Record<string, string> = {
   "Minimal": "Минимализм",
   "Amethyst and gold": "Аметист и золото",
   "Stained glass": "Витраж",
+  "Stained slate": "Витраж и сланец",
   "Slate and gold": "Сланец и золото",
-  "Choose Stained glass (default), Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.":
-    "Выберите «Витраж» (по умолчанию), «Сланец и золото» (строгая: тёмный камень, тонкие золотые линии), «Аметист и золото» или «Минимализм» в «Настройки > Язык и окно». Тема сохраняется для всех окон; стили заметок на экране и выбранные вами цвета не меняются.",
+  "Choose Stained slate (default: coloured glass on dark stone), Stained glass, Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.":
+    "Выберите «Витраж и сланец» (по умолчанию: цветное стекло на тёмном камне), «Витраж», «Сланец и золото» (строгая: тёмный камень, тонкие золотые линии), «Аметист и золото» или «Минимализм» в «Настройки > Язык и окно». Тема сохраняется для всех окон; стили заметок на экране и выбранные вами цвета не меняются.",
   "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI, in languages the developer doesn't speak. Mistakes are likely and some names can stay in English: please report them on GitHub or Discord, with the buttons under the language.":
     "Выберите английский, французский, испанский, русский, корейский или традиционный китайский в «Настройки > Язык и окно». Предмет, скопированный из игры на любом из этих языков, читается при любом языке интерфейса. Испанский, русский, корейский и китайский переводы — бета: они сделаны ИИ, а разработчик не говорит на этих языках. Ошибки вероятны, некоторые названия могут остаться на английском: пожалуйста, сообщайте о них на GitHub или в Discord кнопками под выбором языка.",
   "Save, edit, delete and copy texts or regex rules exactly. Stored locally on this device.":
@@ -135,7 +136,30 @@ export const RU: Record<string, string> = {
   "Only items of this rarity, as on the trade site":
     "Только предметы этой редкости, как на торговом сайте",
   "no price": "нет цены",
-  "no economy quote": "нет котировки",
+  "A gem poe.ninja has no price for shows See the price: click it to search the trade site once for that gem, at the level written on its line, or at every level when there is none. The price is the middle one of the five cheapest sellers: what they ask, not what it sells for. With such a button, the labels stay up to 20 seconds, longer while it searches. Your other clicks still go to the game.": "У камня без цены на poe.ninja есть кнопка «Узнать цену»: щелчок один раз ищет этот камень на сайте торговли — того уровня, что указан в строке, или всех уровней, если он не указан. Цена — средняя по порядку у пяти самых дешёвых продавцов: сколько они просят, а не за сколько он продаётся. С такой кнопкой метки остаются до 20 секунд, а во время поиска дольше. Остальные щелчки по-прежнему идут в игру.",
+  "On the Runeshape tome, a gem poe.ninja has no price for has a button: one click searches the trade site for it, once. The labels then stay up to 20 seconds, longer while it searches.": "В томе рунотворческих узоров у камня без цены на poe.ninja есть кнопка: щелчок один раз ищет его на сайте торговли. Метки тогда остаются до 20 секунд, а во время поиска дольше.",
+  "{n} modifiers": "модификаторов: {n}",
+  "{n} modifiers, one of them Desecrated": "модификаторов: {n}, один из них очернённый",
+  "as many as this one: prefixes {p}, suffixes {s}": "как у этого: префиксов {p}, суффиксов {s}",
+  "not known": "неизвестно",
+  "Its minimum and maximum aren't known: this waystone shows more than its modifiers can give today.": "Минимум и максимум неизвестны: этот путевой камень показывает больше, чем сейчас могут дать его модификаторы.",
+  "Minimum and maximum of a Rare waystone of this tier": "Минимум и максимум редкого путевого камня этого тира",
+  "Minimum and maximum of a Magic waystone of this tier": "Минимум и максимум волшебного путевого камня этого тира",
+  "Added up from the game's modifiers. Delirium and corruption aren't counted.": "Сумма модификаторов из данных игры. Делириум и осквернение не учтены.",
+  "The first limits are only an estimate, from every possible set of 6 modifiers: change them as you like.": "Начальные пределы — лишь оценка по всем возможным наборам из 6 модификаторов: меняйте их как хотите.",
+  "Hover one of these stats to see the lowest and the highest it can be on a waystone of that tier with 6 modifiers, and with as many as yours. It is added up from the game's modifiers; revives and monster level have none, so theirs isn't shown.": "Наведите курсор на показатель, чтобы увидеть его наименьшее и наибольшее возможное значение на камне этого тира с 6 модификаторами и с тем же их числом, что у вашего. Это сумма модификаторов из данных игры; у возрождений и уровня монстров их нет, поэтому пределы для них не показаны.",
+  "See the price": "Узнать цену",
+  "all levels": "все уровни",
+  "asked ≈ {price}": "просят ≈ {price}",
+  "from {price}": "от {price}",
+  "1 listing": "1 лот",
+  "{n} listings": "лотов: {n}",
+  "no listing": "нет лотов",
+  "trade site limit: wait {secs} s": "лимит сайта торговли: подождите {secs} с",
+  "search failed: try again": "поиск не удался: повторить",
+  "the trade site wants your login: Options → Price check": "сайт торговли требует вход: Настройки → Проверка цены",
+  "gem level not read": "уровень камня не прочитан",
+  "gem not recognised": "камень не распознан",
   "Show the price of ticked currencies (poe.ninja)":
     "Показывать цену отмеченной валюты (poe.ninja)",
   "Current league (softcore)": "Текущая лига (обычная)",
@@ -226,6 +250,7 @@ export const RU: Record<string, string> = {
   "Minimum values": "Минимальные значения",
   "{percent}% of the item's": "{percent}% от предмета",
   "Changes every minimum at once, except values under 10, a waystone's tier, sockets, quality and those you set yourself. Press Search prices to apply.": "Меняет сразу все минимумы, кроме значений меньше 10, уровня путевого камня, гнёзд, качества и тех, что вы задали сами. Чтобы применить, нажмите «Найти цены».",
+  "The results open at the right of the filters, and each side scrolls on its own. At the edge of the screen, with no other display after it, the window moves left just enough to show them, and goes back once they are closed. When the game is too narrow for both, in a pinned window, or with one column chosen in Options → Overlay, they stay under the filters and the view goes down to them.": "Результаты открываются справа от фильтров, и каждая сторона прокручивается отдельно. У края экрана, если дальше нет другого экрана, окно сдвигается влево ровно настолько, чтобы их было видно, и возвращается, когда они закрыты. Если игра слишком узкая для обеих колонок, в закреплённом окне или если в «Настройки → Оверлей» выбрана одна колонка, они остаются под фильтрами, и окно само прокручивается к ним.",
   "Drag Minimum values, under Similar and Exact, to lower or raise every minimum at once, from 50 to 100% of the item's values. Values under 10 and those you set yourself stay. It is for this item only: the next one starts from Options → Price check.": "Перетащите ползунок «Минимальные значения» под кнопками «Похожие» и «Точно», чтобы снизить или поднять сразу все минимумы: от 50 до 100% значений предмета. Значения меньше 10 и заданные вами не меняются. Это только для текущего предмета: следующий начнёт с настройки из «Настройки → Проверка цены».",
   "Search prices": "Найти цены",
   "Trade site": "Торговый сайт",
@@ -531,6 +556,7 @@ export const RU: Record<string, string> = {
   "not offered: weight 0 in the game's data": "не предлагается: вес 0 в данных игры",
   "Heart of the Well, at the Well of Souls: a window shows where each value falls in its range, as its modifiers have no tiers. Its button opens the whole list, prefixes and suffixes; pin the window to keep it while you play. Press {key} again to update the options.": "Сердце Колодца у Колодца душ: окно показывает место каждого значения в его диапазоне, потому что у свойств этого предмета нет тиров. Кнопка открывает полный список, префиксы и суффиксы; закрепите окно, чтобы оно оставалось во время игры. Нажмите {key} ещё раз, чтобы обновить варианты.",
   "Tiers for: {item}": "Тиры для: {item}",
+  "Tiers": "Тиры",
   "Item not recognised. Hover it and press {check}, then press {read} again.":
     "Предмет не распознан. Наведите на него курсор и нажмите {check}, затем снова {read}.",
   "Item not recognised. Set a Mod check key in Options → Shortcuts, then use it on the item.":
@@ -923,8 +949,12 @@ export const RU: Record<string, string> = {
   "Set {n} in use: swap": "Используется набор {n}: сменить",
   "Both sets count": "Учитываются оба набора",
   "Highlight the most expensive line": "Выделять самую дорогую строку",
+  "Background of the prices": "Фон цен",
+  "Of the column beside the Runeshape window, and of the tiers' at the Well of Souls. It is as see-through as the overlay. Without a colour of your own, it is your theme's.": "Фон столбца рядом с окном рунотворческих узоров и столбца тиров у Колодца душ. Он так же прозрачен, как оверлей. Если цвет не выбран, используется фон темы.",
+  "Your theme's background": "Фон темы",
+  "The column of prices: from an idea and code by Crystilac.": "Столбец цен: по идее и коду Crystilac.",
   "Colour of the highlight": "Цвет выделения",
-  "Its price label is drawn in this colour, so the best reward of a list (tome, stash tab…) shows at a glance.":
+  "Its price is drawn in this colour, so the best reward of a list (tome, stash tab…) shows at a glance.":
     "Её цена выводится этим цветом, чтобы лучшая награда списка (том, вкладка тайника…) была видна сразу.",
   "Rarity searched at first (it can be changed in the price check)":
     "Редкость в начале поиска (её можно сменить в проверке цены)",
@@ -1219,6 +1249,7 @@ export const RU: Record<string, string> = {
     "Ожидание, которого требовал торговый сайт, закончилось: можно искать снова.",
   "Same search as {age} ago: result reused, nothing sent.":
     "Такой же поиск был {age} назад: показан тот же результат, ничего не отправлено.",
+  "{age} ago": "{age} назад",
   "Searched {age} ago.":
     "Поиск выполнен {age} назад.",
   "Sends this search to the trade site again, for the current offers. It counts towards the site's limit.":
@@ -1276,6 +1307,26 @@ export const RU: Record<string, string> = {
   "Waystones": "Путевые камни",
   "Search a modifier…": "Найти свойство…",
   "Only marked": "Только отмеченные",
+  "Colour a waystone's stats by their values": "Выделять цветом показатели путевого камня по их значениям",
+  "Good from": "Хорошо от",
+  "Best from": "Отлично от",
+  "What a waystone shows at its top, such as item rarity, revives or drop chance: in the map check, where a click on a stat opens these same limits, and on the game's tooltip while Alt is held.": "То, что путевой камень показывает сверху: редкость предметов, возрождения, шанс выпадения и другое. В проверке карты, где щелчок по показателю открывает эти же пределы, и в описании предмета в игре, пока удерживается Alt.",
+  "These limits are the active profile's. Good and best: empty or 0, never. Dangerous and brick: an empty box has no limit, both empty is never. When several fit: brick, then dangerous, best, good. The limits set at first are only a starting point: adjust them to your maps.": "Эти пределы относятся к активному профилю. Хорошо и отлично: пусто или 0 — никогда. Опасно и непроходимо: пустое поле — без границы, оба пустые — никогда. Если подходит несколько: непроходимо, затем опасно, отлично, хорошо. Начальные пределы — лишь отправная точка: подстройте их под свои карты.",
+  "Click again to confirm": "Нажмите ещё раз для подтверждения",
+  "Default limits": "Пределы по умолчанию",
+  "Colours, for every profile": "Цвета, для всех профилей",
+  "Good stats": "Хорошие показатели",
+  "Best stats": "Отличные показатели",
+  "Brick": "Непроходимо",
+  "The colours set at first: those of your tier marks on the game's tooltip (Options → Item check), and an orange closer to red for dangerous": "Исходные цвета: как у ваших отметок тиров в описании предмета в игре (Настройки → Проверка предмета), а для «опасно» — оранжевый ближе к красному",
+  "Good and best limits: from an idea and code by Crystilac.": "Пределы «хорошо» и «отлично»: по идее и коду Crystilac.",
+  "From this value (empty or 0: never)": "От этого значения (пусто или 0: никогда)",
+  "Brick for this profile.": "Непроходимо для этого профиля.",
+  "Dangerous for this profile.": "Опасно для этого профиля.",
+  "Best for this profile.": "Отлично для этого профиля.",
+  "Good for this profile.": "Хорошо для этого профиля.",
+  "Click: its limits.": "Щелчок: его пределы.",
+  "Click a waystone's stat above them (revives, item rarity, drop chance…) to turn on its colours and set its limits: good from, best from, and a range for dangerous or brick, such as brick at 0 revives. The same limits are in Options → Map check, by profile, with the colours. With Alt held, the game's own tooltip takes these colours too, when both the name and the value are read for certain.": "Щёлкните по показателю путевого камня над ними (возрождения, редкость предметов, шанс выпадения…), чтобы включить цвета и задать пределы: хорошо от, отлично от и диапазон для опасного или непроходимого, например непроходимо при 0 возрождений. Те же пределы — в Настройки → Проверка карты, для каждого профиля, вместе с цветами. При удержании Alt описание предмета в игре тоже получает эти цвета, если и название, и значение прочитаны точно.",
   "Clear marks": "Снять отметки",
   "Click again to delete": "Нажмите ещё раз, чтобы удалить",
   "Click again to clear": "Нажмите ещё раз, чтобы очистить",
@@ -1315,8 +1366,8 @@ export const RU: Record<string, string> = {
   "Colours on the game's tooltip": "Цвета в описании предмета игры",
   "On by default. Turn it off, or change its colours, its tiers and its delay, in Options → Item check.": "Включено по умолчанию. Отключить или изменить цвета, тиры и задержку можно в «Настройки → Проверка предмета».",
   "Read the screen ({key})": "Прочитать экран ({key})",
-  "For what can't be copied. On the Well of Souls: the tier of each option, for the item shown on screen. On the Runeshape tome: the price of each rune beside its line, until you press a key, click or scroll (10 seconds at most). LazyPoe2 reads the screen with Windows' text recognition only when you press the key, and sends nothing to the game. Turned off, the key goes back to the game.":
-    "Для того, что нельзя скопировать. У Колодца душ: тир каждого варианта для предмета, показанного на экране. В томе рунотворческих узоров: цена каждой руны рядом с её строкой, пока вы не нажмёте клавишу, не щёлкнете или не прокрутите (не дольше 10 секунд). LazyPoe2 читает экран распознаванием текста Windows, только когда вы нажимаете клавишу, и ничего не отправляет в игру. Если функция выключена, клавиша возвращается игре.",
+  "For what can't be copied. On the Well of Souls: the tier of each option, for the item shown on screen. On the Runeshape tome: the price of each rune in a column beside the window, until you press a key, click or scroll (10 seconds at most). LazyPoe2 reads the screen with Windows' text recognition only when you press the key, and sends nothing to the game. Turned off, the key goes back to the game.":
+    "Для того, что нельзя скопировать. У Колодца душ: тир каждого варианта для предмета, показанного на экране. В томе рунотворческих узоров: цена каждой руны в столбце рядом с окном, пока вы не нажмёте клавишу, не щёлкнете или не прокрутите (не дольше 10 секунд). LazyPoe2 читает экран распознаванием текста Windows, только когда вы нажимаете клавишу, и ничего не отправляет в игру. Если функция выключена, клавиша возвращается игре.",
   "Read the screen (experimental)": "Чтение экрана (экспериментально)",
   "For what can't be copied: the tiers of the Well of Souls' options, the prices of the Runeshape tome's runes. Nothing is sent to the game. Turn it on or off in Options → Experimental.":
     "Для того, что нельзя скопировать: тиры вариантов Колодца душ, цены рун в томе рунотворческих узоров. В игру ничего не отправляется. Включается и выключается в «Настройки → Экспериментально».",
@@ -1405,10 +1456,10 @@ export const RU: Record<string, string> = {
   "The item's price on the trade site, with its search editable in the overlay. One slider lowers every minimum at once, down to 50% of the item's values. On a normal or magic item, the item level is ticked at first, and what makes the base exceptional: quality above 20% or an extra socket. A waystone is searched by its tier and what it shows (item rarity, pack size…). A unique is searched among copies in the same Corrupted state as yours at first. An unidentified unique also shows the uniques it can be, each with a button for its price. Click a line of a listing opened with the eye to sort the listings by it, highest or lowest first.": "Цена предмета на торговом сайте; поиск можно изменить прямо в оверлее. Один ползунок снижает сразу все минимумы, вплоть до 50% значений предмета. Для обычного или волшебного предмета сначала отмечен уровень предмета, а также то, что делает основу исключительной: качество выше 20% или лишнее гнездо. Путевой камень ищется по его уровню и тому, что он показывает (редкость предметов, размер групп…). Уникальный предмет сначала ищется среди экземпляров в том же состоянии «Осквернено», что и ваш. Для неопознанного уникального предмета показано и то, каким уникальным он может быть, с кнопкой цены у каждого. Щёлкните по строке лота, открытого кнопкой с глазом, чтобы отсортировать по ней предложения: сначала наибольшие или наименьшие значения.",
   "Opens the item's search on the trade site, in your browser.":
     "Открывает поиск предмета на торговом сайте в браузере.",
-  "A waystone or tablet copied with the mod check: mark its modifiers brick, dangerous or wanted for your build.":
-    "Путевой камень или плитка, скопированные проверкой свойств: отметьте их свойства непроходимыми, опасными или нужными для вашего билда.",
-  "On the Runeshape tome, each rune's price. In your Currency tab, what each stack is worth. At the Well of Souls, the tier of each option, and the whole list of modifiers of Heart of the Well. Experimental: it reads the screen (Windows OCR) and may miss or misread a line.":
-    "В томе рунотворческих узоров — цена каждой руны. На вкладке валюты — стоимость каждой стопки. У Колодца душ — тир каждого варианта и полный список свойств предмета «Сердце Колодца». Экспериментально: читается экран (Windows OCR), строка может быть пропущена или прочитана неверно.",
+  "A waystone or tablet copied with the mod check: mark its modifiers brick, dangerous or wanted for your build. Its own stats, such as item rarity or revives, can be marked by their value (off by default).":
+    "Путевой камень или плитка, скопированные проверкой свойств: отметьте их свойства непроходимыми, опасными или нужными для вашего билда. Его собственные показатели, например редкость предметов или возрождения, можно отмечать по значению (по умолчанию выключено).",
+  "On the Runeshape tome, each rune's price, and what sellers ask for a gem when you click its label. In your Currency tab, what each stack is worth. At the Well of Souls, the tier of each option, and the whole list of modifiers of Heart of the Well. Experimental: it reads the screen (Windows OCR) and may miss or misread a line.":
+    "В томе рунотворческих узоров — цена каждой руны, а по щелчку на метке камня — сколько за него просят продавцы. На вкладке валюты — стоимость каждой стопки. У Колодца душ — тир каждого варианта и полный список свойств предмета «Сердце Колодца». Экспериментально: читается экран (Windows OCR), строка может быть пропущена или прочитана неверно.",
   "Types /hideout in the game chat.": "Набирает /hideout в чате игры.",
   "Set a key in the Options": "Назначьте клавишу в настройках",
   "(no key set)": "(клавиша не назначена)",
@@ -1442,8 +1493,8 @@ export const RU: Record<string, string> = {
     "Настройки → Профили билдов: один профиль на персонажа, у каждого свои отметки карт и правила тиров.",
   "Options → Backup: export your settings, or only your profiles to share them with a friend. Your account name and supporter code are left out unless you choose otherwise.":
     "Настройки → Резервная копия: экспортируйте настройки или только профили, чтобы поделиться ими с другом. Имя аккаунта и код поддержки не включаются, если вы не выберете иное.",
-  "Runeshape tome: open it and press {key}: each reward's price shows beside its line. The prices go as soon as you press a key, click or scroll, and after 10 seconds at most. Press {key} again to read the page again.":
-    "Том рунотворческих узоров: откройте его и нажмите {key}: цена каждой награды появится рядом с её строкой. Цены исчезают, как только вы нажмёте клавишу, щёлкнете или прокрутите, и не позднее чем через 10 секунд. Нажмите {key} ещё раз, чтобы прочитать страницу снова.",
+  "Runeshape tome: open it and press {key}: each reward's price shows in a column beside the window. The prices go as soon as you press a key, click or scroll, and after 10 seconds at most. Press {key} again to read the page again.":
+    "Том рунотворческих узоров: откройте его и нажмите {key}: цена каждой награды появится в столбце рядом с окном. Цены исчезают, как только вы нажмёте клавишу, щёлкнете или прокрутите, и не позднее чем через 10 секунд. Нажмите {key} ещё раз, чтобы прочитать страницу снова.",
   "Currency tab: open it and press {key}: the price of each stack shows in its cell, the tab's total above, for the tab's own slots (not the free ones at the bottom). “?” is an amount that can't be read for certain, “–” a currency without a price: neither is in the total.":
     "Вкладка валюты: откройте её и нажмите {key}: цена каждой стопки появится в её ячейке, а сумма вкладки — выше; считаются собственные ячейки вкладки (не свободные внизу). «?» — количество, которое не удаётся прочитать точно, «–» — валюта без цены: они не входят в сумму.",
   "Well of Souls: hover the item so that its name shows, then press {key}: each option's tier shows. If the item isn't recognised, hover it and press {mod}, then press {key} again.":
@@ -1609,6 +1660,18 @@ export const RU: Record<string, string> = {
   "Nothing to capture.": "Нечего снимать.",
   "Screen capture failed.": "Не удалось снять экран.",
   "Screen capture failed: {error}": "Не удалось снять экран: {error}",
+  "Nothing was copied (is the cursor over an item?). If this happens every time, close the game and Steam (or its launcher) completely, then start them again.": "Ничего не скопировано (курсор точно на предмете?). Если так происходит каждый раз, полностью закройте игру и Steam (или её лаунчер), затем запустите их снова.",
+  "The game runs as administrator and LazyPoe2 doesn't: Windows keeps LazyPoe2's keys from it. Close the game and Steam (or its launcher) completely, then start them again without administrator rights.": "Игра запущена от имени администратора, а LazyPoe2 — нет: Windows не пропускает в игру нажатия LazyPoe2. Полностью закройте игру и Steam (или её лаунчер), затем запустите их снова без прав администратора.",
+  "The clipboard couldn't be read ({error})": "Не удалось прочитать буфер обмена ({error})",
+  "The game copied something that isn't an item's text ({count} characters)": "Игра скопировала не текст предмета (символов: {count})",
+  "Text recognition failed: {error}": "Не удалось распознать текст: {error}",
+  "the trade site answered {status}": "торговый сайт ответил {status}",
+  "the saved login can't be used": "сохранённый вход нельзя использовать",
+  "poe.ninja answered {status}": "poe.ninja ответил {status}",
+  "no prices for this league": "нет цен для этой лиги",
+  "The game's log can't be read: {error}": "Не удалось прочитать журнал игры: {error}",
+  "saved.json can't be read ({error})": "Не удалось прочитать saved.json ({error})",
+  "No file to import.": "Нет файла для импорта.",
   "Turn on the /played button in Options, Chat commands.":
     "Включите кнопку /played в настройках, раздел «Команды чата».",
   "/played is already being sent.": "/played уже отправляется.",
@@ -3007,14 +3070,7 @@ export const RU: Record<string, string> = {
   "Every modifier's tiers are worth points: 100 for T1, 90 for T2, 80 for T3… The item's score is the sum of its modifiers' points, shown at the top of the item with a verdict. Change a modifier's points in its \"pts\" box (the best tier's points, each lower tier 10% less; \"per tier\" to type them one by one, 0 to ignore it).": "Тиры каждого свойства дают очки: 100 за T1, 90 за T2, 80 за T3… Оценка предмета — сумма очков его свойств; она показана вверху предмета вместе с вердиктом. Очки свойства меняются в его поле \"pts\" (очки лучшего тира, каждый тир ниже на 10% меньше; \"за тир\" — чтобы ввести их по одному, 0 — чтобы не учитывать свойство).",
   "A type left out of the gear score gets no score or verdict (flasks and charms would always look bad, for example). Left out by default: uniques (hard to scale), charms, flasks, coins, tablets and relics.": "Тип, исключённый из оценки экипировки, не получает ни оценки, ни вердикта (например, флаконы и обереги всегда выглядели бы плохими). По умолчанию исключены: уникальные предметы (их трудно оценить), обереги, флаконы, монеты, плитки и реликвии.",
   "poe.ninja has no price for named Skill and Support gems. Level 20 gems of a reward list are searched on the trade site after you press the key, 6 at most each time; press it again for the others. A price is kept for an hour.": "У poe.ninja нет цен на именные камни умений и поддержки. Камни 20 уровня из списка наград ищутся на торговом сайте после нажатия клавиши, не более 6 за раз; нажмите её снова для остальных. Цена хранится один час.",
-  "Also search the gems without a level": "Искать также камни без уровня",
-  "\"Skill: …\" and \"Support: …\" lines don't say the gem's level: the price shown is the cheapest one listed, a rough idea only. Each gem takes a search on the trade site, which limits them.": "В строках \"Skill: …\" и \"Support: …\" не указан уровень камня: показана самая низкая цена в продаже, это лишь грубый ориентир. Каждый камень требует поиска на торговом сайте, а он ограничивает число поисков.",
-  "trade site: searching…": "торговый сайт: поиск…",
-  "none listed": "нет в продаже",
-  "press {key} again": "нажмите {key} ещё раз",
-  "trade site limit: {n} s": "лимит торгового сайта: {n} с",
   "search failed": "поиск не удался",
-  "from {price}": "от {price}",
   "{currency} can add": "{currency} может добавить",
   "Your Path of Exile account name, with its # and 4 digits: pathofexile.com shows it at the top left once you're logged in (“Logged in as Name#1234”). Only used on this PC, to show your own items for sale among the prices (marked, never counted): it isn't sent anywhere and nobody sees it.": "Имя вашего аккаунта Path of Exile с символом # и 4 цифрами: pathofexile.com показывает его слева вверху, когда вы вошли (“Logged in as Name#1234”). Используется только на этом ПК, чтобы показывать среди цен ваши собственные предметы в продаже (они отмечены и никогда не учитываются): никуда не отправляется, и никто его не видит.",
   "Any roll:": "Любые значения:",
@@ -3208,7 +3264,7 @@ export const RU: Record<string, string> = {
   "Above {n}%, the usual maximum for this item.": "Выше {n}% — обычного максимума для этого предмета.",
   "This type of item usually has {n} at most.": "У предметов этого типа обычно не больше {n}.",
   "It may come from the corruption.": "Возможно, это результат осквернения.",
-  "No listing passes all of these filters together. Untick or lower one above, then press Search prices.": "Ни одно предложение не проходит все эти фильтры сразу. Выше снимите отметку с одного из них или уменьшите его, затем нажмите «Найти цены».",
+  "No listing passes all of these filters together. Untick or lower one, then press Search prices.": "Ни одно предложение не проходит все эти фильтры сразу. Снимите отметку с одного из них или уменьшите его, затем нажмите «Найти цены».",
   "A normal or magic item you can still craft is searched from its own item level, which decides the modifiers it can get. If it is exceptional (quality above the usual 20%, or more sockets than its type usually has), that quality or number of sockets is ticked too. Untick or change any of them.": "Обычный или волшебный предмет, который ещё можно крафтить, ищется начиная с его собственного уровня предмета: от него зависят возможные свойства. Если предмет исключительный (качество выше обычных 20% или больше гнёзд, чем обычно у этого типа), это качество или число гнёзд тоже отмечено. Любую отметку можно снять или изменить.",
   "Rare, unique, corrupted, mirrored and sanctified items: what is exceptional is marked, not ticked.": "Редкие, уникальные, осквернённые, отражённые и освящённые предметы: на исключительное указывает пометка, но в поиске оно не отмечено.",
   "When nothing is listed, the filters the search used are shown: untick or lower one, then press Search prices. LazyPoe2 doesn't send another search by itself.": "Когда предложений нет, показаны фильтры, с которыми шёл поиск: снимите отметку с одного или уменьшите его, затем нажмите «Найти цены». Сам LazyPoe2 другой поиск не отправляет.",
@@ -3331,11 +3387,11 @@ export const RU: Record<string, string> = {
   "Prefixes full: the item's Fractured one takes a place": "Префиксы заполнены: расколотый на предмете занимает место",
   "Suffixes full: the item's Fractured one takes a place": "Суффиксы заполнены: расколотый на предмете занимает место",
   "Method 1 (experimental): choose the modifiers you want, BIG MOD 1 and 2 first, then Guide me. A list greys out what can't go with the rest of your goal, and says why. It reads the item as it is, says the next step of the chart, why, and what to do if it fails. Open this step prepares its currency and omens; add the result you got, or copy the item again. The goal stays while the item is open, but isn't part of a saved craft.": "Метод 1 (экспериментально): выберите нужные свойства, сначала BIG MOD 1 и 2, затем нажмите «Вести меня». В списках серым показано то, что не сочетается с остальной целью, и сказано почему. Метод смотрит на предмет в его нынешнем виде и говорит следующий шаг схемы, почему он нужен и что делать при неудаче. «Открыть этот шаг» готовит валюту и предзнаменования; добавьте полученный результат или скопируйте предмет ещё раз. Цель остаётся, пока предмет открыт, но не входит в сохранённый крафт.",
-  "No listing matches this item, and no filter above would find more.": "Нет объявлений с таким предметом, и ни один фильтр выше не поможет найти больше.",
-  "No {type} listing matches this item, and no filter above would find more.": "Нет объявлений типа «{type}» с таким предметом, и ни один фильтр выше не поможет найти больше.",
+  "No listing matches this item, and changing the filters would find no more.": "Нет объявлений с таким предметом, и изменение фильтров не поможет найти больше.",
+  "No {type} listing matches this item, and changing the filters would find no more.": "Нет объявлений типа «{type}» с таким предметом, и изменение фильтров не поможет найти больше.",
   "Another listing type may find sellers: Options → Price check.": "Другой тип объявлений может найти продавцов: «Настройки → Проверка цены».",
   "Advanced Trading can look for other levels, qualities and sockets of this gem.": "Расширенная торговля может искать этот камень с другими уровнями, качеством и гнёздами.",
-  "This gem is traded at the game's Currency Exchange, which the trade site doesn't list. The poe.ninja price above comes from there.": "Этот камень продаётся на игровой бирже (Currency Exchange), которой нет на торговом сайте. Цена poe.ninja выше взята оттуда.",
+  "This gem is traded at the game's Currency Exchange, which the trade site doesn't list. The poe.ninja price shown comes from there.": "Этот камень продаётся на игровой бирже (Currency Exchange), которой нет на торговом сайте. Показанная цена poe.ninja взята оттуда.",
   "Lineage Support Gems: their poe.ninja price shows at the top, with its league, whatever the trade site finds. They are traded at the game's Currency Exchange, which the trade site doesn't list. A gem without any price says so.": "Династические камни поддержки: их цена на poe.ninja показана вверху вместе с лигой, что бы ни нашёл торговый сайт. Ими торгуют на игровой бирже (Currency Exchange), которой нет на торговом сайте. Если цены нет вовсе, об этом сказано.",
   "Corrupted, Mirrored, Sanctified, Fractured, under More filters: press one to keep only these items, once more to leave them out. A unique starts on its own Corrupted state: a corrupted one is searched among corrupted copies, any other among uncorrupted ones. Your choice stays until you price another item. To start uniques on every copy: Options → Price check.": "Осквернённый, отражённый, освящённый, расколотый (кнопка «Ещё фильтры»): нажмите один раз, чтобы оставить только такие предметы, и ещё раз, чтобы их исключить. Уникальный предмет сразу ищется по своему состоянию: осквернённый — среди осквернённых, любой другой — среди неосквернённых. Ваш выбор действует до следующего предмета. Чтобы сразу искать все экземпляры: «Настройки → Проверка цены».",
   "The item's sockets have their own rows too, unticked at first. The copy doesn't say if one holds a Socket-Bound augment: the total counts those, Augmentable Sockets doesn't. The total is ticked when the item has more sockets than its type usually has.": "У гнёзд предмета тоже есть свои строки, сначала не отмеченные. В копии не указано, есть ли в гнезде привязанный к нему усилитель: общее число их учитывает, «Гнёзда для усилителей» — нет. Общее число отмечено, если гнёзд больше, чем обычно бывает у этого типа.",

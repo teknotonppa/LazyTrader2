@@ -1,0 +1,58 @@
+/*
+ * The "stained-slate" theme: the stone of slate.css, with Stained glass's colours. Variables, so that both
+ * themes keep one set of rules, and the glass of the headers, which has no frame here; its plain colours are
+ * those of theme.css.
+ */
+:root[data-theme="stained-slate"] {
+  /* The lines between the parts are lead, not gold; what is chosen is lit in white. */
+  --rule: #6b7090;
+  --rule-lit: #ffffff;
+  --corners: none;
+
+  /* What a modifier is: its coloured glass, set in the stone. Dark enough for every text. */
+  --defence-cut: rgb(56 38 15 / calc(0.86 * var(--glass)));
+  --implicit-cut: rgb(17 48 31 / calc(0.86 * var(--glass)));
+  --prefix-cut: rgb(23 36 68 / calc(0.86 * var(--glass)));
+  --suffix-cut: rgb(58 22 43 / calc(0.86 * var(--glass)));
+
+  --stone-wash: rgb(58 62 82 / calc(0.72 * var(--glass)));
+  --stone-wash-hover: rgb(81 86 111 / calc(0.78 * var(--glass)));
+  --main-plate: linear-gradient(var(--main1), var(--main2) 60%, rgb(232 178 44 / var(--ink-glass)));
+  --main-rim: #ffc93f55;
+  --danger-wash: rgb(70 50 9 / calc(0.8 * var(--glass)));
+  --wanted-wash: rgb(20 73 47 / calc(0.8 * var(--glass)));
+
+  /* The glass of the headers has no frame: it follows the corner of the window and fades into the stone, which
+     shows under it, towards the name and towards the bottom. */
+  :is(.item-head, .titlebar)::after {
+    inset: 0 0 0 auto; width: min(100%, calc(var(--actions-room, 13.5em) * 1.5 + 2em)); border-radius: 0 12px 0 0; box-shadow: none;
+    background: linear-gradient(270deg, #0000 40%, #0006), var(--head-art) 100% 60% / cover no-repeat;
+    -webkit-mask: linear-gradient(90deg, #0000, #0003 22%, #000c 58%, #000 78%), linear-gradient(#000 38%, #000a 66%, #0000 98%);
+    -webkit-mask-composite: source-in;
+  }
+  .panel .item-head::after { inset: calc(3px - 0.4em) calc(3px - 0.4em) 0 auto; }
+
+  /* So does the colour of the header, whatever gives it: towards the bottom, with no line where it ends. What
+     scrolls under it is cut off there (hidden-beneath.ts), so no slab has to cover it. */
+  :is(.item-head, .titlebar) { background: none; }
+  :is(.item-head, .titlebar)::before { content: ""; position: absolute; z-index: -2; pointer-events: none; inset: 0; border-radius: inherit; }
+  :is(.item-head, .titlebar)::before, .panel .item-head::before, .panel.see-through .item-head::before {
+    background: var(--head-shade);
+    -webkit-mask: linear-gradient(#000 34%, #000c 55%, #0006 78%, #0002 92%, #0000);
+  }
+
+  [data-role] { --tab-wash: var(--role); }
+  /* Once it matters, its glass is lit. */
+  :is(.glass-row.lit, .stat-row.on, .mod-pick.changed) { --lit-plate: linear-gradient(rgb(255 255 255 / 9%), rgb(255 255 255 / 0%) 55%), var(--lit); }
+  .mod.ruled { --lit-plate: var(--prefix); }
+
+  /* A listing's score: its colour fills it, hollow for a weak one, and washes over the start of its line. */
+  .listings tr > td.score { background: linear-gradient(#ffffff2e, #fff0 45%, #0000001f), var(--verdict, var(--muted)); color: var(--sel-ink); box-shadow: inset 0 1px 0 #ffffff80, inset 0 -2px 1px #0005, 0 0 0 1px #050606; }
+  .listings tr.dim > td.score { background: rgb(13 14 15 / calc(0.902 * var(--glass))); color: var(--verdict); box-shadow: inset 0 0 0 2px var(--verdict); }
+  .listings tr[style*="--verdict-rgb"] { background: linear-gradient(90deg, rgb(var(--verdict-rgb) / calc(0.5 * var(--glass))), rgb(var(--verdict-rgb) / 0%) 75%); }
+  .listings tr.high { background: linear-gradient(90deg, rgb(var(--verdict-rgb) / calc(0.8 * var(--glass))), rgb(var(--verdict-rgb) / calc(0.14 * var(--glass)))); }
+
+  /* A map's verdict: as lit as in Stained glass. */
+  .banner.danger { background: var(--defence-lit); }
+  .banner.safe { background: var(--implicit-lit); }
+}

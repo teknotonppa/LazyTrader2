@@ -298,7 +298,10 @@ export function currentModTiers(item: ParsedItem, data: ModData): (ModTier[] | u
   const baseName = findBaseName(item, data);
   const pool = baseName ? modPool(baseName, data) : [];
   return item.mods.map((mod) => {
-    const def = pool.find((d) => d.kind === mod.kind && d.name === mod.name);
+    // Some names are shared ("Fecund" on a belt: Life, or Flask charges): the one with the copy's ranges.
+    const named = pool.filter((d) => d.kind === mod.kind && d.name === mod.name);
+    const ranges = rangesOf(mod.lines.join("\n")).join();
+    const def = named.find((d) => rangesOf(d.text).join() === ranges) ?? named[0];
     if (!def) return undefined;
     const family = pool.filter((d) => d.kind === def.kind && d.type === def.type).sort((a, b) => b.level - a.level);
     return familyTiers(family, weightOf(baseName!, data));

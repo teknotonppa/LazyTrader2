@@ -321,7 +321,7 @@ function quotedReward(name: string): GemReward | undefined {
   return gem ? { level: Number(level), name: gem } : gemReward(name);
 }
 /** Letters only, those the OCR takes for one another made the same. */
-const gemLetters = (name: string) => nameShape(name).replace(/ /g, "").replace(/l/g, "i");
+export const gemLetters = (name: string) => nameShape(name).replace(/ /g, "").replace(/l/g, "i");
 /** This price is that very gem's, at that very level: no near name, as "II" is not "I". */
 function isGemQuote(gem: GemReward, name: string): boolean {
   const quoted = quotedReward(name);

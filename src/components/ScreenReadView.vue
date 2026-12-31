@@ -66,7 +66,7 @@ onMounted(() => nextTick(() => emit("layout")));
       ><template v-if="message.kind === 'item' && checked?.name && !read.target.unique"> · {{ checked.name }}</template
       ><template v-if="message.kind === 'item' && checked?.itemLevel"> · ilvl {{ checked.itemLevel }}</template>
     </p>
-    <p v-if="error" class="error note-bad">{{ error }}</p>
+    <p v-if="error" class="error note-bad">{{ t(error) }}</p>
 
     <ul v-if="matches.length" class="found">
       <li v-for="(m, i) in matches" :key="i">

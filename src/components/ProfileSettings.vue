@@ -5,7 +5,8 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getSettings, type MapCheck, type MapProfile, type Settings } from "../settings";
 import { editMapCheck, newProfileId } from "../profiles";
-import { activeProfile, withProfile } from "../item/map-check";
+import { activeProfile, markCount, withProfile } from "../item/map-check";
+import { statMarkCount } from "../item/waystone-stats";
 import { NO_RULES } from "../item/item-rules";
 import { t } from "../i18n";
 
@@ -17,7 +18,7 @@ let disarm: number | undefined;
 const check = computed(() => settings.value!.mapCheck);
 const profile = computed(() => activeProfile(check.value));
 const summary = (p: MapProfile) => {
-  const marks = (p.brick?.length ?? 0) + p.danger.length + p.wanted.length;
+  const marks = markCount(p) + statMarkCount(p);
   return t("{marks} map marks · {rules} item rules", { marks, rules: p.items?.rules.length ?? 0 });
 };
 
@@ -30,7 +31,7 @@ function addProfile(copy: boolean) {
   const p = profile.value;
   const id = newProfileId(check.value);
   const fresh: MapProfile = copy
-    ? { id, name, brick: [...(p.brick ?? [])], danger: [...p.danger], wanted: [...p.wanted], items: { ...(p.items ?? NO_RULES), rules: [...(p.items?.rules ?? [])] } }
+    ? { id, name, brick: [...(p.brick ?? [])], danger: [...p.danger], wanted: [...p.wanted], items: { ...(p.items ?? NO_RULES), rules: [...(p.items?.rules ?? [])] }, ...(p.stats && { stats: { ...p.stats } }) }
     : { id, name, brick: [], danger: [], wanted: [], items: { ...NO_RULES, rules: [] } };
   save({ ...check.value, profiles: [...check.value.profiles, fresh], active: check.value.profiles.length });
 }

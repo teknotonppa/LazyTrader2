@@ -395,6 +395,54 @@ pub struct MapCheck {
     /// The profile used (index in `profiles`).
     pub active: usize,
     pub profiles: Vec<MapProfile>,
+    pub stats: WaystoneStats,
+}
+
+/// What a waystone shows at its top, marked by its value: the limits are in each profile, this is for all of them.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WaystoneStats {
+    pub enabled: bool,
+    pub colors: StatColors,
+}
+
+/// The colours chosen for these marks ("#rrggbb"). None: that of the tier marks on the game's tooltip.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatColors {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub good: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub best: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub danger: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brick: Option<String>,
+}
+
+/// The marks of one waystone stat. Good and best: from this value, 0 for never, None for the limit it has at first
+/// (src/item/waystone-stats.ts).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatMarks {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub good: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub best: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub danger: Option<StatRange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brick: Option<StatRange>,
+}
+
+/// From a value to another; None: no limit.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatRange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<f64>,
 }
 
 /// One build's marks: modifier texts with "#" for numbers ("monsters deal #% of damage as extra fire").
@@ -410,6 +458,9 @@ pub struct MapProfile {
     pub wanted: Vec<String>,
     /// Item check: the tiers wanted on each modifier family.
     pub items: ItemRules,
+    /// Marks of what a waystone shows at its top, by stat; only those changed.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub stats: std::collections::BTreeMap<String, StatMarks>,
 }
 
 /// Item check rules: "global" (one rule per modifier), "exceptions" (global, and some by item
@@ -651,13 +702,13 @@ impl Default for ItemCheck {
 
 impl Default for MapProfile {
     fn default() -> Self {
-        Self { id: 0, name: "Default".into(), brick: Vec::new(), danger: Vec::new(), wanted: Vec::new(), items: ItemRules::default() }
+        Self { id: 0, name: "Default".into(), brick: Vec::new(), danger: Vec::new(), wanted: Vec::new(), items: ItemRules::default(), stats: Default::default() }
     }
 }
 
 impl Default for MapCheck {
     fn default() -> Self {
-        Self { enabled: true, active: 0, profiles: vec![MapProfile { id: 1, ..Default::default() }] }
+        Self { enabled: true, active: 0, profiles: vec![MapProfile { id: 1, ..Default::default() }], stats: WaystoneStats::default() }
     }
 }
 
@@ -684,6 +735,8 @@ struct ProfileEdit {
     danger: MarkEdit,
     wanted: MarkEdit,
     mode: Option<String>,
+    /// The waystone stats whose marks changed, whole; None: back to those it had at first.
+    stats: std::collections::BTreeMap<String, Option<StatMarks>>,
     /// Rules added or changed, whole.
     rules: Vec<ItemRule>,
     /// Rules removed: modifier and item type.
@@ -713,6 +766,12 @@ impl MapProfile {
                 }
                 [&mut self.brick, &mut self.danger, &mut self.wanted][which].push(key);
             }
+        }
+        for (stat, marks) in edit.stats {
+            match marks {
+                Some(marks) => self.stats.insert(stat, marks),
+                None => self.stats.remove(&stat),
+            };
         }
         if let Some(mode) = edit.mode {
             self.items.mode = mode;
@@ -826,6 +885,9 @@ impl Default for TradeSettings {
     }
 }
 
+/// The theme of a new install, and of settings with none or an unknown one. Same as DEFAULT_THEME in src/theme.ts.
+const DEFAULT_THEME: &str = "stained-slate";
+
 /// Currencies ticked by default on each new item: the basic crafting orbs that only add (no Chaos Orb).
 pub const BASIC_CURRENCIES: [&str; 5] = ["transmute", "aug", "regal", "alch", "exalted"];
 
@@ -838,6 +900,9 @@ pub struct Settings {
     /// Amethyst was the default until 0.3.38: moved to Stained glass once, after which a choice of it stays.
     #[serde(default)]
     pub glass_migrated: bool,
+    /// Stained glass was the default until 0.3.62: moved to Stained slate once, after which a choice of it stays.
+    #[serde(default)]
+    pub slate_migrated: bool,
     /// User text, stored locally without interpretation. Never included in diagnostics.
     pub notepad: Vec<String>,
     pub note_details: Vec<crate::note_overlay::NoteDetails>,
@@ -858,11 +923,11 @@ pub struct Settings {
     pub screen_read_follow: bool,
     /// Seconds between two reads of that list while its labels are shown.
     pub screen_read_interval: f64,
-    /// Reward gems without a level searched on the trade site too, not only the level 20 ones (LazyTrader 2).
-    pub screen_read_plain_gems: bool,
     /// The most expensive line's price label stands out, in this colour ("#rrggbb").
     pub screen_read_best: bool,
     pub screen_read_best_color: String,
+    /// The background of the column of prices ("#rrggbb"); empty: the theme's.
+    pub screen_read_column_color: String,
     /// Tier marks coloured on the game's own tooltip while Alt is held (alt_marks.rs). On by default.
     pub tooltip_marks: TooltipMarks,
     /// The game's languages whose "never tried in the game" notice about these colours was shown and closed.
@@ -929,9 +994,10 @@ pub struct SupporterCode {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: "glass".into(),
+            theme: DEFAULT_THEME.into(),
             theme_migrated: true,
             glass_migrated: true,
+            slate_migrated: true,
             notepad: Vec::new(),
             note_details: Vec::new(),
             shortcuts: Shortcuts::default(),
@@ -943,9 +1009,9 @@ impl Default for Settings {
             screen_read: true,
             screen_read_follow: true,
             screen_read_interval: 2.0,
-            screen_read_plain_gems: false,
             screen_read_best: true,
             screen_read_best_color: "#2fd6a6".into(),
+            screen_read_column_color: String::new(),
             tooltip_marks: TooltipMarks::default(),
             tooltip_notices: Vec::new(),
             text_colors: TextColors::default(),
@@ -1111,16 +1177,19 @@ impl Settings {
         }
     }
 
-    /// True when something changed. Minimal can only be a choice: it stays. So do the user's colours.
-    fn migrate_theme(&mut self) -> bool {
-        let known = matches!(self.theme.as_str(), "glass" | "slate" | "amethyst" | "minimal");
-        let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated);
-        if !self.theme_migrated || !known || (!self.glass_migrated && self.theme == "amethyst") {
-            self.theme = "glass".into();
+    /// True when something changed. Slate, Amethyst (since 0.3.39) and Minimal can only be a choice: they
+    /// stay. So do the user's colours. Also run on imported settings.
+    pub fn migrate_theme(&mut self) -> bool {
+        let known = matches!(self.theme.as_str(), "glass" | "stained-slate" | "slate" | "amethyst" | "minimal");
+        let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated, self.slate_migrated);
+        let former_default = (!self.glass_migrated && self.theme == "amethyst") || (!self.slate_migrated && self.theme == "glass");
+        if !self.theme_migrated || !known || former_default {
+            self.theme = DEFAULT_THEME.into();
         }
         self.theme_migrated = true;
         self.glass_migrated = true;
-        before != (self.theme.clone(), true, true)
+        self.slate_migrated = true;
+        before != (self.theme.clone(), true, true, true)
     }
 }
 
@@ -1571,6 +1640,27 @@ mod update_tests {
         }
     }
 
+    #[test]
+    fn a_waystones_marks_are_the_profiles_and_its_colours_everyones() {
+        // Settings from before they existed: nothing on, nothing more written in a profile.
+        let old = json!({"mapCheck": {"profiles": [{"id": 1, "name": "A", "danger": ["d"]}, {"id": 2, "name": "B"}]}});
+        let mut s: Settings = serde_json::from_value(old).unwrap();
+        assert_eq!(s.map_check.stats, WaystoneStats::default());
+        assert!(!s.map_check.stats.enabled && serde_json::to_value(&s.map_check.profiles[0]).unwrap().get("stats").is_none());
+        let stat = |s: &Settings, p: usize| serde_json::to_value(&s.map_check.profiles[p].stats).unwrap();
+        apply_changes(&mut s, json!({"mapCheck": {"stats": {"enabled": true, "colors": {"best": "#112233"}}, "profileEdits": {"edit": [
+            {"id": 1, "stats": {"dropChance": {"good": 60, "best": 0}, "revives": {"brick": {"to": 0}}}}]}}})).unwrap();
+        // Another window, another stat.
+        apply_changes(&mut s, json!({"mapCheck": {"profileEdits": {"edit": [{"id": 1, "stats": {"packSize": {"danger": {"from": 30}}}}]}}})).unwrap();
+        assert_eq!(stat(&s, 0), json!({"dropChance": {"good": 60.0, "best": 0.0}, "packSize": {"danger": {"from": 30.0}}, "revives": {"brick": {"to": 0.0}}}));
+        assert_eq!((stat(&s, 1), s.map_check.profiles[0].danger.as_slice()), (json!({}), &["d".to_string()][..]));
+        // Written and read back whole; then a stat, and a colour, as they were at first.
+        let mut again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!((stat(&again, 0), &again.map_check.stats), (stat(&s, 0), &s.map_check.stats));
+        apply_changes(&mut again, json!({"mapCheck": {"stats": {"colors": {"best": null}}, "profileEdits": {"edit": [{"id": 1, "stats": {"dropChance": null, "packSize": null}}]}}})).unwrap();
+        assert_eq!((stat(&again, 0), again.map_check.stats), (json!({"revives": {"brick": {"to": 0.0}}}), WaystoneStats { enabled: true, ..Default::default() }));
+    }
+
     /// Implicits: written only once marked, so that the rules from before stay as they were, and read back whole.
     #[test]
     fn implicit_marks_change_nothing_in_the_other_rules() {
@@ -1749,7 +1839,7 @@ mod update_tests {
         fs::create_dir_all(path.with_extension("json.tmp")).unwrap();
         fs::write(&path, old).unwrap();
         let s = read_settings(&path).unwrap();
-        assert_eq!((s.theme.as_str(), s.language.as_str(), s.notepad), ("glass", "fr", vec!["Keep".to_string()]));
+        assert_eq!((s.theme.as_str(), s.language.as_str(), s.notepad), ("stained-slate", "fr", vec!["Keep".to_string()]));
         assert_eq!(fs::read_to_string(&path).unwrap(), old);
         // Written once it can be.
         fs::remove_dir(path.with_extension("json.tmp")).unwrap();
@@ -1811,34 +1901,51 @@ mod theme_tests {
         for old in ["original", "obsidian", "minimal", "future"] {
             let mut settings: Settings = serde_json::from_value(serde_json::json!({"theme":old,"notepad":["Keep"]})).unwrap();
             settings.migrate_theme();
-            assert_eq!(settings.theme, "glass");
-            assert!(settings.theme_migrated && settings.glass_migrated);
+            assert_eq!(settings.theme, "stained-slate");
+            assert!(settings.theme_migrated && settings.glass_migrated && settings.slate_migrated);
             settings.theme = "minimal".into();
             let mut saved: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
             saved.migrate_theme();
             assert_eq!(saved.theme, "minimal");
             assert_eq!(saved.notepad, vec!["Keep"]);
-            // The sober theme: kept like any other choice.
-            saved.theme = "slate".into();
-            assert!(!saved.migrate_theme());
-            assert_eq!(saved.theme, "slate");
+            // Kept like any other choice, Stained glass included.
+            for theme in ["slate", "glass"] {
+                saved.theme = theme.into();
+                assert!(!saved.migrate_theme());
+                assert_eq!(saved.theme, theme);
+            }
             saved.theme = "invalid".into();
             saved.migrate_theme();
-            assert_eq!(saved.theme, "glass");
+            assert_eq!(saved.theme, "stained-slate");
         }
     }
     #[test]
-    fn the_former_default_becomes_glass_once_and_every_choice_and_colour_stays() {
+    fn the_former_defaults_become_stained_slate_once_and_every_choice_and_colour_stays() {
         let colours = serde_json::json!({"currentMods":"#ff00aa","possibleMods":"#112233","canRoll":"#445566","destructive":"#778899","priceBars":"#abcdef"});
         let old = |theme: &str| -> Settings { serde_json::from_value(serde_json::json!({"theme":theme,"themeMigrated":true,"textColors":colours})).unwrap() };
-        let mut settings = old("amethyst");
-        assert!(settings.migrate_theme());
-        assert_eq!(settings.theme, "glass");
-        assert_eq!(serde_json::to_value(&settings).unwrap()["textColors"], colours);
-        // Chosen again since: kept.
-        settings.theme = "amethyst".into();
-        assert!(!settings.migrate_theme());
-        assert_eq!(settings.theme, "amethyst");
+        // From before 0.3.39, where Amethyst was the default; and from 0.3.39 to 0.3.62, where Stained glass was.
+        for (theme, glass_migrated) in [("amethyst", false), ("glass", false), ("glass", true)] {
+            let mut settings = old(theme);
+            settings.glass_migrated = glass_migrated;
+            assert!(settings.migrate_theme());
+            assert_eq!(settings.theme, "stained-slate");
+            assert_eq!(serde_json::to_value(&settings).unwrap()["textColors"], colours);
+            // Chosen again since: kept, at every start.
+            settings.theme = theme.into();
+            for _ in 0..2 {
+                settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+                assert!(!settings.migrate_theme());
+                assert_eq!(settings.theme, theme);
+            }
+        }
+        // The other themes of 0.3.62: only the marker is written.
+        for theme in ["slate", "amethyst", "minimal", "stained-slate"] {
+            let mut settings = old(theme);
+            settings.glass_migrated = true;
+            assert!(settings.migrate_theme());
+            assert_eq!(settings.theme, theme);
+            assert!(!settings.migrate_theme());
+        }
         let mut minimal = old("minimal");
         assert!(minimal.migrate_theme());
         assert_eq!(minimal.theme, "minimal");
@@ -1846,14 +1953,17 @@ mod theme_tests {
     }
     #[test]
     fn theme_defaults_and_round_trips_without_losing_other_settings() {
+        // A new install: nothing to move.
+        assert_eq!(Settings::default().theme, "stained-slate");
+        assert!(!Settings::default().migrate_theme());
         let mut settings: Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(settings.theme, "glass");
+        assert_eq!(settings.theme, "stained-slate");
         settings.theme = "minimal".into();
         settings.notepad = vec!["Retain my notes".into()];
         let restored: Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
         assert_eq!(restored.theme, "minimal");
         assert_eq!(restored.notepad, settings.notepad);
-        // Future values remain readable; frontend normalization selects Original.
+        // Future values remain readable; frontend normalization selects the default.
         let unknown: Settings = serde_json::from_str(r#"{"theme":"future"}"#).unwrap();
         assert_eq!(unknown.theme, "future");
     }

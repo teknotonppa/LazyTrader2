@@ -287,6 +287,11 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
             _ => None,
         };
         let injected = info.flags & LLMHF_INJECTED != 0;
+        // On a button among the price labels: for it alone, not for the game nor a shortcut.
+        if !injected && msg == WM_LBUTTONDOWN && crate::labels::press(app, info.pt.x, info.pt.y) {
+            SWALLOW_UP.fetch_or(mouse_bit("MouseLeft"), Ordering::SeqCst);
+            return LRESULT(1);
+        }
         if !injected && (button.is_some() || matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL)) {
             crate::alt_marks::cancel(crate::alt_marks::End::Mouse);
         }

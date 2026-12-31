@@ -5,7 +5,7 @@ use tauri::AppHandle;
 use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
 use windows::core::{HSTRING, w};
 
-use crate::{log, settings, supporter, win};
+use crate::{alt_marks, item_copy, log, settings, supporter, win};
 
 /// A string value under HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion.
 fn windows_value(name: &str) -> Option<String> {
@@ -55,6 +55,13 @@ pub fn summary(app: &AppHandle) -> String {
         format!("LazyPoe2 {}", app.package_info().version),
         format!("System: {}", windows_version()),
         format!("Game window: {game}"),
+        {
+            let rights = win::Rights::now();
+            let game = if win::find_game_window().is_some() { win::Rights::name(rights.game) } else { "not running" };
+            format!("Rights: LazyPoe2 = {}, game = {game}", win::Rights::name(rights.own))
+        },
+        format!("Last item copy: {}", item_copy::last_copy()),
+        format!("Colours on the game's tooltip (Alt): {}", alt_marks::state(&s)),
         format!(
             "Shortcuts: mod check = {}, stays open = {}, screen read = {}, price check = {}, trade site = {}, compare = {}, keep open = {}, close = {}",
             shortcuts.mod_check.label,

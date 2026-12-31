@@ -90,12 +90,35 @@ export interface MapProfile {
   wanted: string[];
   /** Item check: tiers wanted by modifier family. Missing in settings saved before it existed. */
   items?: ItemRules;
+  /** Marks of what a waystone shows at its top, by stat; one missing has the limits it had at first. */
+  stats?: Partial<Record<import("./item/waystone-stats").WaystoneStat, StatMarks>>;
 }
 export interface MapCheck {
   enabled: boolean;
   /** Index of the profile used. */
   active: number;
   profiles: MapProfile[];
+  /** Missing in settings saved before it existed. */
+  stats?: WaystoneStats;
+}
+/** What a waystone shows at its top, marked by its value: the limits are in each profile, this is for all of them. */
+export interface WaystoneStats {
+  enabled: boolean;
+  colors?: StatColors;
+}
+/** The colours chosen for these marks ("#rrggbb"); one missing: that of the tier marks (waystone-stats.ts). */
+export type StatColors = Partial<Record<import("./item/waystone-stats").StatMark, string>>;
+/** From a value to another; an end missing: no limit. */
+export interface StatRange {
+  from?: number | null;
+  to?: number | null;
+}
+/** The marks of one stat. Good and best: from this value, 0 for never, missing for the limit it has at first. */
+export interface StatMarks {
+  good?: number | null;
+  best?: number | null;
+  danger?: StatRange | null;
+  brick?: StatRange | null;
 }
 
 /** Where the overlay shows a colour: its title bar, its border, or nowhere. */
@@ -119,6 +142,8 @@ export interface Settings {
   themeMigrated: boolean;
   /** The former default look was moved to Stained Glass, once (settings.rs). */
   glassMigrated: boolean;
+  /** Stained Glass, the former default, was moved to Stained slate, once (settings.rs). */
+  slateMigrated: boolean;
   notepad: string[];
   noteDetails: import("./note-details").NoteDetails[];
   shortcuts: {
@@ -220,10 +245,10 @@ export interface Settings {
   /** Seconds between two reads of that list while its labels are shown. */
   screenReadInterval: number;
   /** The most expensive line's price label stands out, in this colour ("#rrggbb"). */
-  /** Reward gems without a level searched on the trade site too, not only the level 20 ones (LazyTrader 2). */
-  screenReadPlainGems: boolean;
   screenReadBest: boolean;
   screenReadBestColor: string;
+  /** The background of the column of prices ("#rrggbb"); empty: the theme's. */
+  screenReadColumnColor: string;
   /** Tier marks coloured on the game's own tooltip while Alt is held; on by default. */
   tooltipMarks: { enabled: boolean; delayMs: number } & import("./item/tooltip-marks").TooltipColors;
   /** The game's languages whose "couldn't be tested" notice about these colours was shown and closed. */
@@ -304,6 +329,8 @@ export interface ProfileEdit {
   danger?: MarkEdit;
   wanted?: MarkEdit;
   mode?: ItemRules["mode"];
+  /** The waystone stats whose marks changed, whole; null: back to the limits it had at first. */
+  stats?: Record<string, StatMarks | null>;
   /** Rules added or changed, whole; removed: modifier and item type. */
   rules?: ItemRules["rules"];
   removeRules?: [type: string, itemClass: string][];

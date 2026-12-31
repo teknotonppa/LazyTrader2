@@ -250,9 +250,10 @@ const settings = {
   },
   hotCorner: { enabled: true, corner: "topRight", delayMs: 2000, inGame: true },
   overlay: { scale: Number(params.get("scale") ?? 1), position: null, opacity: Number(params.get("opacity") ?? 0.96), hiddenSections: (params.get("hide") ?? "").split(",").filter(Boolean), twoColumns: params.get("columns") !== "1", currencyBar: params.get("currencies") !== "0", pinnedStays: true, strikeRemoved: params.get("strike") !== "0" },
-  theme: params.get("theme") ?? "glass",
+  theme: params.get("theme") ?? "stained-slate",
   themeMigrated: true,
   glassMigrated: true,
+  slateMigrated: true,
   rarityMigrated: true,
   language: params.get("lang") ?? "en",
   showChances: true,
@@ -287,6 +288,7 @@ const settings = {
       }
     : {},
   // &rules=1: item rules on the gloves' fire resistance (low) and life hybrid (good).
+  // &marks=1&stats=1: a waystone's stats marked by their value too.
   mapCheck: params.get("rules")
     ? {
         enabled: true,
@@ -310,7 +312,7 @@ const settings = {
         ],
       }
     : params.get("marks")
-    ? { enabled: true, active: 0, profiles: [{ name: "Ranger", brick: ["monsters deal #% of damage as extra fire"], danger: ["players are periodically cursed with elemental weakness"], wanted: ["#% increased monster damage"] }, { name: "Witch", danger: [], wanted: [] }] }
+    ? { enabled: true, active: 0, profiles: [{ name: "Ranger", brick: ["monsters deal #% of damage as extra fire"], danger: ["players are periodically cursed with elemental weakness"], wanted: ["#% increased monster damage"], ...(params.get("stats") && { stats: { revives: { brick: { to: 0 } }, itemRarity: { good: 10, best: 40 }, packSize: { good: 15, best: 21 }, dropChance: { good: 70, best: 100 }, monsterRarity: { danger: { from: 60 } } } }) }, { name: "Witch", danger: [], wanted: [] }], stats: { enabled: !!params.get("stats") } }
     : { enabled: true, active: 0, profiles: [{ name: "Default", danger: [], wanted: [] }] },
   // &expedition=1: a tier and a text changed, an entry deleted, one added.
   expedition: (params.get("expedition")
@@ -320,7 +322,8 @@ const settings = {
   screenReadFollow: true,
   screenReadInterval: 2,
   screenReadBest: true,
-  screenReadBestColor: "#2fd6a6",
+  screenReadBestColor: params.get("best") ?? "#2fd6a6",
+  screenReadColumnColor: params.get("column") ?? "",
   tooltipMarks: { enabled: true, delayMs: 50, tierLabels: true, tiers: [1, 2], tierColor: "#ffc53d", good: "#8fd6a8", fair: "#f0a65a", low: "#ff7a6b" },
   tooltipNotices: [],
   // &colors=dark: a user's own colours, hard to read on the panes (they are lightened where they are drawn).
@@ -538,6 +541,11 @@ mockIPC(
         return stashPixels;
       case "show_labels":
         return emit("labels", args);
+      // Its options are read once here; the column goes where the window usually ends.
+      case "well_options": {
+        const { left, top, right, bottom, height } = (args as { options: Record<"left" | "top" | "right" | "bottom" | "height", number> }).options;
+        return { reads: [], area: [left, top, right, bottom], side: right + Math.round(height / 2) };
+      }
       case "overlay_room":
         return { width: Number(params.get("maxw") ?? 4000), height: Number(params.get("maxh") ?? 4000) };
       case "take_pending_crash":
@@ -630,7 +638,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   }
   // &screen=well|options|none: a screen read at the Well of Souls (Cavalry Boots), its labels over
   // the page: with the item's tooltip, with the options only (item=none: not recognised), with
-  // nothing readable (the panel).
+  // nothing readable (the panel). &screen=runeshape: the Runeshape window's gems, at the places of a real
+  // 1440 px high screen (&gamescale=1.5: of a higher one); a click on a label stands for the mouse hook's.
   const screen = params.get("screen");
   if (screen) {
     createApp(LabelsView).mount(document.body.appendChild(document.createElement("div")));
@@ -638,7 +647,15 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const at = (text: string, x: number, y: number, width: number) => ({ text, x, y, width, height: 28 });
     const tooltip = [at("CAVALRY BOOTS", 1270, 20, 296), at("BOOTS", 1370, 93, 98), at("EVASION RATING: 233", 1246, 138, 345), at("TAKE THIS ITEM TO THE WELL OF SOULS TO REVEAL THE DESECRATED MODIFIER", 797, 570, 1240)];
     const options = [at("42% INCREASED EVASION RATING", 380, 1003, 532), at("+153 TO EVASION RATING", 444, 1165, 405), at("41% INCREASED EVASION RATING", 380, 1303, 532), at("+98 TO STUN THRESHOLD", 444, 1348, 404)];
-    const lines = screen === "none" ? [at("Inventory", 20, 20, 90)] : [...(screen === "well" ? tooltip : []), ...options];
+    const scale = Number(params.get("gamescale") ?? 1);
+    const reward = (text: string, y: number, width: number) => ({ text, x: (671 - width) * scale, y: (y - 13) * scale, width: width * scale, height: 27 * scale });
+    const rewards = [reward("Skill Level 20: Skyfall", 163, 233), reward("Skill Level 20: Triskelion Cascade", 271, 368), reward("Skill Level 20: Runic Reprieve", 379, 326), reward("Skill Level 20: Leylines", 487, 248), reward("Skill Level Z0: Animus Exchange", 595, 357), reward("Support: Healing Runes", 653, 266), reward("Skill: Skyfall", 716, 136), reward("Skill: Triskelion Cascade", 779, 271)];
+    if (screen === "runeshape") document.addEventListener("click", (e) => {
+      const tags = [...document.querySelectorAll(".tag")];
+      const at = tags.indexOf((e.target as HTMLElement).closest(".tag")!);
+      if (at >= 0) void emit("label-press", String(at));
+    });
+    const lines = screen === "runeshape" ? rewards : screen === "none" ? [at("Inventory", 20, 20, 90)] : [...(screen === "well" ? tooltip : []), ...options];
     await emit("screen-read", { lines, error: null, window: "overlay", auto: false, session: 1 });
   }
   await nextTick();

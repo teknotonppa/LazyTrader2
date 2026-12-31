@@ -63,6 +63,65 @@ pub fn is_game_process(hwnd: HWND) -> bool {
     is_game
 }
 
+/// What Windows lets a program do, from its integrity level: 0x2000 for a normal one, 0x3000 as administrator.
+/// Asks Windows about the program's token only (query rights, which can't read its memory); None when refused.
+fn integrity(pid: u32) -> Option<u32> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel};
+    use windows::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
+    // Aligned for the structure, with room for the SID it points to.
+    let mut buffer = [0u64; 16];
+    let mut size = 0;
+    // SAFETY: valid out-pointers, the buffer passed with its size in bytes and read only once filled; both handles closed.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut token = HANDLE::default();
+        let opened = OpenProcessToken(process, TOKEN_QUERY, &mut token);
+        let _ = CloseHandle(process);
+        opened.ok()?;
+        let asked = GetTokenInformation(token, TokenIntegrityLevel, Some(buffer.as_mut_ptr().cast()), size_of_val(&buffer) as u32, &mut size);
+        let _ = CloseHandle(token);
+        asked.ok()?;
+        let sid = (*buffer.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid;
+        let count = u32::from(*GetSidSubAuthorityCount(sid));
+        Some(*GetSidSubAuthority(sid, count.checked_sub(1)?))
+    }
+}
+
+/// The rights of LazyPoe2 and of the game (see `integrity`), asked when a copy failed and for the diagnostic only.
+#[derive(Clone, Copy)]
+pub struct Rights {
+    pub own: Option<u32>,
+    pub game: Option<u32>,
+}
+
+impl Rights {
+    pub fn now() -> Self {
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+        let game = find_game_window().filter(|&hwnd| is_game_process(hwnd)).and_then(|hwnd| {
+            let mut pid = 0;
+            // SAFETY: valid out-pointer.
+            unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+            integrity(pid)
+        });
+        Self { own: integrity(std::process::id()), game }
+    }
+
+    /// Windows then hides the keyboard from LazyPoe2 while the game is in front, and drops the keys it sends to it.
+    pub fn game_above(self) -> bool {
+        matches!((self.own, self.game), (Some(own), Some(game)) if game > own)
+    }
+
+    pub fn name(level: Option<u32>) -> &'static str {
+        match level {
+            None => "unknown",
+            Some(..0x2000) => "low",
+            Some(0x2000..0x3000) => "normal",
+            Some(0x3000..) => "administrator",
+        }
+    }
+}
+
 fn is_game_program(name: &str) -> bool {
     name.to_ascii_lowercase().starts_with("pathofexile")
 }

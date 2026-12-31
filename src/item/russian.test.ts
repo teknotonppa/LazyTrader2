@@ -93,6 +93,18 @@ describe("real copies of Russian clients", () => {
     expect(of("report_obraztsovyy_skipetr_stoika").baseType).toBe("Stoic Sceptre");
   });
 
+  it("reads a whole belt: every line found, the crafted one known, the tiers of the right modifier", () => {
+    const item = of("report_karayuschaya_lovushka");
+    expect(item).toMatchObject({ rarity: "Rare", name: "Карающая ловушка", baseType: "Wide Belt", itemLevel: 81, requiredLevel: 53, isAdvancedCopy: true });
+    expect(item.mods.map((m) => [m.kind, m.qualifier, m.tier])).toEqual([["implicit", undefined, undefined], ["implicit", undefined, undefined], ["prefix", undefined, 1], ["prefix", undefined, 3], ["suffix", undefined, 1], ["suffix", "Crafted", 1]]);
+    const { rows, unknown } = tradeRows(item, modData);
+    expect(unknown).toEqual([]);
+    // LazyTrader 2 also offers the free prefix and suffix.
+    expect(rows.filter((r) => r.group !== "open").map((r) => [r.value, r.range])).toEqual([[29, [20, 30]], [2, [1, 2]], [25, [23, 26]], [0.43, [0.43, 0.48]], [34, [32, 37]], [97, [50, 100]]]);
+    // "Fecund" is a name of Life's too.
+    expect(currentModTiers(item, modData)[3]!.map((t) => t.name)).toEqual(["Sylvan", "Verdant", "Fecund", "Flourishing", "Lush"]);
+  });
+
   it("reads a unique the character can't use, by its English name for the search", () => {
     const item = of("report_rukopolozhennye");
     expect(item).toMatchObject({ name: "Рукоположенные", englishName: "The Ordained", baseType: "Grand Spear", corrupted: true, quality: 21, requiredLevel: 79, augmentSockets: 2 });

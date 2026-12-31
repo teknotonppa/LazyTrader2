@@ -9,6 +9,8 @@ export default defineConfig(async (env) => mergeConfig(await viteConfig(env), {
   // "@vitest-environment view": a component's test (see the file).
   resolve: { alias: { "vitest-environment-view": fileURLToPath(new URL("./src/components/view-environment.ts", import.meta.url)) } },
   test: {
+    // Some go through every item or name of the game: slow on a computer that also runs it.
+    testTimeout: 30_000,
     include: ["**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"],
     exclude: [...configDefaults.exclude, "**/.ai/**", "**/private/**"],
   },

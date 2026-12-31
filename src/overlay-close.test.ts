@@ -36,7 +36,7 @@ describe("overlay close button", () => {
   });
 
   it("leaves room for the title in a narrow overlay", () => {
-    expect(overlayView).toContain("width: clamp(20px, 5.4vw, 28px)");
+    expect(overlayView).toContain("--icon: clamp(20px, calc(var(--wide) * 0.054), 28px)");
     expect(overlayView).toMatch(/\.tabs \{ display: flex; flex-wrap: wrap;/);
     expect(overlayView).toContain(".panel :deep(h2) { overflow-wrap: break-word; }");
   });
@@ -67,7 +67,7 @@ describe("overlay close button", () => {
     const opens = [...overlayView.matchAll(/(?<![\w.])show\(([^()]*)\)/g)].map((m) => m[1]!);
     expect(opens.filter((args) => args.includes("onlyShown: true"))).toHaveLength(2);
     expect(overlayView).toMatch(/if \(!shown\.value\) return;[^\n]*\n\s*if \(detached\.value\) await onLayout\(\);\n\s*else await show\(false, undefined, \{ onlyShown: true \}\);/);
-    expect(overlayView).toContain("if (!how.refit && !how.onlyShown) opening = true;");
+    expect(overlayView).toContain("if (!how.onlyShown) opening = true;");
     expect(overlayRust).toMatch(/if how\.only_shown && !already_shown \{\s*return Ok\(\(\)\);/);
     // Rust leaves before the window is shown.
     const left = overlayRust.indexOf("if how.only_shown {"), shownAt = overlayRust.indexOf("ShowWindow(hwnd, SW_SHOWNOACTIVATE)");

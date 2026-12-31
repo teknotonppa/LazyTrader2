@@ -146,6 +146,14 @@ versioon on muutettu ja miksi.
 - **31.12.2026: crafting-pohjan vahinko- ja puolustusmodit hakuun** (`trade.ts`, `presetPicks`): Magic-esine item levelistä 65
   haetaan modeilla eikä DPS:llä. Esim. T3 increased Physical Damage jäi silloin kokonaan pois hausta. Nyt suuremman
   vahinkolajin ja puolustusten modit ruksataan tieristä riippumatta. Testi: `src/item/trade-crafting-damage.test.ts`.
+- **31.12.2026: tekijän 0.3.63 yhdistetty** (`origin/main` 80688dd, haara `paivitys-0.3.63`). Tarkistettu ennen kääntämistä: ei uusia riippuvuuksia eikä
+  ohjelmalle uusia verkko-osoitteita; peliin lähetetään näppäimiä edelleen vain esineen kopiointiin. Uutta: kun kopiointi epäonnistuu, Windowsilta kysytään,
+  onko peli käynnissä järjestelmänvalvojana (ei pääsyä pelin muistiin). Klikkaus gemin hintanappiin jää ohjelmalle eikä mene peliin.
+  - Käyttäjän päätökset: hinnat suodattimien viereen, gemien hinnat napista, teemaksi Stained slate (vaihtuu kerran Stained glassista).
+  - Hintapaneeli on edelleen meidän; sen tulokset siirtyvät tekijän sivusarakkeeseen (`pricesTo`, `placing`). Tunnistamattoman uniquen näkymä
+    pysyy yhdessä sarakkeessa (`stacked`). Testit: `src/prices-beside.test.ts`.
+  - Poistettu oma gemien automaattihaku (`gem-rewards.ts`) ja sen asetus "Also search the gems without a level": tekijän "See the price" -nappi korvaa ne.
+  - Jätetty edelleen pois: "Minimum values" -liukusäädin ja tekijän `rarityFilter`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.
@@ -542,7 +550,7 @@ Omat muutokset ovat haarassa `paikallinen`. Ylläpitäjän LazyTrader 2 (admin) 
 tekijältä on tullut uusi LazyPoe2.
 
 1. `git fetch origin`
-2. **Tarkista muutokset ennen kääntämistä**: `git log -p 952f6ce..origin/main` – erityisesti
+2. **Tarkista muutokset ennen kääntämistä**: `git log -p 80688dd..origin/main` – erityisesti
    `src-tauri/`, `package.json`, `Cargo.toml`, `tauri.conf.json`, `capabilities/` ja
    `.github/workflows/`. Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
 3. Kokeiluhaara: `git checkout -b paivitys-<versio> paikallinen` ja `git merge origin/main`.

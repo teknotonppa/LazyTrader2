@@ -125,13 +125,18 @@
   --head-r: 29; --head-g: 31; --head-b: 37; --head-art: none;
 }
 
-/* Dark slate and thin gold lines; the only colours left are the fan of the headers and what a colour says.
-   These are its plain colours (small windows, menus, texts); the stone itself is slate.css. */
+/* The dark stone of Slate and gold and of Stained slate: its plain colours (small windows, menus, texts);
+   the stone itself is slate.css. */
+:root[data-theme$="slate"] {
+  --lead-rgb: 10 11 12; --pane-rgb: 23 25 26; --page-rgb: 20 22 23; --raised-rgb: 35 37 39;
+  --line: #3c3f42; --line2: #83878c; --field-rgb: 12 13 14;
+}
+
+/* Dark slate and thin gold lines; the only colours left are the fan of the headers and what a colour says. */
 :root[data-theme="slate"] {
   --text: #f4f4f3; --text2: #dcdddd; --muted: #c5c7c9; --accent: #e9dcb4; --good: #a6d8a4; --warn: #f0c67c; --bad: #ffa59a; --info: #c9d1d8; --link: #e2e4e6; --heart: #ff9c8f;
-  --lead-rgb: 10 11 12; --pane-rgb: 23 25 26; --page-rgb: 20 22 23; --raised-rgb: 35 37 39;
-  --edge: #c2b487; --line: #3c3f42; --line2: #83878c;
-  --field-rgb: 12 13 14; --btn: rgb(58 60 63 / var(--glass)); --btn-hover: rgb(80 83 87 / var(--glass)); --btn-off: rgb(32 34 36 / var(--glass));
+  --edge: #c2b487;
+  --btn: rgb(58 60 63 / var(--glass)); --btn-hover: rgb(80 83 87 / var(--glass)); --btn-off: rgb(32 34 36 / var(--glass));
   --sel: #e9dcb4; --sel-pane: rgb(233 220 180 / var(--ink-glass)); --sel-ink: #141517; --main1: rgb(245 237 211 / var(--ink-glass)); --main2: rgb(220 203 155 / var(--ink-glass)); --main-ink: #17181a;
   --defence: rgb(23 25 26 / var(--glass)); --implicit: rgb(23 25 26 / var(--glass)); --prefix: rgb(23 25 26 / var(--glass)); --suffix: rgb(23 25 26 / var(--glass)); --plain: rgb(23 25 26 / var(--glass));
   --defence-lit: rgb(80 83 86 / var(--glass)); --implicit-lit: rgb(80 83 86 / var(--glass)); --prefix-lit: rgb(80 83 86 / var(--glass)); --suffix-lit: rgb(80 83 86 / var(--glass)); --plain-lit: rgb(80 83 86 / var(--glass));
@@ -139,4 +144,10 @@
   --warn-pane: rgb(59 47 18 / var(--glass)); --bad-pane: rgb(75 21 25 / var(--glass)); --bad-line: #d9706a; --bad-text: #ffecea; --good-pane: rgb(27 58 38 / var(--glass)); --good-line: #a6d8a4; --info-pane: rgb(23 25 26 / var(--glass));
   --head-r: 20; --head-g: 21; --head-b: 23; --disc: rgb(35 37 39 / var(--glass));
   --current-mods: #c3cbf7; --possible-mods: #dcdddd; --can-roll: #a6d8a4; --destructive: #ffb0a6; --price-bars: #c6cad0;
+}
+
+/* The same stone with Stained glass's own colours: texts, accents, panes and buttons are those of the main theme. */
+:root[data-theme="stained-slate"] {
+  --edge: #6b7090;
+  --plain: rgb(23 25 26 / var(--glass)); --info-pane: rgb(21 38 79 / var(--glass));
 }

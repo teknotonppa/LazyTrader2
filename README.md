@@ -58,16 +58,21 @@ koneella Windowsin omalla tekstintunnistuksella.
 
 ## What's new
 
-**In 0.3.62**
+**In 0.3.63**
 
-- 🏝️ **Expedition** — on the Atlas' Uncharted Waters, **Alt + B** shows each island rumour with its tier, its zone and a short description. The whole list can be changed in Options → Expedition.
-- 📏 **How close to the best roll** — a small percentage beside each modifier, compared with the best value possible on that base. Off by default: turn it on in Options → Item check.
-- 🎨 **Fixed: magic items with a long name** now take your colours too when you hold Alt.
+- 🏷️ **The prices beside the filters** — in the price check, the listings open at the right of the filters instead of under them. At the edge of the screen, the window moves left just enough to show both.
+- 👁️ **Runeshape: the prices in a column beside the window** — **Alt + B** no longer covers it. A gem poe.ninja has no price for has a **See the price** button: one click, one search on the trade site.
+- 🕳️ **Well of Souls: the tiers in a column beside the window** — the tier and the roll of each option, level with it.
+- 🎯 **A waystone's own stats, marked by their value** — click one in the map check to choose when it is good, best, dangerous or brick for your build. Off by default.
+- 🎨 **A new default theme, Stained slate** — coloured glass on dark stone. Stained glass changes to it once; to go back: **Options → Language and window → Theme → Stained glass**.
+- 📌 **Fixed** — a pinned window is no longer replaced by the next check; with Alt held, some items stayed without colours; a failed copy now says what to do.
 
-These were not tried in the game itself yet: if something looks wrong, please tell us on [Discord](https://discord.gg/97XVhFRtr5).
+The prices beside the filters, the pinned window and the Runeshape column were tried in the game. The rest was not yet: if something looks wrong, please tell us on [Discord](https://discord.gg/97XVhFRtr5).
 
 **In recent versions**
 
+- **Expedition**: on the Atlas' Uncharted Waters, Alt + B shows each island rumour with its tier (0.3.62).
+- **How close each modifier is to its best roll**, off by default (0.3.62).
 - **Your tier colours on the game's own tooltip**, while you hold Alt on an item (0.3.58), waystones and tablets included (0.3.60).
 - **One slider for every minimum value** in the price check (0.3.60).
 - **The gear score shows the potential** of an item that still has free slots (0.3.57).
@@ -78,7 +83,7 @@ Every change is in the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
-Rendered by the actual Vue frontend of LazyPoe2 0.3.62, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
+Rendered by the actual Vue frontend of LazyPoe2 0.3.63, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
 
 | Advanced Crafting | Saved crafts |
 |:---:|:---:|
@@ -112,17 +117,29 @@ Rendered by the actual Vue frontend of LazyPoe2 0.3.62, with a simulated backend
 |:---:|:---:|
 | ![Three searches saved by name in Advanced Trading, with buttons to open, replace, rename or delete them](docs/saved-trades-glass.png) | ![Bulk exchange: what I want, what I have, the options and five sample offers](docs/bulk-exchange-glass.png) |
 
-| Stained glass (default) | Slate and gold (optional) | Minimal (optional) |
-|:---:|:---:|:---:|
-| ![Main window in Stained glass](docs/main-glass.png) | ![Main window in Slate and gold](docs/main-slate.png) | ![Main window in Minimal](docs/main-minimal.png) |
+| Stained slate (default) | Stained glass (optional) |
+|:---:|:---:|
+| ![Main window in Stained slate](docs/main-stained-slate.png) | ![Main window in Stained glass](docs/main-glass.png) |
+
+| Slate and gold (optional) | Minimal (optional) |
+|:---:|:---:|
+| ![Main window in Slate and gold](docs/main-slate.png) | ![Main window in Minimal](docs/main-minimal.png) |
 
 | Item and crafting | Price check |
 |:---:|:---:|
-| ![Item tiers and crafting choices](docs/item-glass.png) | ![Editable trade search with sample listings](docs/price-glass.png) |
+| ![Item tiers and crafting choices](docs/item-glass.png) | ![Editable trade search, with sample listings in a second column beside the filters](docs/price-glass.png) |
 
 | Mod check of a unique: the skill it grants and its runes, with their names |
 |:---:|
 | ![Mod check of the unique body armour Cospri's Will: the granted skill Withering Presence, the effects of its two runes with each rune's name, then its unique modifiers](docs/mod-check-lines-glass.png) |
+
+| Alt + B on the Runeshape tome: the price of each reward beside the window (illustration, sample prices) |
+|:---:|
+| ![Illustration with a drawn window: two rewards of the Runeshape tome, three Perfect Orbs of Transmutation and The Runefather's Alloy, with their sample prices level with them in a column past the window's frame, the best one with a star](docs/runeshape-column-slate.png) |
+
+| Alt + B at the Well of Souls: each option's tier and roll beside the window (illustration) |
+|:---:|
+| ![Illustration with a drawn window: three options of the Well of Souls, with the tier and the roll of each level with it in a column past the window, for a sample Diamond](docs/well-column-slate.png) |
 
 | Alt + B on Heart of the Well: where each option falls in its range, and the whole list |
 |:---:|
@@ -135,6 +152,10 @@ Rendered by the actual Vue frontend of LazyPoe2 0.3.62, with a simulated backend
 | Theme and window options | Map check |
 |:---:|:---:|
 | ![Theme selector and startup options](docs/options-glass.png) | ![Waystone modifier rules](docs/map-glass.png) |
+
+| Map check: a waystone's own stats, marked by their value (off by default) |
+|:---:|
+| ![Map check of a sample waystone: no revives left in red as brick, pack size and item rarity in yellow as good, then its marked modifiers](docs/map-stats-glass.png) |
 
 | Language menu: four languages are in beta | A language in beta: the warning, and where to report a mistake |
 |:---:|:---:|
@@ -174,7 +195,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 - **Screen notes** — show a saved note with an optional title, font, size, text colour and background opacity. While the main menu has focus, drag or resize the note by its edges/corner, double-click to edit in Notepad, or use × to hide it. Otherwise notes lock and clicks pass through. Hiding preserves the saved note; Delete erases it, after a confirmation. A note stays on its monitor when you use several.
 - **Wealth** — manually open one of the game's fixed stash tabs and click **Refresh** once per read. The tab is recognised by itself: Currency, Expedition, Breach (Catalysts), Abyss, Fragments, Essences, Delirium, Ritual, Runes, Kalguuran Runes, Soul Cores, Idols and Ancient Augments. Not read yet: Breach's Wombgifts, Fragments' Tablets and Trials. Local history (the last 600 readings of each league), sortable quantities and totals use archived prices. Unknown counters and missing prices are excluded and named; an empty slot counts as 0; game windows from 1080 to 2880 px high are read, 4K and ultrawide included; this is a partial fixed-layout reader, not support for every stash layout or interface scale. Refresh never sends a game command. Moving currency between tabs can temporarily double-count it until both tabs are refreshed.
 - **Divines per hour** — uses comparable readings and a recent `/played` answer in Client.txt (English answers currently supported). Type the command yourself, or turn on the separate Send /played option. It returns to Wealth after the answer; Refresh remains a separate click.
-- **Themes** — **Stained glass** is the default; **Slate and gold** (sober: dark stone, thin gold lines), **Amethyst and gold** and **Minimal** are available under Options → Language and window. The selection persists across windows; note styles and the colours you chose stay yours.
+- **Themes** — **Stained slate** (coloured glass on dark stone) is the default; **Stained glass**, **Slate and gold** (sober: dark stone, thin gold lines), **Amethyst and gold** and **Minimal** are available under Options → Language and window. The selection persists across windows; note styles and the colours you chose stay yours.
 
 **Crafting**
 
@@ -197,6 +218,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 
 - 🏝️ **Expedition** — on the Atlas' **Uncharted Waters**, **Alt + B** shows each island rumour with its tier, its zone and a short description; the best one stands out, and a line that isn't certain is said not to be recognised. Options → Expedition lists the 20 rumours, 33 Remnant runes and 4 Sagas: change every tier and text, delete some, add your own; one click puts an entry back. Your changes stay through updates and are in the settings backup. Rumours are read in English, French and Spanish; only English was seen on a real screenshot.
 - 🗺️ **Map check** — copy a waystone or tablet with **Alt + V** and it opens on its map check. Click a modifier to mark it ⛔ **brick** (you can't run the map with this build), ⚠ **dangerous** or ★ **wanted**: next time, the banner tells you at a glance ("Don't run this map", "1 dangerous modifier"…). The **Crafting** and **Price** tabs are one click away. Every waystone and tablet modifier is also listed in Options → Map check, with a search.
+- 🎯 **A waystone's own stats, by their value** *(off by default)* — click one in the map check (monster level, revives, item rarity, pack size, monster rarity, monster effectiveness, waystone drop chance) to set where it is good, where it is best, and a range for dangerous or brick, such as brick at 0 revives. The limits belong to each build profile and are also in Options → Map check, with their four colours. The first limits are only an estimate, to change as you like. Hover one of these percentages to see the lowest and the highest it can be on a waystone of that tier. From an idea and code by Crystilac.
 - 🎯 **Item check** — decide which tiers you want on each modifier: ★ green (wanted), ⚠ orange (fair), ⛔ red (too low), each with a tier range ("T1 only", "T8–T9") or every tier. The overlay colours your item's modifiers and sums them up ("★ 2 good modifiers · ⛔ 1 low tier"). Click a modifier in the overlay to set its rule on the spot. **Implicits** can be marked too: they have no tier, so their marks go by the value ("+13 to Spirit and up is good"), or are one colour whatever the value.
 - 🏆 **Gear score** — every modifier's tier is worth points (100 for T1, 90 for T2, 80 for T3…, all yours to change, per modifier or per tier), added up at the top of the item with a verdict: **Bad**, **Good** or **Awesome gear**, with the names, colours and score ranges you choose. An unfinished item also shows its **potential**, the score it would have with its free slots filled just as well: its verdict follows it (an estimate, not a promise of what crafting gives). An implicit is worth nothing until you give it points, for any value or by range of values. The price check scores every listing in its verdict's colour (highlighted, normal or dimmed, your choice), and the overlay's title bar or border can take the verdict's colour.
 - 📏 **How close to the best roll** *(off by default, Options → Item check)* — a small percentage beside each modifier: its value compared with the best one possible on that base, all tiers together. +118 to maximum Life on boots that can have 159 shows 74%, so a poor T1 and a perfect T1 no longer look the same. Hover it for the detail ("118 of 159 possible"), and for the best roll this item's level allows. With several values, it is their average. The gear score doesn't change. No percentage when the best roll isn't known for sure (uniques, implicits, waystones, tablets, a value outside its tier's range…).
@@ -209,7 +231,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 
 **Price check**
 
-- 🏷️ **Price check** — hover an item and press **Alt + F**: the overlay lists its defences (at 20% quality), weapon DPS, totals (life, resistances, attributes) and modifiers, each with its tier, ticks the best ones, and shows the 10 or 20 cheapest offers from the official trade site. Hover the item's name for the bases of the same type. Untick, move a slider or type a min / max, and search again. **Minimum values** lowers every minimum at once, from 100 down to 50% of the item's values, for this item only. **Similar**, **Exact**, **Base only**, **Tick all** and **Untick all** in one click; **Trade site ↗** (or **Alt + T**) opens the same search on pathofexile.com. Enchantments, instilled passive skills and sockets have their own rows, unticked at first. When nothing is listed, it shows the filters that limit the search.
+- 🏷️ **Price check** — hover an item and press **Alt + F**: the overlay lists its defences (at 20% quality), weapon DPS, totals (life, resistances, attributes) and modifiers, each with its tier, ticks the best ones, and shows the 10 or 20 cheapest offers from the official trade site. They open at the right of the filters (the window moves left just enough at the edge of the screen), or under them when the game is too narrow for both. Hover the item's name for the bases of the same type. Untick, move a slider or type a min / max, and search again. **Minimum values** lowers every minimum at once, from 100 down to 50% of the item's values, for this item only. **Similar**, **Exact**, **Base only**, **Tick all** and **Untick all** in one click; **Trade site ↗** (or **Alt + T**) opens the same search on pathofexile.com. Enchantments, instilled passive skills and sockets have their own rows, unticked at first. When nothing is listed, it shows the filters that limit the search.
 - ⚒️ **Crafting bases** — a normal or magic item you can still craft is searched from its own item level. If the base is exceptional (quality above 20%, or one more socket than its type usually has), that is ticked too, and marked **exceptional**. On rare, unique and corrupted items it is only marked.
 - 🚦 **The item's state** — Corrupted, Mirrored, Sanctified and Fractured start on **With or without**, whatever your item, with one exception: a **unique**, unidentified or not, starts on its own Corrupted state (corrupted copies for a corrupted one, uncorrupted copies for the others). A note under the list says so, and Options → Price check can start uniques on **With or without** too. Choose **Yes** or **No** in the lists to filter, in the price check or in Advanced Trading.
 - ⚙️ **Search your way** — the listings (Instant Buyout by default), the tiers ticked (T1 to T2, or the item's best ones), totals searched by total, by modifier or both, totals always ticked (defences, resistances, life, attributes, DPS), or everything / nothing ticked at first. Normal and magic items are searched among items of the same rarity (rare ones whatever the rarity): change it for one search, or in the options. Your own listings are hidden from the prices once you give your account name in the options.
@@ -222,7 +244,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 **Your marks on the game's own tooltip**
 
 - 🎨 **Alt held on an item** *(on by default, turned off in Options → Item check)*: each modifier you marked, implicits included, takes its mark's colour on the game's own tooltip, and the tier labels you choose (T1 and T2 by default) are drawn in gold. A line marked "CoW" instead of a tier is coloured when its text and range leave no doubt about its tier. A line that isn't recognised for certain keeps the game's colour. One press of Alt reads the screen once; no key is sent, the clipboard is never touched, and nothing is kept.
-- 🗺️ **On waystones and tablets too**: each line you marked in the map check takes its mark's colour (brick, dangerous or wanted). Nothing is coloured on them when the map check is turned off. Print Screen leaves the colours on, to take a picture of them.
+- 🗺️ **On waystones and tablets too**: each line you marked in the map check takes its mark's colour (brick, dangerous or wanted). A waystone's own stats (revives, item rarity, pack size, drop chance…) take the colour of their limits too, once turned on in the map check, when their name and value are read for certain. Nothing is coloured on them when the map check is turned off. Print Screen leaves the colours on, to take a picture of them.
 - 💬 **A game in English, French, Spanish, Russian, Korean or Traditional Chinese**, known from the last item you copied. **Only English was tested in the game**: in the other languages, colours may be missing or wrong. Please tell us on [Discord](https://discord.gg/97XVhFRtr5) whether it works or not, with a screenshot of the item's tooltip if you can. Russian, Korean and Traditional Chinese need Windows' text recognition for that language: without it nothing is coloured, and the options say how to add it.
 - **Its limits**: rare and magic items, not unique or normal ones. Jewels, flasks, charms and relics were never tried on a real screen. The game must be the active window: if nothing is coloured, click in it first. On a slower computer, a longer delay in the options helps.
 
@@ -230,7 +252,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 
 **Reading the screen** *(experimental, can be turned off)*
 
-- 👁️ **Alt + B** reads the game window with Windows' own text recognition, only when you press it: on the **Runeshape tome**, each rune's poe.ninja price appears beside its line until you press a key, click or scroll (10 seconds at most; press again to read the page again); on the game's **Currency tab**, the price of each stack is written in its cell, with the total above ("?" when an amount can't be read for certain); on the **Well of Souls**, the tier of each option, for the item whose name is on screen (it is named above the tiers). For **Heart of the Well**, which has modifiers of its own without tiers, it shows the range of each option and where its value falls, and one click opens the whole list (35 prefixes, 38 suffixes), which you can pin while you play. If the item isn't recognised, a message says what to do. OCR can miss or misread lines; verify the item type and result before choosing.
+- 👁️ **Alt + B** reads the game window with Windows' own text recognition, only when you press it: on the **Runeshape tome**, each reward's poe.ninja price appears in a column beside the window, level with its line, in divines from one divine up, until you press a key, click or scroll (10 seconds at most; press again to read the page again). A gem poe.ninja has no price for has a **See the price** button in that column: one click searches the trade site once for that gem at that level, and shows what the cheapest sellers ask (prices then stay up to 20 seconds). The colour of the best price and the background of the column can be chosen in **Options → Experimental**; the column is as see-through as the overlay. On the game's **Currency tab**, the price of each stack is written in its cell, with the total above ("?" when an amount can't be read for certain); on the **Well of Souls**, the tier of each option, for the item whose name is on screen (it is named above the tiers), in a column beside the window too. For **Heart of the Well**, which has modifiers of its own without tiers, it shows the range of each option and where its value falls, and one click opens the whole list (35 prefixes, 38 suffixes), which you can pin while you play. If the item isn't recognised, a message says what to do. OCR can miss or misread lines; verify the item type and result before choosing.
 
 **Everything else**
 
@@ -251,6 +273,8 @@ Craft previews cover supported currencies, quality, sockets/augments, Flux and R
 The main window’s **What LazyPoe2 does** and **Detailed help** explain each workflow. Options provides search, collapsible/reorderable sections, shortcuts, profiles and backup.
 
 Wealth’s stash layouts and recognition data derive from [greesyB/Exiled-Exchange-2-stashvalue](https://github.com/greesyB/Exiled-Exchange-2-stashvalue); see [reader details and attribution](src/wealth/README.md).
+
+The good and best limits of a waystone's stats come from an idea and code by Crystilac, and so do the columns beside the Runeshape and Well of Souls windows.
 
 The Expedition tiers (island rumours, Remnant runes, Sagas) come from [ConquestCapped's Expedition tier list](https://conquestcapped.com/guides/path-of-exile-2/expedition-tier-list/); the descriptions are in our own words, the names and zones checked with the game's files.
 
@@ -293,6 +317,8 @@ It isn't built or tested by LazyPoe2's author, and it can be behind the Windows 
 
 **How do I update it?** When a new version is out, a banner appears at the top of the main window: one click downloads it from this page's releases, checks its signature, installs it and restarts, keeping your settings.
 
+**Nothing is copied, whatever the item?** Close the game and Steam (or its launcher) completely, then start them again, without administrator rights: Windows keeps LazyPoe2's keys from a game that has more rights than it.
+
 **Something went wrong, is there a log?** Yes: `lazypoe2.log` in `%LOCALAPPDATA%\com.lazypoe2.app\logs`. It stays on your PC and never grows past about 512 KB. Open it with **Open the log** in the settings. The easiest way to share it: **Copy diagnostic info**, then paste it in a [bug report](../../issues/new). It has your settings and the end of the log, but no donor name or code.
 
 **How do I uninstall it?** From Windows' *Installed apps*, then delete the `%APPDATA%\com.lazypoe2.app` folder if you want your settings, saved crafts and saved trades gone too.
@@ -333,4 +359,4 @@ Interface action and navigation icons use [Lucide](https://lucide.dev), licensed
 
 The text of every window uses [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) by the Braille Institute, bundled under the SIL Open Font License 1.1: [public/atkinson-hyperlegible-next-LICENSE.txt](public/atkinson-hyperlegible-next-LICENSE.txt). Its Cyrillic letters are those of [Golos Text](https://github.com/googlefonts/golos-text), under the same licence: [public/golos-text-LICENSE.txt](public/golos-text-LICENSE.txt). Korean and Chinese use fonts that come with Windows (Malgun Gothic, Microsoft JhengHei): none is bundled.
 
-The stone of the Slate and gold theme is made from [rock_face_04](https://polyhaven.com/a/rock_face_04) and [worn_concrete_floor](https://polyhaven.com/a/worn_concrete_floor) by [Poly Haven](https://polyhaven.com), dedicated to the public domain (CC0 1.0): [public/slate-stone-LICENSE.txt](public/slate-stone-LICENSE.txt).
+The stone of the Slate and gold and Stained slate themes is made from [rock_face_04](https://polyhaven.com/a/rock_face_04) and [worn_concrete_floor](https://polyhaven.com/a/worn_concrete_floor) by [Poly Haven](https://polyhaven.com), dedicated to the public domain (CC0 1.0): [public/slate-stone-LICENSE.txt](public/slate-stone-LICENSE.txt).

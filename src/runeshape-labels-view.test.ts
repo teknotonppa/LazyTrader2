@@ -53,6 +53,7 @@ const NOTE = 1;
 
 let close = () => {};
 let chosen = "en";
+let best = false;
 async function open() {
   const mounted = createViewApp(OverlayView, {});
   mounted.config.warnHandler = () => {};
@@ -79,13 +80,14 @@ beforeEach(() => {
   close(); close = () => {};
   app.listeners.clear();
   chosen = "en";
+  best = false;
   prices.leagues = [];
   // Runes with the names of two of the gems: never their price.
   prices.snapshot = { league: "New", fetchedAt: Date.now(), units: { exalted: 1 }, values: { "Verisium Pile": 0.027, "Conductive Runes": 5, "Concussive Runes": 7, "Repulsion (Level 19)": 9 } };
   app.invoke.mockReset();
   app.invoke.mockImplementation(async (command: string) => {
     if (command === "price_leagues") return new Promise(() => {});
-    if (command === "get_settings") return { language: chosen, overlay: { scale: 1, opacity: 1 }, prices: { enabled: true, league: "New", units: ["exalted"] }, trade: {} };
+    if (command === "get_settings") return { language: chosen, overlay: { scale: 1, opacity: 1 }, prices: { enabled: true, league: "New", units: ["exalted"] }, trade: {}, screenReadBest: best };
     if (command === "overlay_room") return { width: 1900, height: 1000 };
     return command === "supporter_status" ? true : null;
   });
@@ -94,25 +96,25 @@ afterAll(() => { close(); language.value = "en"; vi.unstubAllGlobals(); });
 
 it("puts a label on each of the eleven rows", async () => {
   await open();
-  expect(await labels(ROWS)).toEqual(expected("no economy quote"));
+  expect(await labels(ROWS)).toEqual(expected("See the price"));
 });
 it("shows the price of a gem quoted at its level, on that row only", async () => {
   prices.snapshot!.values["Repulsion (Level 20)"] = 3;
   await open();
-  expect(await labels(ROWS)).toEqual(expected("no economy quote", { 373: "3 ex" }));
+  expect(await labels(ROWS)).toEqual(expected("See the price", { 373: "3 ex" }));
 });
 it("keeps every label when the same page is read again, a gem's row missed", async () => {
   await open();
   await labels(ROWS);
-  expect(await labels(ROWS, true)).toEqual(expected("no economy quote"));
-  expect(await labels(ROWS.filter((l) => l.y !== 373 && l.y !== 753), true)).toEqual(expected("no economy quote"));
+  expect(await labels(ROWS, true)).toEqual(expected("See the price"));
+  expect(await labels(ROWS.filter((l) => l.y !== 373 && l.y !== 753), true)).toEqual(expected("See the price"));
 });
 it.each(["fr", "es", "ru", "ko", "zh-Hant"])("says it in the application's language: %s", async (code) => {
   chosen = code;
   await open();
   const texts = new Set((await labels(ROWS))!.filter((l) => l.muted).map((l) => l.text));
   expect(texts.size).toBe(1);
-  expect([...texts][0]).not.toMatch(/economy/);
+  expect([...texts][0]).not.toMatch(/price/);
 });
 // The Atlas' Uncharted Waters names a priced item (its Logbook): its panel, never a price over it.
 it("opens the island rumours instead of labels, and labels the next Runeshape window as before", async () => {
@@ -131,5 +133,32 @@ it("opens the island rumours instead of labels, and labels the next Runeshape wi
   read(null, [logbook]);
   await flush();
   expect(app.invoke.mock.calls.map(([command]) => command)).toContain("show_labels");
-  expect(await labels(ROWS)).toEqual(expected("no economy quote"));
+  expect(await labels(ROWS)).toEqual(expected("See the price"));
+});
+
+/** The window found by the backend: its prices are in one column, level with the rewards, past its edge. */
+it.each([1080, 1440, 2160])("puts the prices in a column past the window, never over it: a game %i px high", async (height) => {
+  Object.assign(prices.snapshot!, { fetchedAt: Date.now() - 12 * 60_000, units: { exalted: 1, divine: 383 }, values: { "Verisium Pile": 0.027, "Orb of Annulment": 219, "Concussive Runes": 7 } });
+  best = true;
+  await open();
+  const at = (n: number) => Math.round((n * height) / 2160);
+  const rows = [...ROWS, { text: "2x Orb of Annulment", x: 700, y: 1323, width: 373, height: 30 }].map((l) => ({ ...l, x: at(l.x), y: at(l.y), width: at(l.width), height: at(30) }));
+  app.invoke.mockClear();
+  // The first read missed two rewards: another one has them.
+  const reads = [rows.filter((_, i) => i !== 6 && i !== 11), rows.slice(5)];
+  for (const f of [...app.listeners.get("screen-read")!]) f({ payload: { lines: reads[0], error: null, window: "overlay", auto: false, session: 3, runeshape: { reads, row: at(95), side: at(1140), left: at(516) } } });
+  await flush();
+  const calls = app.invoke.mock.calls.filter(([command]) => command === "show_labels");
+  expect(calls).toHaveLength(1);
+  const { labels: shown, column } = calls[0]![1] as { labels: { x: number; y: number; text: string; best: boolean; icon: string; gem?: { name: string; level?: number; league: string } }[]; column: object };
+  expect(shown.map((l) => l.y)).toEqual(rows.map((l) => l.y));
+  expect(shown.every((l) => l.x > Math.max(...rows.map((r) => r.x + r.width)))).toBe(true);
+  expect(shown.map((l) => l.text)).toEqual([...Array(6).fill("See the price"), "0.027 ex", ...Array(4).fill("See the price"), "1.14 div"]);
+  expect(shown.map((l) => l.best)).toEqual([...Array(11).fill(false), true]);
+  expect(shown.map((l) => l.icon !== "")).toEqual(shown.map((l) => l.text !== "See the price"));
+  // A gem without a quote keeps its button, for that gem at the level of its line.
+  expect(shown[1]!.gem).toEqual({ name: "Repulsion", level: 20, league: "New" });
+  expect(shown[9]!.gem).toMatchObject({ name: "Repulsion" });
+  expect(shown.map((l) => !!l.gem)).toEqual(shown.map((l) => l.text === "See the price"));
+  expect(column).toEqual({ x: at(1140), left: at(516) - Math.round(at(95) / 8), row: at(95), title: "Price", tag: "Experimental", note: "poe.ninja · 12 min ago" });
 });

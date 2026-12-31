@@ -1,5 +1,6 @@
 mod alt_marks;
 mod backup;
+mod beside;
 mod chat_command;
 mod crash;
 mod expedition;
@@ -20,6 +21,7 @@ mod note_overlay;
 mod numbers;
 mod played;
 mod prices;
+mod runeshape;
 mod saved;
 mod settings;
 mod supporter;
@@ -33,6 +35,7 @@ mod upstream;
 mod user_agent;
 mod win;
 mod wealth;
+mod well;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -173,7 +176,7 @@ pub fn on_mod_check(app: &AppHandle, sticky: bool, trade: Trade) {
                 debug::line(format!("[copy] item text received:\n{text}"));
                 alt_marks::note_language(&text);
                 // Pinned overlay: shown in another overlay window, if the user wants the pinned one kept.
-                let window = overlay::target_for_new_item(&app);
+                let Some(window) = overlay::target_for_new_item(&app) else { return };
                 ItemCopyEvent::Copied { text, trade: shown, window }
             }
             Err(error) => {
@@ -215,6 +218,8 @@ struct ScreenReadEvent {
     auto: bool,
     /// The Atlas' "Uncharted Waters" window is on screen: its rumours.
     rumours: Option<expedition::Rumours>,
+    /// The game's "Runeshape Combinations" window is on screen: its rewards.
+    runeshape: Option<runeshape::Table>,
 }
 
 /// The image of a screen read, before its text: the stash part of it waits in `screen_read_stash`,
@@ -285,25 +290,31 @@ fn screen_read(app: &AppHandle) {
             }
             let lines = ocr::read_both(&image, "en", scale, (game.left, game.top))?;
             let rumours = expedition::rumours(&image, &lines, (game.left, game.top));
-            Ok((lines, rumours))
+            let runeshape = if rumours.is_none() { runeshape::table(&image, &lines, (game.left, game.top)) } else { None };
+            if rumours.is_none() && runeshape.is_none() {
+                well::keep(session, image, (game.left, game.top));
+            }
+            Ok((lines, rumours, runeshape))
         });
         drop(busy);
         let window = overlay::current_label(&app);
         let event = match read {
-            Ok((lines, rumours)) => {
+            Ok((lines, rumours, runeshape)) => {
                 // The count only: the text read stays out of the log.
                 log::line(format!("Screen read: {} lines read in {} ms.", lines.len(), start.elapsed().as_millis()));
-                ScreenReadEvent { session, lines, error: None, window, auto, rumours }
+                ScreenReadEvent { session, lines, error: None, window, auto, rumours, runeshape }
             }
             Err(error) => {
                 debug::line(format!("[ocr] failed: {error}"));
                 log::line(format!("Screen read: {error}"));
-                ScreenReadEvent { session, lines: Vec::new(), error: Some(error), window, auto, rumours: None }
+                ScreenReadEvent { session, lines: Vec::new(), error: Some(error), window, auto, rumours: None, runeshape: None }
             }
         };
         if labels::session_current(session) && win::is_game_focused() && settings::current(&app).screen_read {
             let _ = app.emit("screen-read", event);
         }
+        std::thread::sleep(well::KEPT_FOR);
+        well::forget(session);
     });
 }
 
@@ -338,16 +349,19 @@ pub fn run() {
             note_overlay::edit_note,
             wealth::wealth_capture,
             wealth::screen_read_stash,
+            well::well_options,
             played::played_answers,
             played::send_played,
             overlay::show_overlay,
             overlay::hide_overlay,
             overlay::overlay_room,
+            overlay::prices_in_sight,
             overlay::cursor_at,
             overlay::set_overlay_pinned,
             overlay::remember_overlay_position,
             overlay::fit_overlay_height,
             overlay::overlay_ready,
+            overlay::show_elsewhere,
             overlay::keep_screen_list,
             overlay::update_screen_list,
             alt_marks::show_tooltip_marks,
@@ -355,6 +369,7 @@ pub fn run() {
             alt_marks::tooltip_readable,
             labels::show_labels,
             labels::hide_labels,
+            labels::label_buttons,
             labels::read_region,
             labels::region_signature,
             trade::trade_search,

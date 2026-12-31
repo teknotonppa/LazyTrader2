@@ -5,6 +5,7 @@ import "./fonts.css";
 import "./theme.css";
 import "./glass.css";
 import "./slate.css";
+import "./stained-slate.css";
 import AppTooltip from "./components/AppTooltip.vue";
 import NoteView from "./views/NoteView.vue";
 import MainView from "./views/MainView.vue";

@@ -38,12 +38,33 @@ onUnmounted(() => window.removeEventListener("focus", look));
 
 const save = async (tooltipMarks: Partial<Marks>) => emit("saved", await saveSettings({ tooltipMarks }));
 const picked = (e: Event) => (e.target as HTMLInputElement).value;
-const saveDelay = (e: Event) => {
-  const box = e.target as HTMLInputElement;
-  const delayMs = box.value === "" || !Number.isFinite(box.valueAsNumber) ? 50 : Math.min(500, Math.max(0, Math.round(box.valueAsNumber)));
-  box.value = String(delayMs);
-  return save({ delayMs });
+/** What is being typed as the delay, and its save to come: the box only tells it is done when it is left, and going back
+ *  to the game to try it isn't always leaving it. */
+const typed = ref<string | null>(null);
+let later: ReturnType<typeof setTimeout> | undefined;
+const saveDelay = () => {
+  clearTimeout(later);
+  later = undefined;
+  if (typed.value === null) return;
+  const ms = Number(typed.value);
+  const delayMs = typed.value.trim() === "" || !Number.isFinite(ms) ? 50 : Math.min(500, Math.max(0, Math.round(ms)));
+  if (delayMs !== props.marks.delayMs) return save({ delayMs });
 };
+const typeDelay = (e: Event) => {
+  typed.value = picked(e);
+  clearTimeout(later);
+  // Emptied to type another one: nothing to save yet.
+  later = typed.value.trim() === "" ? undefined : setTimeout(saveDelay, 500);
+};
+const leaveDelay = async (e: Event) => {
+  typed.value ??= picked(e);
+  await saveDelay();
+  typed.value = null;
+  (e.target as HTMLInputElement).value = String(props.marks.delayMs);
+};
+onUnmounted(() => {
+  if (later) void saveDelay();
+});
 const toggleTier = (tier: number) => {
   const { tiers } = props.marks;
   return save({ tiers: tiers.includes(tier) ? tiers.filter((n) => n !== tier) : [...tiers, tier].sort((a, b) => a - b) });
@@ -78,7 +99,7 @@ const toggleTier = (tier: number) => {
   <div class="more" :class="{ off: !marks.enabled }">
     <label class="delay">
       <span class="name">{{ t("Delay before reading the tooltip") }}</span>
-      <input type="number" min="0" max="500" step="10" :value="marks.delayMs" :disabled="!marks.enabled" @change="saveDelay" />
+      <input type="number" min="0" max="500" step="10" :value="typed ?? marks.delayMs" :disabled="!marks.enabled" @input="typeDelay" @change="leaveDelay" />
       <span class="help">{{
         t("ms (50 by default). Shorter, the colours come sooner. If nothing is coloured, or if the colours are out of place, make it longer: a slower computer needs more time to show the game's detailed tooltip. Applies from the next press.")
       }}</span>

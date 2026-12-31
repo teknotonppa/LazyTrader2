@@ -127,6 +127,7 @@ pub fn merged(current: &Settings, backup: &Backup) -> Result<Settings, String> {
     if !has_expedition {
         next.expedition = current.expedition.clone();
     }
+    next.migrate_theme();
     next.migrate_keys();
     next.custom_commands.truncate(crate::chat_command::MAX_COMMANDS);
     next.custom_commands.iter_mut().for_each(|c| c.enabled = false);
@@ -292,6 +293,18 @@ mod tests {
         assert_eq!(next.language, "fr");
         assert_eq!(next.trade.account, "Me#1234");
         assert_eq!((next.last_seen_version.as_str(), next.tooltip_notices.len()), ("0.3.12", 1));
+    }
+
+    #[test]
+    fn an_older_file_gets_the_new_theme_and_a_newer_one_keeps_its_choice() {
+        for (settings, expected) in [
+            (serde_json::json!({"theme": "glass", "themeMigrated": true, "glassMigrated": true}), "stained-slate"),
+            (serde_json::json!({"theme": "minimal", "themeMigrated": true, "glassMigrated": true}), "minimal"),
+            (serde_json::json!({"theme": "glass", "themeMigrated": true, "glassMigrated": true, "slateMigrated": true}), "glass"),
+        ] {
+            let backup = Backup { app: "LazyPoe2".into(), kind: "all".into(), settings: Some(settings), ..Default::default() };
+            assert_eq!(merged(&Settings::default(), &backup).unwrap().theme, expected);
+        }
     }
 
     #[test]

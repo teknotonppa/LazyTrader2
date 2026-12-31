@@ -290,7 +290,7 @@ export function refreshPrices(settings: Settings["prices"] | undefined, force = 
     } catch (e) {
       if (mine !== generation) return;
       prices.failed = [];
-      prices.error = String(e);
+      prices.error = e instanceof Error ? e.message : String(e);
       if (league) saveRetry(league, fails + 1);
       else noLeague = { fails: noLeague.fails + 1, at: Date.now() + retryDelay(noLeague.fails + 1) };
       retryIn(retryDelay(league ? fails + 1 : noLeague.fails));

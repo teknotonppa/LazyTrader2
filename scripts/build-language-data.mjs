@@ -142,6 +142,8 @@ const wantedKeys = new Set([...pairs.english(), ...Object.keys(data.trade)]);
 for (const mod of usedMods) for (const line of mod.text.split("\n")) wantedKeys.add(statKey(line));
 for (const essence of data.essences) for (const target of essence.targets) for (const line of target.text.split("\n")) wantedKeys.add(statKey(line));
 const opposite = (key) => key.replace(/\bincreased\b/, "reduced").replace(/\bmore\b/, "less").replace(/\bfaster\b/, "slower");
+// The site lists the singular only, and the forms of the other numbers are wanted too (oneUse in src/item/trade.ts).
+wantedKeys.add("has # charm slots");
 for (const key of [...wantedKeys]) wantedKeys.add(opposite(key));
 // The modifiers as the game writes them, line by line.
 const untranslated = [];
