@@ -4,6 +4,7 @@ import AppIcon from "./AppIcon.vue";
 // Title bar of the main window, which has no system frame (decorations: false).
 // Dragging the bar moves the window; double-clicking it maximises.
 import { closeOptionsWindow, onOutsideFocus } from "../options-window";
+import { pinRemembered, rememberPin } from "../main-window-pin";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
@@ -30,23 +31,29 @@ onMounted(async () => {
 });
 const showWhatsNew = () => window.dispatchEvent(new Event("show-whats-new"));
 const win = () => getCurrentWindow();
-/** Pinned: the window stays above the game (and every other window) until unpinned. */
+/** Pinned: the window stays above the game (and every other window) until unpinned, also after a close or a restart (LazyTrader 2). */
 const pinned = ref(false);
 watch(pinned, (on) => emit("pinned", on));
 async function togglePin() {
   pinned.value = !pinned.value;
+  rememberPin(pinned.value);
   await win().setAlwaysOnTop(pinned.value);
 }
+onMounted(async () => {
+  if (!pinRemembered()) return;
+  try {
+    await win().setAlwaysOnTop(true);
+    pinned.value = true;
+  } catch {
+    // Refused: shown unpinned, as it is.
+  }
+});
 const minimize = () => { emit("abandonPlayed"); return win().minimize(); };
 const toggleMaximize = () => win().toggleMaximize();
-// Closing hides the window to the tray (handled in tray.rs): it comes back unpinned.
-async function unpin() {
-  if (!pinned.value) return;
-  pinned.value = false;
-  await win().setAlwaysOnTop(false);
-}
+// Closing hides the window to the tray (handled in tray.rs). LazyTrader 2: it comes back pinned if it was.
+const keepPin = async () => {};
 async function close() {
-  await closeOptionsWindow(() => emit("closing"), unpin, () => win().close());
+  await closeOptionsWindow(() => emit("closing"), keepPin, () => win().close());
 }
 let unlistenGame: UnlistenFn | undefined;
 onMounted(async () => {

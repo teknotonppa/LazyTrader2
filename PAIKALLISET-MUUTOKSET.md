@@ -140,6 +140,9 @@ versioon on muutettu ja miksi.
   - Tekijältä mukaan: trade-sivun kirjautumisen korjaukset, waystonen haku tierin ja tilastojen mukaan, Lineage-gemien poe.ninja-hinta, uniquen oma Corrupted-tila haun alussa, sama ehto lähetetään vain kerran, Alt-värit pelin tooltipissä, Expedition-huhut, gear scoren potentiaali, implicit-merkinnät, uudet Wealth-välilehdet, tunnistamattoman magic-esineen item level.
   - Meidän omat pidetty: hintapaneelin ulkoasu ja More filters, Fractured-haku, sceptren Spirit, vahinkorivien keskiarvo, tunnistamattoman uniquen näkymä, sokettien haku kokonaismäärällä, kirjanlukija ja skanneri.
   - Tekijältä jätetty pois: yhteinen "Minimum values" -liukusäädin (testi `minimum-values-view.test.ts` poistettu), tilojen pudotusvalikot, maksuvaluutan valinta. Tekijän testejä mukautettu näihin eroihin.
+- **31.12.2026: pääikkunan nasta muistetaan** (`src/main-window-pin.ts`, `TitleBar.vue`): kiinnitetty ikkuna pysyy pelin päällä
+  myös ilmaisinalueelle sulkemisen ja uudelleenkäynnistyksen jälkeen. Tekijän versiossa nasta nollautuu suljettaessa.
+  Ilman nastaa klikkaus peliin sulkee ikkunan kuten ennen. Testi: `src/main-window-pin.test.ts`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.
