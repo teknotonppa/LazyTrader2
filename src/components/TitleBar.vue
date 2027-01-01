@@ -17,8 +17,10 @@ import { invoke } from "@tauri-apps/api/core";
 // backOpen: a view without its own title bar button (Wealth, Notepad) is open; the back arrow closes it.
 const props = defineProps<{ optionsOpen?: boolean; helpOpen?: boolean; backOpen?: boolean; playedPending?: boolean;
   /** The first setup is open: What's new waits for its end. On screen (`staying`), it stays while another program than the game is in front. */
-  setupOpen?: boolean; staying?: boolean }>();
-const emit = defineEmits<{ toggleOptions: []; toggleHelp: []; back: []; closing: [byCross: boolean]; abandonPlayed: []; pinned: [on: boolean] }>();
+  setupOpen?: boolean; staying?: boolean;
+  /** LazyTrader 2's Wraeclast theme: the window's views as tabs, in the place of the name; the open one (none: options or help). */
+  tabs?: { id: string; label: string }[]; tab?: string }>();
+const emit = defineEmits<{ toggleOptions: []; toggleHelp: []; back: []; closing: [byCross: boolean]; abandonPlayed: []; pinned: [on: boolean]; tab: [id: string] }>();
 
 const edition = __EDITION__;
 const version = ref("");
@@ -80,7 +82,10 @@ onUnmounted(() => { unlistenGame?.(); unlistenFront?.(); });
 <template>
   <header class="titlebar" data-tauri-drag-region>
     <img :src="icon" alt="" class="icon" data-tauri-drag-region />
-    <div class="title" data-tauri-drag-region>{{ APP_NAME }}<template v-if="release"> - <button
+    <nav v-if="tabs" class="tabs">
+      <button v-for="view in tabs" :key="view.id" type="button" :class="{ on: view.id === tab }" :title="view.label" :aria-current="view.id === tab ? 'page' : undefined" @click="$emit('tab', view.id)">{{ view.label }}</button>
+    </nav>
+    <div class="title" :class="{ small: tabs }" data-tauri-drag-region>{{ tabs ? "" : APP_NAME }}<template v-if="release">{{ tabs ? "" : " - " }}<button
       type="button"
       class="release"
       :class="{ edition }"
@@ -145,6 +150,22 @@ onUnmounted(() => { unlistenGame?.(); unlistenFront?.(); });
 .titlebar { display: flex; align-items: center; gap: 0.6em; height: 2.9em; flex: none; padding-left: 0.8em; border-radius: 11px 11px 5px 5px; user-select: none; }
 .icon { width: 1.4em; height: 1.4em; }
 .title { display: flex; align-items: center; gap: 0.35em; flex: 1; min-width: 0; white-space: nowrap; color: var(--text); font-weight: 800; font-size: calc(var(--u) * 1.08); }
+.tabs { display: flex; flex: 0 1 auto; min-width: 0; height: 100%; }
+.tabs button { min-width: 0; height: 100%; padding: 0 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 0; background: none; box-shadow: inset 0 -2px 0 transparent; color: var(--muted); font-weight: 600; }
+.tabs button:hover { color: var(--text); }
+.tabs button.on { box-shadow: inset 0 -2px 0 var(--accent); color: var(--text); }
+.tabs button:focus-visible { outline-offset: -3px; }
+.title.small .release { color: inherit; }
+.tabs ~ .buttons button:not(.on, :hover) svg { background: none; box-shadow: none; }
+/* A narrow window: the version is in the options too. */
+@media (max-width: 660px) {
+  .tabs button { padding: 0 0.4em; font-size: calc(var(--u) * 0.93); }
+  .icon:has(+ .tabs) { display: none; }
+  .title.small .release { display: none; }
+}
+/* The tabs leave a view too. */
+.tabs ~ .buttons .back { display: none; }
+.title.small { flex: 1 0 auto; justify-content: flex-end; color: var(--muted); font-family: var(--font); font-size: calc(var(--u) * 0.85); font-weight: 400; }
 .release { padding: 0 0.2em; margin: 0 -0.2em; font: inherit; background: none; border-radius: 3px; white-space: nowrap; }
 .release.edition { color: var(--accent); }
 .release:disabled { color: inherit; background: none; }

@@ -11,6 +11,7 @@ const themeCss = read("./theme.css");
 const glassCss = read("./glass.css");
 const slateCss = read("./slate.css");
 const stainedSlateCss = read("./stained-slate.css");
+const wraeclastCss = read("./wraeclast.css");
 const vues: string[] = ["./components/", "./views/"].flatMap((dir) => (readdirSync(new URL(dir, import.meta.url)) as string[]).filter((f) => f.endsWith(".vue")).map((f) => dir + f));
 const styleOf = (file: string) => [...read(file).matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
 
@@ -27,9 +28,10 @@ function colours(theme?: string): Record<string, string> {
     ...[...css.matchAll(/--head-r: (\d+); --head-g: (\d+); --head-b: (\d+);/g)].map((m) => ["head-solid", hex(m[1], m[2], m[3])]),
   ]);
   const stone = theme?.endsWith("slate") ? list(block(':root[data-theme$="slate"]')) : {};
-  return { ...list(block(":root")), ...stone, ...(theme ? list(block(`:root[data-theme="${theme}"]`)) : {}) };
+  const wraeclast = theme?.startsWith("wraeclast") ? list(block(':root[data-theme^="wraeclast"]')) : {};
+  return { ...list(block(":root")), ...stone, ...wraeclast, ...(theme ? list(block(`:root[data-theme="${theme}"]`)) : {}) };
 }
-const THEMES = [undefined, "stained-slate", "slate", "amethyst", "minimal"];
+const THEMES = [undefined, "stained-slate", "slate", "amethyst", "minimal", "wraeclast", "wraeclast-night"];
 const ROLES = ["defence", "implicit", "prefix", "suffix", "plain"];
 
 describe("theme persistence", () => {
@@ -90,7 +92,7 @@ describe("theme persistence", () => {
   });
   it("defaults missing and unknown values to Stained slate, and keeps the others", () => {
     for (const value of [undefined, null, "", "future", "original", "obsidian"]) expect(normalizeTheme(value)).toBe("stained-slate");
-    expect(NAMES).toEqual(["stained-slate", "glass", "slate", "amethyst", "minimal"]);
+    expect(NAMES).toEqual(["stained-slate", "glass", "slate", "amethyst", "minimal", "wraeclast", "wraeclast-night"]);
     for (const value of NAMES) expect(normalizeTheme(value)).toBe(value);
   });
   it("keeps the migration markers, notes and colours when the theme changes", () => {
@@ -106,7 +108,7 @@ describe("one shared style", () => {
     for (const file of vues) expect(styleOf(file).match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi), file).toBeNull();
   });
   it("only uses variables that exist", () => {
-    const known = new Set([...`${themeCss}${glassCss}${slateCss}${stainedSlateCss}`.matchAll(/(?:@property |[\s{;])--([\w-]+)/g)].map((m) => m[1]));
+    const known = new Set([...`${themeCss}${glassCss}${slateCss}${stainedSlateCss}${wraeclastCss}`.matchAll(/(?:@property |[\s{;])--([\w-]+)/g)].map((m) => m[1]));
     for (const file of vues) {
       const text = read(file);
       for (const m of text.matchAll(/["'\s{;]--([\w-]+)["']?:/g)) known.add(m[1]);
@@ -136,13 +138,20 @@ describe("one shared style", () => {
     for (const css of [slateCss, glassCss]) expect(css).not.toContain('[data-theme="slate"]');
     expect(bare).toMatch(/--rule: .*--rule-lit: .*--corners: none/s);
   });
+  it("keeps Wraeclast's own shapes inside its two colours (LazyTrader 2)", () => {
+    const bare = wraeclastCss.replace(/\/\*[\s\S]*?\*\//g, "").trim();
+    expect(bare.startsWith(':root[data-theme^="wraeclast"] {')).toBe(true);
+    let depth = 0;
+    const closes = [...bare].flatMap((c, i) => (c === "{" ? (depth++, []) : c === "}" && --depth === 0 ? [i] : []));
+    expect(closes).toEqual([bare.length - 1]);
+  });
   it("draws every theme in the picker, with no picture to load", () => {
     const picker = read("./components/ThemePicker.vue");
     for (const name of NAMES) expect(picker).toMatch(new RegExp(`\\n  "?${name}"?: \\{ lead:`));
     expect(picker).not.toMatch(/<img|url\(/);
   });
   it("stays light: no blur, no endless animation, nothing loaded from the internet", () => {
-    const css = [themeCss, glassCss, slateCss, stainedSlateCss, read("./fonts.css"), ...vues.map(styleOf)].join("\n");
+    const css = [themeCss, glassCss, slateCss, stainedSlateCss, wraeclastCss, read("./fonts.css"), ...vues.map(styleOf)].join("\n");
     expect(css).not.toMatch(/blur\(|infinite|url\(["']?https?:/);
   });
 });

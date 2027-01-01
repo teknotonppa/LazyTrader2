@@ -6,6 +6,7 @@ import { modData } from "../mod-data";
 import { priceLabel, prices, valueLabel } from "../prices";
 import { materialsValue } from "../item/crafting-cost";
 import { t } from "../i18n";
+import { wraeclastLook } from "../theme";
 import { gameName } from "../i18n-game";
 import { craftingText } from "../crafting-text";
 import { SPECIALISED_CURRENCIES } from "../item/specialised-crafting";
@@ -37,8 +38,10 @@ const cost=computed(()=>{
 });
 </script>
 <template>
-  <details class="pane utility-crafts">
-    <summary>{{ t("Quality, sockets and augments — simulated effects and limits") }}</summary>
+  <details class="pane utility-crafts" :class="{ neat: wraeclastLook }">
+    <!-- LazyTrader 2's Wraeclast theme: a button beside "This is my gear", the whole title in its hover text. -->
+    <summary v-if="wraeclastLook" :title="t('Quality, sockets and augments — simulated effects and limits')">{{ t("Quality and sockets") }}</summary>
+    <summary v-else>{{ t("Quality, sockets and augments — simulated effects and limits") }}</summary>
     <p>{{ t("Definitions include legacy items; availability depends on your league. A missing price does not establish removal.") }}</p>
     <select v-model="chosen" :aria-label="t('Crafting material')">
       <optgroup :label="t('Item skill levels and bases')"><option value="Perfect Flux">{{ gameName("Perfect Flux") }}</option><option value="Verisium Runeforging">{{ t(gameName("Verisium Runeforging")) }}</option></optgroup>
@@ -75,5 +78,10 @@ summary { font-weight: 600; }
 p { margin: 0.3em 0; color: var(--text2); line-height: 1.3; }
 label { display: flex; align-items: center; gap: 0.5em; margin: 0.25em 0; }
 input[type="number"] { width: 5em; }
+.neat:not([open]) { padding: 0; background: none; }
+.neat > summary { width: fit-content; }
+.neat:not([open]) > summary { box-sizing: border-box; padding: 0.3em 0.9em; list-style: none; border-radius: 4px; background: var(--btn); box-shadow: inset 0 0 0 1px var(--edge); cursor: pointer; }
+.neat:not([open]) > summary:hover { background: var(--btn-hover); }
+.neat:not([open]) > summary::-webkit-details-marker { display: none; }
 details details { margin-top: 0.3em; }
 </style>

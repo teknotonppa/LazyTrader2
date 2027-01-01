@@ -26,9 +26,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { onPageScale, pageScale } from "../page-scale";
 import { followUpdates, installUpdate, updateState } from "../updates";
 import { APP_NAME } from "../app-name";
+import { wraeclastLook } from "../theme";
 import { dataOutdated, upstreamNewer, upstreamState, watchUpstream } from "../upstream";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
-import { prices, refreshPrices } from "../prices";
+import { prices, keepPricesFresh, refreshPrices } from "../prices";
 import { followLeague } from "../league";
 import { marketName } from "../item/market";
 import MarketView from "../components/MarketView.vue";
@@ -76,6 +77,24 @@ function openFlips() {
   optionsOpen.value = false;
   helpOpen.value = false;
   flipsOpen.value = true;
+}
+/**
+ * LazyTrader 2's Wraeclast theme: the views are tabs in the title bar, and what is rarely needed (the
+ * paste test, the data's version) is under the options. Only the drawing depends on it.
+ */
+const neat = wraeclastLook;
+const tabs = computed(() => (neat.value && !setupShown.value ? [
+  { id: "item", label: t("Item") }, { id: "market", label: t("Market") }, { id: "wealth", label: t("Wealth") }, { id: "notepad", label: t("Notepad") },
+] : undefined));
+const tab = computed(() =>
+  optionsOpen.value || helpOpen.value ? undefined : notepadOpen.value ? "notepad" : wealthOpen.value ? "wealth" : flipsOpen.value ? "market" : "item");
+function openTab(id: string) {
+  if (id === tab.value) return;
+  if (id === "notepad") return openNotepad();
+  openedFrom = null;
+  optionsOpen.value = helpOpen.value = notepadOpen.value = enterCode.value = false;
+  wealthOpen.value = id === "wealth";
+  flipsOpen.value = id === "market";
 }
 /** The note to open for editing (double-click on a screen note); `seq` refocuses the same note again. */
 const noteToEdit = ref<{ id: number; seq: number }>();
@@ -213,6 +232,7 @@ function dismissMainView(byCross = false) {
 /** Windows' text size enlarges the page but not the window: the window follows it. */
 const fitMainWindow = () => { invoke("fit_main_window", { pageScale: pageScale() }).catch(() => {}); };
 const stopPageScale = onPageScale(fitMainWindow);
+const stopPrices = keepPricesFresh(() => settings.value?.prices);
 onMounted(async () => {
   watchDebugState();
   fitMainWindow();
@@ -254,6 +274,7 @@ onMounted(async () => {
 });
 onUnmounted(() => {
   stopPageScale();
+  stopPrices();
   leagues.stop();
   playedReturn.cancel();
   stopUpdates?.();
@@ -268,7 +289,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="window">
+  <div class="window" :class="{ neat }">
   <TitleBar
     :played-pending="playedPending"
     @closing="dismissMainView"
@@ -277,6 +298,9 @@ onUnmounted(() => {
     :options-open="optionsOpen"
     :help-open="helpOpen"
     :back-open="wealthOpen || notepadOpen || flipsOpen"
+    :tabs="tabs"
+    :tab="tab"
+    @tab="openTab"
     :setup-open="setupOpen"
     :staying="setupShown"
     @toggle-options="optionsOpen = !optionsOpen; enterCode = false"
@@ -321,7 +345,7 @@ onUnmounted(() => {
     <HelpPage v-else-if="helpOpen" :settings="settings" @open-options="optionsOpen = true" />
     <template v-else>
     <HelpGuide v-if="!item" :settings="settings" @open-options="optionsOpen = true" @open-help="helpOpen = true" />
-    <details v-else class="guide-folded">
+    <details v-else-if="!neat" class="guide-folded">
       <summary>{{ t("What LazyPoe2 does") }}</summary>
       <HelpGuide :settings="settings" @open-options="optionsOpen = true" @open-help="helpOpen = true" />
     </details>
@@ -348,7 +372,8 @@ onUnmounted(() => {
       @save-gear="saveGear"
       :weapon-sets="settings?.itemCheck?.weaponSets"
       :active-set="settings?.itemCheck?.activeSet" />
-
+    </template>
+    <template v-if="neat ? optionsOpen : !optionsOpen && !helpOpen">
     <details v-if="settings?.admin" class="pane exchange-admin">
       <summary>{{ t("Admin: Currency Exchange candidates") }}</summary>
       <label class="check">
@@ -376,6 +401,13 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* LazyTrader 2's Wraeclast theme: one surface, its parts told apart by thin lines. */
+.window.neat { position: relative; gap: 0; padding: 1px; box-shadow: inset 0 0 0 1px var(--edge); }
+.neat > :deep(.titlebar) { border-radius: 0; border-bottom: 1px solid var(--line); }
+.neat > .container { padding: 1.1em 1.5em; background: none; border-radius: 0; }
+.neat .wealth-access { display: none; }
+.neat > .window-notice { border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--muted); text-align: left; }
+.neat > :deep(.donate-bar) + .window-notice { padding-right: 15em; }
 /* Admin (LazyTrader 2): the order book capture switch. */
 .exchange-admin .check { display: flex; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }
 /* The title bar stays put; only the content scrolls. */

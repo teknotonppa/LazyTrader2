@@ -41,6 +41,8 @@ import {
   type ItemStates,
   type StateChoice,
   LISTED_WITHIN,
+  atLeastOf,
+  canShareCount,
   looseningRank,
   MAX_LOOSENING,
   profileFor,
@@ -70,7 +72,7 @@ import { possibleUniques, uniqueIcon, UNIQUES_READ_ON, type PossibleUnique } fro
 import { debugLog } from "../debug";
 import { age, currencyIcon, currencyName, errorText, isHeavy } from "../item/listing";
 import { gemWants, type GemWants } from "../item/gem-trade";
-import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, type Confidence, type Flag } from "../item/estimate";
+import { confidence, COUNTED, currencyValue, estimatePrice, pickUnit, priceSummary, type Confidence, type Flag } from "../item/estimate";
 import { formatPrice, priceLabel, prices, PRICE_UNITS, quotedGem } from "../prices";
 import { saveSettings } from "../settings";
 import NumberBox from "./NumberBox.vue";
@@ -78,6 +80,7 @@ import TradeError from "./TradeError.vue";
 import TravelButton from "./TravelButton.vue";
 import { watchTravel } from "../travel";
 import { LEAGUE_UNKNOWN } from "../league";
+import { wraeclastLook } from "../theme";
 
 const props = defineProps<{
   item: ParsedItem;
@@ -370,10 +373,25 @@ const showCounted = ref(false);
 /** A Fractured one always shows: no total can ask for it fractured. */
 const isCounted = (r: TradeRow) => !!r.partOf?.length && !r.fractured && !picks.value[r.key]?.checked;
 const countedRows = computed(() => found.value.rows.filter(isCounted).length);
+/**
+ * LazyTrader 2's Wraeclast theme: the same rows, ticks and search, laid out in another way ("neat" below).
+ * Only the drawing may depend on it, never what is searched.
+ */
+const neat = wraeclastLook;
+/** What the item is rather than its modifiers, in one line at the top: sockets, a sceptre's Spirit, its skill's level. */
+const isProperty = (r: TradeRow) => r.group === "socket" || r.key === "d-spirit" || (r.group === "skill" && !r.flag);
+const propertyRows = computed(() => (neat.value ? shown.value.rows.filter(isProperty) : []));
+/** "Grants Skill: Level 19 Purity of Ice" → "Purity of Ice": its level is in the box. */
+const propertyName = (r: TradeRow) => rowName(r).replace(/^Grants Skill: Level \d+ /i, "");
+const GROUP_TITLES: Partial<Record<RowGroup, string>> = { implicit: "Implicit", prefix: "Prefixes", suffix: "Suffixes" };
+/** The socketed augments: folded away at first, how many of them are searched always said. */
+const augmentsOpen = ref(false);
+const isFolded = (id: RowGroup) => neat.value && id === "rune" && !augmentsOpen.value;
+const searchedIn = (rows: TradeRow[]) => rows.filter((r) => picks.value[r.key]?.checked).length;
 /** The rows in groups; sockets are a chip at the top. */
 const groups = computed(() =>
   GROUPS.filter((g) => g !== "socket")
-    .map((id) => ({ id, rows: shown.value.rows.filter((r) => r.group === id && (showCounted.value || !isCounted(r))) }))
+    .map((id) => ({ id, rows: shown.value.rows.filter((r) => r.group === id && (showCounted.value || !isCounted(r)) && !(neat.value && isProperty(r))) }))
     .filter((g) => g.rows.length),
 );
 const socketRows = computed(() => found.value.rows.filter((r) => r.group === "socket"));
@@ -404,7 +422,7 @@ const statsIgnored = computed(() => {
 });
 /** The filters folded away (the Collapse button), the results in view; open again for a new item. */
 const collapsed = ref(false);
-watch([collapsed, showCounted, moreFilters, keptFilters], () => nextTick(() => emit("layout")));
+watch([collapsed, showCounted, moreFilters, keptFilters, augmentsOpen], () => nextTick(() => emit("layout")));
 
 /** A row's name, translated, with its numbers ("Elemental Resistance × 2, each"). */
 const rowName = (r: TradeRow) => t(r.label, r.labelVars);
@@ -503,11 +521,15 @@ const currentQuery = () =>
       minUnidentifiedTier: useTier.value ? tierLimit.value : undefined,
       asUnique: asUnique.value,
       asIdentified: asIdentified.value,
+      atLeast: atLeast.value,
       states: states.value,
       gem: props.item.gem ? wantedOfGem.value : undefined,
     },
     props.item,
   );
+
+/** The loosening: some of these modifiers are enough, instead of all. Kept until Undo or another item. */
+const atLeast = ref<{ n: number; keys: string[] }>();
 
 /** Prices, or why there are none. */
 const priced = computed(() => !!priceError.value || (!!results.value && !waiting.value));
@@ -546,6 +568,8 @@ interface Listing {
   indexed: string;
   ilvl?: number;
   corrupted?: boolean;
+  /** The seller is in the game now, when the trade site says so. */
+  online?: boolean;
   /** The listed item, from the same fetch answer. */
   item?: ListingItem;
   /** The user's own listing (their account in the options): shown, never counted. */
@@ -626,6 +650,8 @@ const held = ref(0);
 const pricesBox = ref<HTMLElement>();
 /** The same for the lines above the listings: the buttons under them stay in place. */
 const summaryBox = ref<HTMLElement>();
+/** The listings folded away were asked for. */
+const listOpen = ref(false);
 const heldSummary = ref(0);
 const holdHeight = () => {
   held.value = pricesBox.value?.offsetHeight || 0;
@@ -673,6 +699,7 @@ function toListing(x: any, instant?: boolean): Listing {
     indexed: x.listing?.indexed ?? "",
     ilvl: x.item?.ilvl,
     corrupted: x.item?.corrupted,
+    online: x.listing?.account?.online === undefined ? undefined : !!x.listing.account.online,
     item: listingItem(x.item),
   };
 }
@@ -736,7 +763,24 @@ const anyRollEstimate = computed(() => {
 });
 
 /** The search loosened by itself (first search of an item): what it did without, and how to undo it. */
-const loosened = ref<{ dropped: string[]; restore: () => void } | null>(null);
+const loosened = ref<{ dropped: string[]; some?: { n: number; of: number; names: string }; restore: () => void } | null>(null);
+/** The same in a few words, then in full. */
+const loosenedShort = computed(() => {
+  const l = loosened.value;
+  if (!l) return "";
+  return [
+    ...(l.dropped.length ? [t(l.dropped.length === 1 ? "Searched without 1 filter" : "Searched without {n} filters", { n: l.dropped.length })] : []),
+    ...(l.some ? [t("Searched: at least {n} of {total} modifiers", { n: l.some.n, total: l.some.of })] : []),
+  ].join(" · ");
+});
+const loosenedText = computed(() => {
+  const l = loosened.value;
+  if (!l) return "";
+  return [
+    ...(l.dropped.length ? [t("Few results: searched again without {filters}.", { filters: l.dropped.join(", ") })] : []),
+    ...(l.some ? [t("Few results: searched again for at least {n} of these {total} modifiers: {names}.", { n: l.some.n, total: l.some.of, names: l.some.names })] : []),
+  ].join(" ");
+});
 /** Running the first search and its loosening: no other search meanwhile. */
 const loosening = ref(false);
 /** Bumped by each new item: a loosening still running for the one before stops. */
@@ -752,6 +796,7 @@ function saveFilters(): () => void {
     maxRequiredLevel: maxRequiredLevel.value,
   };
   return () => {
+    atLeast.value = undefined;
     picks.value = saved.picks;
     sameBase.value = saved.sameBase;
     sameRarity.value = saved.sameRarity;
@@ -762,8 +807,8 @@ function saveFilters(): () => void {
 
 /**
  * Searches the ticked rows. `auto` (an item's first search): when it finds under FEW items, it
- * searches again without the least telling filter, up to MAX_LOOSENING times; the listings are
- * fetched for the last search only.
+ * searches again without the least telling filter (or for some of its modifiers, `atLeastOf`), up to
+ * MAX_LOOSENING times; the listings are fetched for the last search only.
  */
 async function searchPrices(auto = false) {
   // The user's own search waits for the running one; a new item's (auto) replaces it.
@@ -771,6 +816,8 @@ async function searchPrices(auto = false) {
   if (refused()) return;
   if (!auto) holdHeight();
   loosened.value = null;
+  if (auto) atLeast.value = undefined;
+  else keepAtLeast();
   const run = ++searchRun;
   const canLoosen = auto && (opts.value.autoLoosen ?? true) && !found.value.unique && !props.item.gem;
   if (!canLoosen) return runSearch(() => true, auto);
@@ -780,20 +827,40 @@ async function searchPrices(auto = false) {
     const more = (total: number, step: number) => step < MAX_LOOSENING && total < FEW && !!nextLoosening();
     await runSearch((total) => !more(total, 0), true);
     const dropped: string[] = [];
-    while (run === searchRun && results.value && !priceError.value && more(results.value.total, dropped.length)) {
+    let some: { n: number; of: number; names: string } | undefined;
+    let step = 0;
+    while (run === searchRun && results.value && !priceError.value && more(results.value.total, step)) {
       const next = nextLoosening()!;
       next.drop();
-      dropped.push(next.label);
-      const step = dropped.length;
+      if (next.key === SOME) some = { n: atLeast.value!.n, of: atLeast.value!.keys.length, names: next.label };
+      else dropped.push(next.label);
+      step++;
       await runSearch((total) => !more(total, step), true);
     }
-    if (run === searchRun && dropped.length) loosened.value = { dropped, restore };
+    if (run === searchRun && step) loosened.value = { dropped, some, restore };
   } finally {
     if (run === searchRun) {
       loosening.value = false;
       arrived();
     }
   }
+}
+
+/**
+ * A changed value searched by hand: some of the modifiers are still enough, and it is still said, or
+ * the changed search would find nothing again. Undo then wants all, and keeps the changes.
+ */
+function keepAtLeast() {
+  const kept = atLeast.value;
+  if (!kept) return;
+  const rows = shown.value.rows.filter((r) => kept.keys.includes(r.key) && canShareCount(r, picks.value[r.key]));
+  atLeast.value = rows.length > kept.n ? { n: kept.n, keys: rows.map((r) => r.key) } : undefined;
+  if (atLeast.value)
+    loosened.value = {
+      dropped: [],
+      some: { n: kept.n, of: rows.length, names: rows.map((r) => r.label).join(", ") },
+      restore: () => (atLeast.value = undefined),
+    };
 }
 
 /** The Refresh button: the search shown, sent to the trade site again. What it was loosened by stays said. */
@@ -852,6 +919,7 @@ function undoLoosening() {
   // The filters were saved before any rune was picked: the DPS values follow the runes again.
   if (runeChoice.value) runeMins();
   loosened.value = null;
+  atLeast.value = undefined;
   searchPrices();
 }
 
@@ -923,6 +991,7 @@ function searchAnew() {
   ownResults = null;
   results.value = null;
   loosened.value = null;
+  atLeast.value = undefined;
   anyRoll.value = null;
   held.value = 0;
   searchRun++;
@@ -931,6 +1000,7 @@ function searchAnew() {
   anyRollError.value = "";
   loosening.value = false;
   collapsed.value = compact.value;
+  listOpen.value = false;
   searchPrices(true);
 }
 watch([found, () => props.league], searchAnew, { immediate: true });
@@ -995,6 +1065,42 @@ const shownListings = computed(() => {
     if (seller) bySeller.set(seller, fresh);
   }
   return rows;
+});
+/** Wraeclast: the loaded listings cheapest or newest first. Only their order: nothing is searched again. */
+const order = ref<"price" | "new">("price");
+const orderedListings = computed(() =>
+  !neat.value || order.value === "price" || results.value?.sort
+    ? shownListings.value
+    : [...shownListings.value].sort((a, b) => (Date.parse(b.l.indexed) || 0) - (Date.parse(a.l.indexed) || 0)),
+);
+/** Wraeclast: what the loaded listings ask. Sorted by a modifier they aren't the cheapest: nothing to sum up. */
+const summary = computed(() => {
+  const r = results.value;
+  const s = prices.snapshot;
+  return neat.value && r && !r.sort && s && estimate.value ? priceSummary(r.listings, s, estimate.value.flags) : undefined;
+});
+/** Every listing counted asks the same: said once. */
+const onePrice = computed(() => !!summary.value && Math.max(summary.value.average, summary.value.median) <= summary.value.low * 1.005);
+/** Wraeclast: under the user's "not worth listing" limit, the listings wait behind a button (`listOpen`). */
+const listFoldable = computed(() => neat.value && notWorth.value && !results.value?.sort && orderedListings.value.length > 0);
+const listFolded = computed(() => listFoldable.value && !listOpen.value);
+/** What the other look writes over the listings, for the hover text of the one line that replaces it. */
+const summaryDetails = computed(() => {
+  const r = results.value, e = estimate.value;
+  if (!summary.value || !r || !e) return "";
+  const money = (value: number) => {
+    const unit = pickUnit(value, priceUnits.value);
+    return unit ? `${formatPrice(value / unit.value)} ${PRICE_UNITS.find((u) => u.id === unit.id)!.short}` : "?";
+  };
+  const top = e.used >= COUNTED
+    ? `${t("Top {n}:", { n: COUNTED })} ${money(e.high)} ${t("or less")} · ${t("cheapest")} ${money(e.low)}`
+    : `${t("Only {n} listings:", { n: e.used })} ${t("cheapest")} ${money(e.low)}`;
+  return [
+    oldestCounted.value ? `${top} · ${t("oldest {age}", { age: oldestCounted.value })}` : top,
+    t("{n} of {total} loaded", { n: r.fetched, total: r.total.toLocaleString() }),
+    ...(rates.value ? [["1 Divine", ...rates.value.map((x) => `${x.amount} ${currencyName(x.id)}`)].join(" = ")] : []),
+    ...(trustTitle.value ? ["", trustTitle.value] : []),
+  ].join("\n");
 });
 /** Why a listing isn't counted in the estimate; not said when they aren't by price (no estimate shown). */
 const flagOf = (i: number) => (results.value?.sort ? undefined : estimate.value?.flags[i]);
@@ -1069,7 +1175,12 @@ const oldestCounted = computed(() => {
   return times.length ? age(new Date(Math.min(...times)).toISOString()) : "";
 });
 /** How far the estimate can be trusted, with why. */
-const trust = computed(() => (estimate.value && results.value ? confidence(estimate.value, results.value.total) : undefined));
+const trust = computed(() => {
+  if (!estimate.value || !results.value) return undefined;
+  const c = confidence(estimate.value, results.value.total);
+  // Items with only some of the modifiers: many, and close in price, but not items like this one.
+  return atLeast.value ? { ...c, level: "poor" as const } : c;
+});
 const TRUST_LABELS: Record<Confidence, string> = { good: "reliable", fair: "fairly reliable", poor: "rough estimate" };
 const trustTitle = computed(() =>
   trust.value && estimate.value && results.value
@@ -1101,6 +1212,7 @@ function comparedWith(): string[] {
   if (maxRequiredLevel.value) out.push(t("Requires level {n} or less", { n: levelLimit.value }));
   out.push(...gemFilters.value.filter((f) => f.on).map(gemFilterText));
   out.push(...chosenStates().map(stateText));
+  if (atLeast.value) out.push(t("at least {n} of {total} modifiers", { n: atLeast.value.n, total: atLeast.value.keys.length }));
   for (const r of f.rows) {
     const p = picks.value[r.key];
     if (!p?.checked) continue;
@@ -1156,12 +1268,31 @@ function activeFilters(): Filter[] {
   }
   return out;
 }
+/** Wraeclast: how many filters the search has, by kind. */
+const filterCount = computed(() => {
+  const keys = activeFilters().map((f) => f.key);
+  const row = new Map(shown.value.rows.map((r) => [r.key, r]));
+  const properties = keys.filter((k) => k === "ilvl" || (row.has(k) && isProperty(row.get(k)!))).length;
+  const modifiers = keys.filter((k) => row.has(k)).length - keys.filter((k) => row.has(k) && isProperty(row.get(k)!)).length;
+  return { all: keys.length, modifiers, properties, others: keys.length - modifiers - properties };
+});
+/** Wraeclast: the panel's own filters in use, said beside "More filters" while it is folded. */
+const filtersInUse = computed(() => {
+  const rows = new Set(shown.value.rows.map((r) => r.key));
+  return activeFilters().filter((f) => f.key !== "ilvl" && !rows.has(f.key)).map((f) => f.label).join(" · ");
+});
 /** The filter the loosening drops next: the least telling one. */
 function nextLoosening(): Filter | undefined {
-  return activeFilters()
+  const left = activeFilters()
     .filter((f) => f.rank !== undefined)
-    .sort((a, b) => a.rank! - b.rank!)[0];
+    .sort((a, b) => a.rank! - b.rank!);
+  const rows = shown.value.rows.filter((r) => canShareCount(r, picks.value[r.key]));
+  const n = atLeastOf(rows.length, atLeast.value?.n);
+  if (!n || !rows.some((r) => r.key === left[0]?.key)) return left.find((f) => !atLeast.value?.keys.includes(f.key));
+  return { key: SOME, label: rows.map((r) => r.label).join(", "), drop: () => (atLeast.value = { n, keys: rows.map((r) => r.key) }) };
 }
+/** Not a filter left out: some of the modifiers instead of all. */
+const SOME = "some-modifiers";
 /** No result: every filter in use, to search again without one (one click, one search). */
 const loosen = computed(() => {
   const r = results.value;
@@ -1203,7 +1334,7 @@ function openListing(l: Listing) {
 </script>
 
 <template>
-  <section class="trade">
+  <section class="trade" :class="{ neat }">
     <header class="head item-head">
       <h2 :class="{ hint: baseTooltip }" :title="baseTooltip || undefined">{{ item.name ?? item.baseLabel ?? item.baseType }}</h2>
       <p class="meta">{{ t("Price check") }} · {{ league }} · {{ saleLabel }}<template v-if="listedLabel"> · {{ listedLabel }}</template><template v-if="compact"> · {{ unidentifiedText }}</template></p>
@@ -1246,16 +1377,32 @@ function openListing(l: Listing) {
       <button :class="{ active: preset === 'exact' }" :title="t('Every modifier, at its exact value')" @click="apply('exact')">{{ t("Exact") }}</button>
       <button :class="{ active: preset === 'base' }" :title="t('Nothing ticked: the base alone')" @click="apply('base')">{{ t("Base only") }}</button>
       <button
-        class="more-filters" :class="{ active: moreFilters }" :aria-expanded="moreFilters"
+        v-if="!neat" class="more-filters" :class="{ active: moreFilters }" :aria-expanded="moreFilters"
         :title="t('Base, rarity, item level, required level, sockets, corrupted and others. Those in use always show.')"
         @click="toggleMoreFilters"
       >{{ moreFilters ? t("Fewer filters") : t("More filters") }} {{ moreFilters ? "▴" : "▾" }}</button>
     </div>
-    <div v-if="moreFilters" class="presets">
+    <div v-if="neat && (propertyRows.length || (item.itemLevel && !found.unique && found.itemLevelMatters))" class="properties">
+      <div
+        v-if="item.itemLevel && !found.unique && found.itemLevelMatters" class="property" :class="{ on: minItemLevel }"
+        :title="t('Only items of this item level or more: the item level decides which tiers can still roll, so a base is priced by it.')"
+      >
+        <label><input v-model="minItemLevel" type="checkbox" /> <span>{{ t("Item level") }}</span></label>
+        <NumberBox class="level" :min="1" :max="100" :value="ilvlLimit" @change="setIlvlLimit" @enter="searchPrices()" />
+      </div>
+      <div v-for="r in propertyRows" :key="r.key" class="property" :class="{ on: picks[r.key]?.checked }" :title="rowTitle(r) || rowName(r)">
+        <label><input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" /> <span>{{ propertyName(r) }}</span></label>
+        <NumberBox class="level" :min="0" :step="step(r)" :value="picks[r.key]?.min" :from="r.value" :title="t('Lowest value searched')" @change="(v) => setBound(r, 'min', v)" @enter="searchPrices()" />
+      </div>
+    </div>
+    <button v-if="neat && !item.unidentified && !item.gem" class="fold-line more-filters" :aria-expanded="moreFilters" :title="t('Base, rarity, item level, required level, sockets, corrupted and others. Those in use always show.')" @click="toggleMoreFilters">
+      <span>{{ moreFilters ? "▾" : "▸" }} {{ t("More filters") }}</span><span v-if="!moreFilters" class="in-use">{{ filtersInUse }}</span>
+    </button>
+    <div v-if="moreFilters" class="presets all-or-none">
       <button @click="tickAll(true)">{{ t("Tick all") }}</button>
       <button @click="tickAll(false)">{{ t("Untick all") }}</button>
     </div>
-    <div class="chips">
+    <div v-if="!neat || allFilters" class="chips own-filters">
       <label v-if="!found.unique && found.category && showsFilter('base')" class="chip" :class="{ on: sameBase }">
         <input v-model="sameBase" type="checkbox" />
         {{ t("Only {base}", { base: found.base }) }}
@@ -1270,7 +1417,7 @@ function openListing(l: Listing) {
         {{ t(RARITY_LABELS[found.rarity]) }}
       </label>
       <label
-        v-if="item.itemLevel && !found.unique && found.itemLevelMatters && showsFilter('itemLevel')"
+        v-if="item.itemLevel && !found.unique && found.itemLevelMatters && !neat && showsFilter('itemLevel')"
         class="chip"
         :class="{ on: minItemLevel }"
         :title="t('Only items of this item level or more: the item level decides which tiers can still roll, so a base is priced by it.')"
@@ -1309,7 +1456,7 @@ function openListing(l: Listing) {
         @click="nextState(s.id)"
       >{{ stateText(s) }}</button>
       <span v-if="statsIgnored" class="chip ignored" :title="t('No modifier or stat is ticked: the search is for the base alone.')">{{ t("Stats ignored") }}</span>
-      <label v-for="r in socketRows.filter((s) => showsFilter(s.key))" :key="r.key" class="chip" :class="{ on: picks[r.key]?.checked }">
+      <label v-for="r in neat ? [] : socketRows.filter((s) => showsFilter(s.key))" :key="r.key" class="chip" :class="{ on: picks[r.key]?.checked }">
         <input type="checkbox" :checked="picks[r.key]?.checked" @change="toggle(r)" />
         {{ rowName(r) }} ≥
         <NumberBox class="level" :min="0" :value="picks[r.key]?.min" :from="r.value" @change="(v) => setBound(r, 'min', v)" @enter="searchPrices()" />
@@ -1317,8 +1464,12 @@ function openListing(l: Listing) {
     </div>
 
     <div v-for="g in groups" :key="g.id" class="group">
+      <h3 v-if="neat && GROUP_TITLES[g.id]" class="group-title">{{ t(GROUP_TITLES[g.id]!) }}</h3>
+      <button v-if="neat && g.id === 'rune'" class="fold-line augments" :aria-expanded="augmentsOpen" @click="augmentsOpen = !augmentsOpen">
+        <span>{{ augmentsOpen ? "▾" : "▸" }} {{ t("Augments") }}</span><span class="in-use">{{ t("{n} of {total} searched", { n: searchedIn(g.rows), total: g.rows.length }) }}</span>
+      </button>
       <div
-        v-for="r in g.rows"
+        v-for="r in isFolded(g.id) ? [] : g.rows"
         :key="r.key"
         class="row"
         :class="{ on: picks[r.key]?.checked, covered: isCounted(r) }"
@@ -1339,14 +1490,14 @@ function openListing(l: Listing) {
               class="note runes"
               :title="t('Searched with {runes} in the empty sockets. The item as it is: {now}.', { runes: r.runes, now: Math.round((r.now ?? 0) * 10) / 10 })"
             >+{{ shortRunes(r.runes) }}</span>
-            <span v-if="KINDS[r.group]" class="kind">{{ t(KINDS[r.group]!) }}</span>
+            <span v-if="KINDS[r.group] && !neat" class="kind">{{ t(KINDS[r.group]!) }}</span>
             <button
               v-if="r.fractured" type="button" class="fractured" :class="{ on: picks[r.key]?.checked && picks[r.key]?.fractured }" :aria-pressed="!!(picks[r.key]?.checked && picks[r.key]?.fractured)"
               :title="picks[r.key]?.checked && !picks[r.key]?.fractured ? t('Searched fractured or not. Click: only items with this modifier fractured.') : t('Fractured: ticked, only items with this very modifier fractured are searched. Click to change it.')"
               @click.prevent.stop="toggleFractured(r)"
             >◈ {{ t("Fractured") }}</button>
           </span>
-          <span v-if="r.tier" class="tier">T{{ r.tier }}</span>
+          <span v-if="r.tier" class="tier" :class="{ best: r.tier === 1 }">T{{ r.tier }}</span>
           <span v-if="!r.flag" class="pair">
             <NumberBox
               class="min"
@@ -1414,7 +1565,7 @@ function openListing(l: Listing) {
 
     <div v-if="!compact || canTick" class="fold">
       <button v-if="collapsed" class="open" @click="collapsed = false">▾ {{ t("Filters ({n} / {total})", { n: checkedCount, total: found.rows.length }) }}</button>
-      <button v-else-if="results" @click="collapsed = true">▴ {{ t("Collapse") }}</button>
+      <button v-else-if="results && !neat" @click="collapsed = true">▴ {{ t("Collapse") }}</button>
       <button
         v-if="!collapsed && (countedRows || showCounted)"
         class="counted-toggle"
@@ -1426,18 +1577,23 @@ function openListing(l: Listing) {
       </button>
     </div>
 
+    <p v-if="neat && !compact && !collapsed" class="filter-count">
+      <b>{{ t(filterCount.all === 1 ? "1 active filter" : "{n} active filters", { n: filterCount.all }) }}</b>
+      <template v-if="filterCount.modifiers"> · {{ t("Modifiers") }}: {{ filterCount.modifiers }}</template><template v-if="filterCount.properties"> · {{ t("Properties") }}: {{ filterCount.properties }}</template><template v-if="filterCount.others"> · {{ t("Others") }}: {{ filterCount.others }}</template>
+    </p>
     <footer v-if="!compact" class="actions">
       <button class="primary" :disabled="loading || loosening" @click="searchPrices()">
         <template v-if="busy && (slow || pausing)">{{ doing }}</template>
-        <template v-else>{{ busy ? doing : t("Search prices") }}<template v-if="!item.gem"> ({{ checkedCount }})</template></template>
+        <template v-else>{{ busy ? doing : t("Search prices") }}<template v-if="!item.gem && !neat"> ({{ checkedCount }})</template></template>
       </button>
       <button :title="t('Search on the trade site (opens your browser)')" @click="search">{{ t("Trade site") }} ↗</button>
+      <button v-if="neat && results && !collapsed" @click="collapsed = true">{{ t("Collapse") }}</button>
       <button @click="emit('back')">{{ t("Back to the mods") }}</button>
     </footer>
 
     <!-- Beside the filters when the game has the room for it (OverlayView), else under them. -->
     <Teleport :to="pricesTo" :disabled="!pricesTo || compact">
-    <section v-if="results || priceError || busy || compact || pricesTo" v-show="compact || !placing" ref="pricesBox" class="prices" :class="{ busy: busy && !waiting, compact }" :style="{ minHeight: held ? `${held}px` : undefined }">
+    <section v-if="results || priceError || busy || compact || pricesTo" v-show="compact || !placing" ref="pricesBox" class="prices" :class="{ busy: busy && !waiting, compact, neat }" :style="{ minHeight: held ? `${held}px` : undefined }">
       <LoginNote v-if="!isHeavy(priceError)" :busy="loading || loosening" @again="refreshPrices" />
       <TradeError v-if="priceError" :key="priceError" :error="priceError" @site="search" />
       <div class="hero">
@@ -1449,7 +1605,23 @@ function openListing(l: Listing) {
       <p v-if="compact" class="prices-of" :title="pricesOf.hint || undefined">{{ pricesOf.text }}</p>
       <p v-if="waiting" class="searching">{{ doing }}</p>
       <template v-else-if="results">
-        <p class="total">
+        <div v-if="summary" class="price-summary" :title="t('What the {n} listings loaded ask, by poe.ninja currency values. Left out: your own, those marked ? and a seller\'s dearer ones.', { n: summary.used })">
+          <!-- The middle price first: the cheapest one is often a mistake or a bait. -->
+          <div class="lead"><small>{{ t(onePrice ? "Price" : "Median") }}</small><strong><Money :value="summary.median" /></strong></div>
+          <div v-if="!onePrice"><small>{{ t("Cheapest") }}</small><strong><Money :value="summary.low" /></strong></div>
+          <div v-if="!onePrice"><small>{{ t("Average") }}</small><strong><Money :value="summary.average" /></strong></div>
+          <div><small>{{ t("Matches") }}</small><strong>{{ results.total.toLocaleString() }}</strong></div>
+        </div>
+        <!-- One line for all that is written below in the other look: the rest in its hover text. -->
+        <div v-if="summary" class="brief">
+          <span v-if="loosened" class="without" :title="loosenedText">{{ loosenedShort }}</span>
+          <button v-if="loosened" class="link" :title="t('Search again with your ticks as they were')" @click="undoLoosening">{{ t("Undo") }}</button>
+          <span v-if="trust" class="trust" :class="trust.level" :title="summaryDetails">{{ t(TRUST_LABELS[trust.level]) }}</span>
+          <span v-if="stale" class="stale">{{ t("ticks changed: search again") }}</span>
+          <span v-if="results.unpriced" :title="t('Listings with no usable price are left out.')">{{ t("{n} without a price", { n: results.unpriced }) }}</span>
+          <SearchAge brief :at="results.at" :reused="results.reused" :busy="loading || loosening" :stale="stale" @refresh="refreshPrices" />
+        </div>
+        <p v-if="!summary" class="total">
           {{ t("{n} results", { n: results.total.toLocaleString() }) }}
           <span v-if="rates" class="rates" :title="t('poe.ninja rates, as the ≈ values count them')"
             >· 1<CurrencyMark id="divine" /><template v-for="r in rates" :key="r.id"> = {{ r.amount }}<CurrencyMark :id="r.id" /></template
@@ -1457,11 +1629,11 @@ function openListing(l: Listing) {
           <span v-if="results.unpriced" :title="t('Listings with no usable price are left out.')">· {{ t("{n} without a price", { n: results.unpriced }) }}</span>
           <span v-if="stale" class="stale">· {{ t("ticks changed: search again") }}</span>
         </p>
-        <SearchAge :at="results.at" :reused="results.reused" :busy="loading || loosening" :stale="stale" @refresh="refreshPrices" />
+        <SearchAge v-if="!summary" :at="results.at" :reused="results.reused" :busy="loading || loosening" :stale="stale" @refresh="refreshPrices" />
         <ListingSortNote v-if="results.sort" :sort="results.sort" :busy="busy" @price="sortListings(null)" />
         <p v-if="item.unidentified && !results.total && !loading && !loosening" class="none-listed">{{ asIdentified ? t("No identified copy of this unique is listed with these filters. Remove a filter, or choose another listing type in Options → Price check.") : asUnique ? t("No unidentified copy of this unique is listed with these filters. Remove a filter, or choose another listing type in Options → Price check.") : t(NO_UNIDENTIFIED) }}</p>
         <p
-          v-if="estimate && !results.sort"
+          v-if="estimate && !results.sort && !summary"
           class="estimate"
           :title="t('The {n} cheapest listings, by poe.ninja currency values (listings marked ? are left out): to be among them, list at their dearest price or less. Oldest: how long the longest listed of them has been for sale.', { n: COUNTED })"
         >
@@ -1496,8 +1668,8 @@ function openListing(l: Listing) {
         <p v-if="results.compared.length && collapsed && (!compact || checkedCount)" class="compared" :title="results.compared.join('\n')">
           <span class="label">{{ t("Compared with:") }}</span> {{ results.compared.join(" · ") }}
         </p>
-        <p v-if="loosened" class="loosened">
-          {{ t("Few results: searched again without {filters}.", { filters: loosened.dropped.join(", ") }) }}
+        <p v-if="loosened && !summary" class="loosened">
+          {{ loosenedText }}
           <button :title="t('Search again with your ticks as they were')" @click="undoLoosening">{{ t("Undo") }}</button>
         </p>
         <p v-if="notWorth && !results.sort" class="not-worth" :title="t('Under the limit set in Options → Price check')">
@@ -1524,8 +1696,15 @@ function openListing(l: Listing) {
           <p>{{ t("No results. Search again without:") }}</p>
           <button v-for="x in loosen" :key="x.key" :title="x.label" @click="searchWithout(x)">✕ {{ x.label }}</button>
         </div>
-        <table v-if="results.listings.length">
-          <template v-for="{ l, i, more } in shownListings" :key="l.id">
+        <button v-if="listFoldable" class="fold-line listings-fold" :aria-expanded="listOpen" @click="listOpen = !listOpen; nextTick(() => emit('layout'))">
+          <span>{{ t(listOpen ? "Hide the listings" : orderedListings.length === 1 ? "Show 1 listing" : "Show {n} listings", { n: orderedListings.length }) }} {{ listOpen ? "▴" : "▾" }}</span>
+        </button>
+        <div v-if="neat && !listFolded && !results.sort && results.listings.length > 1" class="order">
+          <button :class="{ active: order === 'price' }" :aria-pressed="order === 'price'" @click="order = 'price'">{{ t("Cheapest") }}</button>
+          <button :class="{ active: order === 'new' }" :aria-pressed="order === 'new'" @click="order = 'new'">{{ t("Newest") }}</button>
+        </div>
+        <table v-if="results.listings.length && !listFolded">
+          <template v-for="{ l, i, more } in orderedListings" :key="l.id">
           <tr :class="{ open: opened[l.id], flagged: flagOf(i), own: l.own, ...scoreClass(l) }" :style="scoreStyle(l)">
             <td v-if="showScores" class="score" :title="verdictOf(l) ? `${t(verdictOf(l)!.label)} · ${t('Gear score of this listing, by your item check points')}` : t('Gear score of this listing, by your item check points')">{{ scoreOf(l) ?? "–" }}</td>
             <td class="amount">
@@ -1539,7 +1718,7 @@ function openListing(l: Listing) {
             </td>
             <td class="age" :class="ageClass(l.indexed)" :title="ageTitle(l.indexed)">{{ age(l.indexed) }}</td>
             <td class="seller" :title="l.own ? t('Your own listing: not counted in the Top {n}', { n: COUNTED }) : l.seller">
-              <span v-if="trialNote(l)" class="trials">{{ trialNote(l) }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span><template v-if="l.own"><b class="you">{{ t("You") }}</b></template><template v-else>{{ l.seller }}</template>
+              <i v-if="neat && l.online !== undefined" :class="l.online ? 'online' : 'offline'" :title="t(l.online ? 'Online' : 'Offline')"></i><span v-if="trialNote(l)" class="trials">{{ trialNote(l) }}</span><span v-if="l.instant" class="instant" :title="t('Instant Buyout')">⚡</span><template v-if="l.own"><b class="you">{{ t("You") }}</b></template><template v-else>{{ l.seller }}</template>
             </td>
             <td class="more">
               <span v-if="more.length" :title="moreTitle({ l, more })">×{{ more.length + 1 }}</span>
@@ -1552,13 +1731,15 @@ function openListing(l: Listing) {
                 :title="t(opened[l.id] ? 'Hide the item' : 'Show the item')"
                 @click="toggleItem(l)"
               >
-                <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                <AppIcon v-if="neat" :name="opened[l.id] ? 'chevron-up' : 'chevron-down'" />
+                <svg v-else viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
                   <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
                   <circle cx="12" cy="12" r="2.8" fill="currentColor" />
                 </svg>
               </button>
-              <TravelButton v-if="l.instant" :ticket="l.hideoutToken" @error="(text) => (priceError = text)" @layout="emit('layout')" />
+              <TravelButton v-if="l.instant && !(neat && l.item)" :ticket="l.hideoutToken" @error="(text) => (priceError = text)" @layout="emit('layout')" />
               <button
+                class="open-site"
                 :title="t('Open on the trade site, to see the item or travel to the seller\'s hideout')"
                 @click="openListing(l)"
               >
@@ -1573,6 +1754,7 @@ function openListing(l: Listing) {
                   <span v-if="l.item.name">{{ l.item.name }} · </span>{{ l.item.base }}
                   <span v-if="l.item.ilvl" class="ilvl">{{ t("ilvl {n}", { n: l.item.ilvl }) }}</span>
                 </p>
+                <p v-if="neat && !l.own" class="by">{{ l.seller }}</p>
                 <p v-if="l.item.unidentified" class="prop">{{ t("Unidentified") }}</p>
                 <p v-for="(p, i) in l.item.properties" :key="'p' + i" class="prop">
                   <button
@@ -1597,6 +1779,7 @@ function openListing(l: Listing) {
                   </p>
                 </div>
                 <p v-if="l.item.corrupted" class="corrupted">{{ t("Corrupted") }}</p>
+                <div v-if="neat && l.instant" class="travel"><TravelButton :ticket="l.hideoutToken" :label="t('Travel to Hideout')" @error="(text) => (priceError = text)" @layout="emit('layout')" /></div>
                 <ListingCompare v-if="l.item.copy && comparable(item)" :copy="l.item.copy" :item="item" :score="scoreOf(l)" :rules="rules" @layout="emit('layout')" />
               </div>
             </td>
@@ -1827,4 +2010,121 @@ tr.dim { opacity: 0.45; }
 .own-rank .behind { color: var(--warn); }
 .rates { opacity: 0.75; font-weight: normal; margin-left: 0.2em; }
 .rates img { height: 1.05em; vertical-align: -0.2em; margin-left: 0.1em; }
+/* ---- LazyTrader 2's Wraeclast theme: the same rows and listings, laid out in another way. ---- */
+.trade.neat { gap: 0; padding: 0 0.7em; }
+.neat .head { margin: 0 -0.7em 0.5em; padding-left: 1.1em; }
+.neat .head h2 { order: 1; margin-top: 0.25em; font-size: 1.5em; line-height: 1.15; }
+.neat .head .meta { margin: 0; font-size: 0.85em; }
+/* Drawn after the rows, in the page's own order for the old look. */
+.neat .group, .neat .unknown { order: 1; }
+.neat .more-filters { order: 2; }
+.neat .all-or-none, .neat .own-filters { order: 3; }
+.neat .fold { order: 4; }
+.neat .filter-count { order: 5; }
+.neat .actions { order: 6; }
+.neat .prices { order: 7; }
+/* The presets: words, a gold line under the chosen one. */
+.neat .presets:not(.all-or-none), .neat .order { display: flex; gap: 1.4em; }
+.neat .presets:not(.all-or-none) { justify-content: flex-end; }
+.neat .presets:not(.all-or-none) button, .neat .order button { padding: 0.1em 0 0.25em; border-radius: 0; background: none; box-shadow: inset 0 -2px 0 transparent; color: var(--muted); font-size: 0.93em; }
+.neat .presets:not(.all-or-none) button.active, .neat .order button.active { box-shadow: inset 0 -2px 0 var(--accent); color: var(--text); font-weight: 600; }
+.neat .presets:not(.all-or-none) button:hover, .neat .order button:hover { color: var(--text); }
+.neat .all-or-none { margin: 0.1em 0 0.3em; }
+/* What the item is: its name over its number, which is typed in place. */
+.properties { display: flex; flex-wrap: wrap; gap: 0.5em 1.6em; margin: 0.6em 0 0.2em; }
+.property { min-width: 0; }
+.property label { display: flex; align-items: center; gap: 0.35em; color: var(--muted); font-size: 0.85em; cursor: pointer; }
+.property label span { max-width: 16em; line-height: 1.2; }
+.property label input { width: 1.05em; height: 1.05em; }
+.property .level { width: 4.2em; margin-top: 0.15em; font-weight: 600; }
+.property:not(.on) .level { opacity: 0.6; }
+/* A group: its name, then one line a modifier. */
+.neat .group { container-type: inline-size; }
+.neat .group + .group { margin-top: 0; padding-top: 0; border-top: 0; }
+.group-title { margin: 0.9em 0 0.15em; color: var(--muted); font-size: 0.9em; font-weight: 600; }
+.neat .row { position: relative; padding: 0.22em 0; border: 0; border-radius: 0; background: none; }
+.neat .line { gap: 0.6em; min-height: 1.9em; }
+.neat .text { font-size: 0.95em; }
+.neat .row.on .text { color: var(--text); }
+.neat .line > .tier { min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); font-size: 0.9em; font-weight: 700; }
+.neat .line > .tier.best { color: var(--accent); }
+/* The lowest value: a box of its own, easy to click. The highest: quiet until it is used. */
+.neat .pair { gap: 0.3em; }
+.neat .pair .min { width: 4em; margin: 0; border: 0; border-radius: 4px; box-shadow: inset 0 -1px 0 var(--line2); font-size: 0.95em; font-weight: 600; }
+.neat .pair .min + .min { width: 3.4em; background: none; box-shadow: none; font-weight: 400; }
+.neat .pair .min:focus-within { background: var(--field); box-shadow: 0 0 0 1.5px var(--sel); }
+/* The number in the middle; the arrows come over the end of the box, without moving it. */
+.neat .number-box { position: relative; }
+.neat .number-box :deep(input) { text-align: center; }
+.neat .number-box :deep(.arrows) { position: absolute; top: 0; right: 0; bottom: 0; border-left: 0; background: var(--raised); }
+.neat .number-box :deep(.arrows button) { width: 0.95rem; border: 0; border-radius: 0; background: none; }
+.neat .number-box:not(:hover, :focus-within) :deep(.arrows) { display: none; }
+.neat .properties .level { border: 0; border-radius: 4px; box-shadow: inset 0 -1px 0 var(--line2); }
+.neat .properties .level:focus-within { box-shadow: 0 0 0 1.5px var(--sel); }
+/* The slider keeps its place, and shows under the pointer. */
+.neat .slider { position: absolute; left: 1.8em; bottom: -0.3em; z-index: 1; width: calc(100% - 1.8em); margin: 0; opacity: 0; }
+.neat .row:is(:hover, :focus-within) .slider { opacity: 1; }
+.neat .counted { margin-left: 2.4em; }
+/* What is folded away: a line to open it, and what it holds. */
+.fold-line { display: flex; justify-content: space-between; gap: 1em; width: 100%; padding: 0.55em 0; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--text2); font-weight: 400; text-align: left; }
+.fold-line:hover:not(:disabled) { background: none; color: var(--text); }
+.fold-line .in-use { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.neat .augments { margin-top: 0.9em; }
+.neat .presets + .more-filters, .neat > .more-filters { margin: 0; }
+.neat .fold button { border-color: transparent; background: none; }
+.neat .fold .open { border-top: 1px solid var(--line); border-radius: 0; padding: 0.5em 0; color: var(--text2); }
+.filter-count { margin: 0.7em 0 0; color: var(--muted); font-size: 0.88em; }
+.filter-count b { color: var(--text); font-weight: 600; }
+.trade.neat > .actions { align-items: center; gap: 1em; margin-top: 0.4em; padding-bottom: 0.3em; }
+.trade.neat > .actions .primary { padding: 0.55em 1em; font-size: 1em; }
+.trade.neat > .actions button:not(.primary) { padding: 0.3em 0; background: none; color: var(--text2); font-weight: 400; }
+.trade.neat > .actions button:not(.primary):hover { color: var(--accent); }
+/* The prices: the middle one first and largest, then one line a listing. */
+.prices.neat { margin-top: 0.6em; padding: 0.5em 0.7em; }
+.trade > .prices.neat { padding-inline: 0; }
+.price-summary { display: flex; align-items: flex-end; gap: 1.7em; margin: 0.2em 0 0.7em; cursor: help; }
+.price-summary .lead { margin-right: auto; }
+.price-summary small { display: block; color: var(--muted); font-size: 0.85em; }
+.price-summary strong { font-size: 1.2em; font-weight: 600; line-height: 1.15; white-space: nowrap; }
+.price-summary .lead strong { color: var(--accent); font-size: 2.1em; line-height: 1; }
+.brief { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1em 0.9em; color: var(--muted); font-size: 0.9em; }
+.brief > span { cursor: help; }
+.brief .without { color: var(--warn); }
+.brief .trust { text-decoration: underline dotted 1px; text-underline-offset: 3px; }
+.brief .search-age { margin-left: auto; }
+.listed .by { margin: 0; color: var(--text2); }
+.prices.neat .estimate strong { color: var(--text); font-size: 1em; }
+.neat .order { margin: 0.5em 0 0.35em; }
+.prices.neat table { display: block; font-size: 0.95em; }
+.prices.neat tr { display: flex; align-items: center; gap: 0.5em; min-height: 2em; border-top: 1px solid var(--line); }
+.prices.neat td { padding: 0; border-bottom: 0; }
+.prices.neat td.score { box-sizing: border-box; flex: none; order: -2; width: 2.9em; padding: 0; line-height: 1.35; text-align: center; border: 1px solid var(--c); }
+.prices.neat .currency { order: -1; flex: none; }
+.prices.neat .currency img { display: block; width: 1.45em; height: 1.45em; margin: 0; }
+.prices.neat .amount { flex: none; width: auto; min-width: 2.4em; font-size: 1.1em; text-align: left; }
+.prices.neat .value { flex: none; width: 4.6em; }
+.prices.neat .seller { flex: 1; max-width: none; min-width: 0; }
+.prices.neat .age { flex: none; order: 1; width: 2.9em; }
+.prices.neat td.more { flex: none; width: 1.5em; }
+.prices.neat .go { display: flex; flex: none; align-items: center; justify-content: flex-end; order: 2; width: auto; }
+.prices.neat .go .open-site { padding: 0.15em 0.55em; border: 0; background: none; color: var(--accent); font-weight: 600; line-height: 1.2; }
+.prices.neat .go .open-site:hover { background: var(--btn-hover); }
+.prices.neat .go .see { order: 1; margin-left: 0.1em; padding: 0.15em 0.2em; border: 0; background: none; }
+.seller .online, .seller .offline { display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.5em; border-radius: 50%; background: var(--good); vertical-align: 0.08em; }
+.seller .offline { background: var(--line2); opacity: 0.6; }
+.prices.neat tr:is(.open, .item) { margin: 0 -0.7em; padding: 0 0.7em; background: var(--raised); }
+.prices.neat tr.item { border-top: 0; padding-bottom: 0.7em; }
+.prices.neat tr.item td { flex: 1; min-width: 0; }
+.prices.neat tr.own { background: var(--good-pane); }
+.prices.neat tr.own td { background: none; }
+.prices.neat .listed { display: flow-root; padding: 0; border: 0; background: none; }
+.prices.neat .listed .title { font-size: 1.05em; }
+.prices.neat .listed .mods { border-top: 0; }
+.prices.neat .listed .tier { border: 0; color: var(--accent); background: none; }
+.listed .travel:not(:empty) { float: left; margin: 0.4em 1.4em 0 0; }
+.prices.neat .listed :deep(:is(.compare-button, .hideout)) { margin: 0.4em 0 0; padding: 0.15em 0; border: 0; outline: 0; background: none; color: var(--accent); font-size: 0.95em; }
+.prices.neat .listed :deep(.hideout.off) { color: var(--muted); }
+.prices.neat .listed .travel :deep(.hideout) { margin-top: 0; }
+.prices.neat .listed :deep(:is(.compare-button, .hideout):hover) { text-decoration: underline; text-underline-offset: 3px; }
+.prices.neat .listed :deep(.against) { clear: both; }
 </style>

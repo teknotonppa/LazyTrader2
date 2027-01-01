@@ -7,6 +7,7 @@ import "./theme.css";
 import "./glass.css";
 import "./slate.css";
 import "./stained-slate.css";
+import "./wraeclast.css";
 import AppTooltip from "./components/AppTooltip.vue";
 
 // The overlay window loads index.html?view=overlay, the price labels index.html?view=labels.

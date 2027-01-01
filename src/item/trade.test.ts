@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import modData from "../data/mod-data.json";
 import { parseItem } from "./parser";
 import type { ModData } from "./possible-mods";
-import { DEFAULT_TRADE_OPTIONS, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, startRarity, withRunes, inputStep, alwaysTicked, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
+import { DEFAULT_TRADE_OPTIONS, atLeastOf, canShareCount, looseningRank, profileFor, startFilters, withProfile, presetPicks, importantRow, tradeQuery, tradeRows, tradeSearch, tradeUrl, startRarity, withRunes, inputStep, alwaysTicked, type AlwaysTick, type TradeOptions, type TradeRow } from "./trade";
 
 /** These tests were written for 90 % and "by total": kept here, whatever the install defaults are. */
 const OPTIONS = { ...DEFAULT_TRADE_OPTIONS, minPercent: 90, totals: "total" as const, tierFloor: false };
@@ -548,6 +548,35 @@ describe("resistances", () => {
     // Other modifiers keep "both": the life modifier is ticked with its total.
     const life = any.rows.find((r) => r.label.startsWith("+36(33-41) to maximum Life"))!;
     expect([picks["t-pseudo.pseudo_total_life"].checked, picks[life.key].checked]).toEqual([true, true]);
+  });
+});
+
+describe("some of the modifiers are enough", () => {
+  const gloves = parseItem(rareGloves)!;
+  const found = tradeRows(gloves, data);
+  const rows = found.rows.filter((r) => canShareCount(r, { checked: true, min: 1 }));
+  const keys = rows.map((r) => r.key);
+  const picks = Object.fromEntries(rows.map((r, i) => [r.key, { checked: true, min: 10 + i }]));
+  const stats = (atLeast?: TradeOptions["atLeast"]) => (tradeQuery(found, picks, { ...OPTIONS, atLeast }, gloves) as Query).query.stats as any[];
+
+  it("asks for three in four first, then for half, two at the fewest", () => {
+    const ticked = [1, 2, 3, 4, 5, 6, 7];
+    const first = ticked.map((t) => atLeastOf(t));
+    expect(first).toEqual([undefined, undefined, 2, 3, 4, 5, 6]);
+    expect(ticked.map((t, i) => atLeastOf(t, first[i] ?? 1))).toEqual([undefined, undefined, undefined, 2, 3, 3, 4]);
+    expect(atLeastOf(4, 2)).toBeUndefined();
+  });
+  it("moves those modifiers to one group with their minimums, and leaves the others required", () => {
+    expect(rows.length).toBeGreaterThan(3);
+    const all = stats()[0].filters;
+    const some = stats({ n: 2, keys: keys.slice(1) });
+    expect(some[0].type).toBe("and");
+    expect(some[0].filters).toEqual(all.slice(0, 1));
+    expect(some.slice(1)).toEqual([{ type: "count", value: { min: 2 }, filters: all.slice(1) }]);
+    expect(all.map((f: any) => f.value.min)).toEqual(rows.map((_, i) => 10 + i));
+  });
+  it("never asks for more than are ticked", () => {
+    expect(stats({ n: 2, keys: keys.slice(0, 1) })[1].value).toEqual({ min: 1 });
   });
 });
 

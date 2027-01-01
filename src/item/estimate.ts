@@ -71,6 +71,18 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+/** What the loaded listings ask, in the primary currency: the cheapest, the middle one and the average. */
+export interface PriceSummary { low: number; median: number; average: number; used: number }
+/** Without the user's own listings, those flagged (`flags`, from estimatePrice) and those whose currency has no known value. */
+export function priceSummary(listings: PricedListing[], rates: Rates, flags: Record<number, Flag>): PriceSummary | undefined {
+  const values = listings.flatMap((l, i) => {
+    const rate = currencyValue(l.currency, rates);
+    return rate === undefined || l.own || flags[i] || !(l.amount > 0) ? [] : [l.amount * rate];
+  });
+  if (!values.length) return undefined;
+  return { low: Math.min(...values), median: median(values), average: values.reduce((a, b) => a + b, 0) / values.length, used: values.length };
+}
+
 /** The estimate from listings sorted cheapest first; undefined when no price could be read. */
 export function estimatePrice(listings: PricedListing[], rates: Rates): Estimate | undefined {
   const flags: Record<number, Flag> = {};

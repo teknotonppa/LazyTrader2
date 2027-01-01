@@ -4,6 +4,7 @@ import { ref } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { DONATE_URL } from "../links";
 import { t } from "../i18n";
+import { wraeclastLook } from "../theme";
 
 defineEmits<{ enterCode: [] }>();
 
@@ -11,7 +12,7 @@ const open = ref(false);
 </script>
 
 <template>
-  <footer class="donate-bar">
+  <footer class="donate-bar" :class="{ neat: wraeclastLook }">
     <div v-if="open" class="more-support">
       <div class="text">
         <h3><span class="heart">♥</span> {{ t("Support LazyPoe2") }}</h3>
@@ -45,6 +46,12 @@ const open = ref(false);
 .donate-bar { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; background: var(--pane-solid); border-radius: 5px; }
 .support { flex: none; display: flex; align-items: center; gap: 0.6em; width: 100%; padding: 0.55em 1em; background: transparent; border-radius: 5px; text-align: left; }
 .support:focus-visible { outline-offset: -2px; }
+/* LazyTrader 2's Wraeclast theme: at the end of the notice's line (MainView keeps its room), not on a line of its own. */
+.neat { background: none; }
+.neat .support { position: absolute; right: 0.5em; bottom: 0.1em; z-index: 1; width: auto; max-width: 15em; padding: 0.35em 0.6em; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: calc(var(--u) * 0.85); font-weight: 400; }
+.neat .support:hover { color: var(--text); }
+.neat .heart-icon { width: 0.95em; height: 0.95em; }
+.neat .more-support { border: 0; border-top: 1px solid var(--line); background: var(--pane-solid); }
 .heart-icon { width: 1.25em; height: 1.25em; fill: var(--heart); flex: none; }
 .more-support { display: flex; flex-direction: column; min-height: 0; padding: 0.8em 1em; border-bottom: 3px solid var(--lead-solid); color: var(--text2); }
 .text { min-height: 0; overflow-y: auto; }

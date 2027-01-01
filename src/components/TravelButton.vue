@@ -6,7 +6,7 @@ import AppIcon from "./AppIcon.vue";
 import { t } from "../i18n";
 import { travelState, travelling, travelTo } from "../travel";
 
-const props = defineProps<{ /** The offer's travel ticket: only with the user's login. */ ticket?: string }>();
+const props = defineProps<{ /** The offer's travel ticket: only with the user's login. */ ticket?: string; /** Written beside the house. */ label?: string }>();
 const emit = defineEmits<{ layout: []; error: [text: string] }>();
 /** "": not asked for. */
 const state = ref<"" | "asking" | "going">("");
@@ -33,7 +33,7 @@ async function travel() {
       :title="t(travelState.login ? 'Travel to the seller\'s hideout (with your trade-site login, at your own risk)' : 'Travel to the seller\'s hideout: needs your pathofexile.com login (Options → Price check)')"
       @click="travel"
     >
-      <AppIcon name="house" style="width:13px;height:13px" />
+      <AppIcon name="house" style="width:13px;height:13px" /><template v-if="label"> {{ label }}</template>
     </button>
   </template>
 </template>

@@ -87,6 +87,8 @@ export interface TradeOptions {
   minWorth?: number;
   /** The first search finds under `FEW` items: search again without the least telling filters (up to 2 more searches). */
   autoLoosen?: boolean;
+  /** Of these ticked modifiers (row keys), at least `n` are enough (the loosening, LazyTrader 2). */
+  atLeast?: { n: number; keys: string[] };
   /** Open prefixes and suffixes ticked at first: on a Magic item only, on any item, or never. */
   openSlots?: "magic" | "all" | "none";
   /** "Item level N or more" at first: for Normal and Magic items (bases), any item, or never. */
@@ -1458,6 +1460,23 @@ export function looseningRank(r: TradeRow): number | undefined {
   return undefined;
 }
 
+/**
+ * LazyTrader 2: with three ticked modifiers or more, none is left out: at least three in four of them
+ * are asked for instead of all, then half (two at the fewest): half at once finds far cheaper items. Dropped one by one, equal tiers went by their place on the
+ * item, and a T1 damage line counted for nothing.
+ */
+export const canShareCount = (r: TradeRow, p: RowPick | undefined): boolean => {
+  const target = searchedTarget(r, p);
+  return isMod(r) && !!p?.checked && looseningRank(r) !== undefined && !r.count && target.kind === "stat" && !target.alts;
+};
+/** How many of the ticked modifiers to ask for, after `tried` found too few. Undefined: nothing looser to try. */
+export function atLeastOf(ticked: number, tried?: number): number | undefined {
+  if (ticked < 3) return undefined;
+  const half = Math.max(2, Math.ceil(ticked / 2));
+  if (tried !== undefined) return tried > half ? half : undefined;
+  return Math.max(half, Math.min(ticked - 1, Math.ceil(ticked * 0.75)));
+}
+
 // --- Search ------------------------------------------------------------------------------------
 
 /** Searched among items of its own rarity at first: a Normal or Magic item (a base), not a Rare one. */
@@ -1487,6 +1506,8 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
    *  the value, the site finds nothing (28 December 2026: 0 listings, against 990 for Lesser Molten Affinity). */
   const statFilter = (id: string, value: object) => ({ id, value, disabled: false });
   const either: object[] = [];
+  /** The modifiers of which some are enough. */
+  const some: object[] = [];
   const equipment: Record<string, { min?: number; max?: number }> = {};
   const misc: Record<string, { min?: number; max?: number }> = {};
   const byType: typeof equipment = {}, byMap: typeof equipment = {};
@@ -1506,8 +1527,10 @@ export function tradeQuery(found: TradeRows, picks: Picks, options: TradeOptions
       either.push({ type: "count", value: { min: r.count.n }, filters: r.count.ids.map((id) => ({ id, value, disabled: false })) });
     else if (target.alts)
       either.push({ type: "count", value: { min: 1 }, filters: [target.id, ...target.alts].map((id) => statFilter(id, value)) });
+    else if (options.atLeast?.keys.includes(r.key) && canShareCount(r, p)) some.push(statFilter(target.id, value));
     else filters.push(statFilter(target.id, value));
   }
+  if (some.length) either.push({ type: "count", value: { min: Math.min(options.atLeast!.n, some.length) }, filters: some });
   const asUnique = item.unidentified && found.unique && found.resolved ? options.asUnique : undefined;
   const byCategory = !!found.category && (!found.resolved || (!found.unique && !options.sameBase));
   // The price check's rarity chip (LazyTrader 2): a Normal or Magic item among its own rarity at

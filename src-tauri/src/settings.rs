@@ -1192,7 +1192,7 @@ impl Settings {
     /// True when something changed. Slate, Amethyst (since 0.3.39) and Minimal can only be a choice: they
     /// stay. So do the user's colours. Also run on imported settings.
     pub fn migrate_theme(&mut self) -> bool {
-        let known = matches!(self.theme.as_str(), "glass" | "stained-slate" | "slate" | "amethyst" | "minimal");
+        let known = matches!(self.theme.as_str(), "glass" | "stained-slate" | "slate" | "amethyst" | "minimal" | "wraeclast" | "wraeclast-night");
         let before = (self.theme.clone(), self.theme_migrated, self.glass_migrated, self.slate_migrated);
         let former_default = (!self.glass_migrated && self.theme == "amethyst") || (!self.slate_migrated && self.theme == "glass");
         if !self.theme_migrated || !known || former_default {
@@ -2003,7 +2003,7 @@ mod theme_tests {
             assert_eq!(saved.theme, "minimal");
             assert_eq!(saved.notepad, vec!["Keep"]);
             // Kept like any other choice, Stained glass included.
-            for theme in ["slate", "glass"] {
+            for theme in ["slate", "glass", "wraeclast", "wraeclast-night"] {
                 saved.theme = theme.into();
                 assert!(!saved.migrate_theme());
                 assert_eq!(saved.theme, theme);

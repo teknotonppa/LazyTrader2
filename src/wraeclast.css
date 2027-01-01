@@ -1,0 +1,20 @@
+/*
+ * The material of the Wraeclast themes, brown and night blue (LazyTrader 2): near-black, thin gold, squarer corners. Its colours are
+ * in theme.css, the price check's own layout in TradePanel.vue (.neat). Everything is inside
+ * :root[data-theme^="wraeclast"], so no other theme sees any of it.
+ */
+:root[data-theme^="wraeclast"] {
+  :is(.panel, .window) { background: radial-gradient(ellipse 70% 45% at 65% 0, rgb(var(--glow-rgb) / var(--glass)), rgb(var(--glow-rgb) / 0)), var(--lead); }
+  .panel { border-radius: 5px; }
+  /* Prices are read over the game: a denser ground than the opacity chosen, which still changes it. */
+  .panel:has(.trade.neat, .prices.neat) { --dense: calc(0.75 + 0.25 * var(--glass)); background: radial-gradient(ellipse 70% 45% at 65% 0, rgb(var(--glow-rgb) / var(--dense)), rgb(var(--glow-rgb) / 0)), rgb(var(--lead-rgb) / var(--dense)); }
+  /* One dark band from edge to edge: the panel clips what goes past it. */
+  .panel .item-head { --band: rgb(var(--head-r) var(--head-g) var(--head-b) / var(--glass)); border-radius: 0; background: var(--band); box-shadow: 0 -1.2em 0 1.2em var(--band); }
+  .panel .donate, .panel .donate button { border-radius: 0 0 3px 3px; }
+  :is(.item-head h2, .titlebar .title, .options-title) { font-family: var(--title-font); font-weight: 600; }
+  .item-head h2 { color: var(--accent); }
+  button:not(.icon, .link) { border-radius: 4px; }
+  button:is(.primary, .apply, .refresh, .accent):not(:disabled) { font-weight: 600; }
+  .tab-label { background: none; padding-left: 0.2em; font-weight: 600; }
+  .glass-row, .pane { border-radius: 4px; }
+}

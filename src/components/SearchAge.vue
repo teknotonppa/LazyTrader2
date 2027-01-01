@@ -14,16 +14,19 @@ const props = defineProps<{
   busy: boolean;
   /** The search changed since: it has to be searched, not refreshed. */
   stale: boolean;
+  /** The button alone, the age in its hover text (LazyTrader 2's Wraeclast theme). */
+  brief?: boolean;
 }>();
 const emit = defineEmits<{ refresh: [] }>();
 const now = useClock(5000);
 const age = computed(() => elapsed(Math.max(now.value, Date.now()) - props.at));
+const said = computed(() => (props.reused ? t("Same search as {age} ago: result reused, nothing sent.", { age: age.value }) : t("Searched {age} ago.", { age: age.value })));
 </script>
 
 <template>
   <p class="search-age">
-    <span>{{ reused ? t("Same search as {age} ago: result reused, nothing sent.", { age }) : t("Searched {age} ago.", { age }) }}</span>
-    <button v-if="!stale" type="button" class="search-refresh" :disabled="busy" :title="t('Sends this search to the trade site again, for the current offers. It counts towards the site\'s limit.')" @click="emit('refresh')">
+    <span v-if="!brief">{{ said }}</span>
+    <button v-if="!stale" type="button" class="search-refresh" :disabled="busy" :title="(brief ? said + '\n' : '') + t('Sends this search to the trade site again, for the current offers. It counts towards the site\'s limit.')" @click="emit('refresh')">
       {{ t("Refresh") }}
     </button>
   </p>

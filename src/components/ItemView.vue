@@ -60,6 +60,8 @@ import { modShares, type ValueShare } from "../item/mod-share";
 import TierMarks from "./TierMarks.vue";
 import ValueMarks from "./ValueMarks.vue";
 import { debugLog, debugState } from "../debug";
+import { wraeclastLook } from "../theme";
+import { splitRolls } from "../item/mod-rolls";
 
 const props = withDefaults(
   defineProps<{
@@ -109,6 +111,19 @@ const emit = defineEmits<{
 // Gear score: the sum of the modifiers' points by the profile's rules, its potential with the free
 // slots filled, and the verdict (undefined: no modifier with a known tier, as on a plain copy).
 const score = computed(() => (props.scoreLevels ? shownScore(props.item, modData, props.rules, props.scoreLevels) : undefined));
+
+/**
+ * LazyTrader 2's Wraeclast theme: the same item, marks and currencies, laid out in another way ("neat"
+ * below). Only the drawing may depend on it.
+ */
+const neat = wraeclastLook;
+/** What each side shows: its modifiers, then what it can roll. Neat: two blocks, the currencies between them. */
+const parts = computed((): ("both" | "has" | "can")[] => (!neat.value ? ["both"] : showPossibleMods.value && groups.value.some(showPossible) ? ["has", "can"] : ["has"]));
+const MARKS: Record<string, string> = { good: "★ Good", fair: "⚠ Fair", low: "⛔ Too low" };
+const markOf = (index: number) => {
+  const mark = neat.value && MARKS[modGrades.value[index] ?? ""];
+  return mark ? `${mark[0]} ${t(mark.slice(2))}` : "";
+};
 
 // Before the watches below: an immediate one runs at once, and reads these through gearSlots (issue 32).
 const data = modData;
@@ -419,10 +434,14 @@ function gradeSuffix(id: CurrencyId): string {
 }
 const iconOf = (id: CurrencyId) => (id === "reforge" && reforgeIcon(itemClass.value)) || currencyById(id).icon;
 /** Side bar: basic crafting orbs in the first column, the other currencies in the second. */
-const barColumns = [
+const allColumns = [
   AVAILABLE_CURRENCIES.filter((c) => BASIC_CURRENCIES.includes(c.id)),
   AVAILABLE_CURRENCIES.filter((c) => !BASIC_CURRENCIES.includes(c.id)),
 ];
+/** Neat: one row, only the currencies this item takes unless all are asked for. */
+const everyCurrency = ref(false);
+const usable = computed(() => AVAILABLE_CURRENCIES.filter((c) => !currencyErrors.value[c.id] || selected.value.includes(c.id)));
+const barColumns = computed(() => (!neat.value ? allColumns : [everyCurrency.value ? AVAILABLE_CURRENCIES : usable.value]));
 const tierSpan = (tiers: ModTier[]) => {
   const best = tiers[0].tier;
   const worst = tiers[tiers.length - 1].tier;
@@ -757,17 +776,23 @@ onUnmounted(() => headObserver.disconnect());
 </script>
 
 <template>
-  <div class="layout" :style="{ '--head-h': `${headHeight}px` }">
+  <div class="layout" :class="{ neat }" :style="{ '--head-h': `${headHeight}px` }">
     <!-- Name and base: kept at the top while the overlay scrolls. -->
-    <header ref="head" class="item-head">
+    <header ref="head" class="item-head" :data-rarity="item.rarity">
+      <GearScore v-if="neat && score" class="gear-score" :score="score" big />
       <h2 v-if="item.name">{{ item.name }}</h2>
       <h2 class="base" :class="{ hint: baseTooltip }" :title="baseTooltip">
         {{ item.baseLabel ?? (item.rarity === "Magic" ? item.baseType : baseLabel(baseName)) }}
       </h2>
+      <p v-if="neat" class="meta">
+        <template v-if="item.rarity === 'Magic'">{{ baseLabel(baseName) }} · </template><template v-else> · </template>{{ item.itemClassLabel ?? item.itemClass }}<template v-if="defenceType"> ({{ defenceType }})</template> · {{ t(item.rarity) }}<template v-if="item.itemLevel"> · ilvl {{ item.itemLevel }}</template>
+        <span v-if="item.corrupted" class="warn"> · {{ t("Corrupted") }}</span>
+        <span v-if="item.unidentified" class="warn"> · {{ item.unidentifiedTier ? t("Unidentified (Tier {tier})", { tier: item.unidentifiedTier }) : t("Unidentified") }}</span>
+      </p>
     </header>
   <section class="item">
     <div class="pane facts">
-    <p class="meta">
+    <p v-if="!neat" class="meta">
       <span v-if="item.rarity === 'Magic' && baseName !== item.baseType">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
       <span v-else-if="item.baseLabel && item.rarity === 'Magic'">{{ t("Base: {base} · ", { base: baseLabel(baseName) }) }}</span>
       {{ item.itemClassLabel ?? item.itemClass }}<span v-if="defenceType"> ({{ defenceType }})</span> · {{ t(item.rarity) }}
@@ -780,13 +805,13 @@ onUnmounted(() => headObserver.disconnect());
     <div v-if="allocated.length" class="current">
       <p v-for="allocation in allocated" :key="allocation" class="mod-lines">{{ allocation }}</p>
     </div>
-    <p v-if="hasGrades" class="grades">
+    <p v-if="hasGrades && !neat" class="grades">
       <span v-if="gradeCount('good')" class="g-good">★ {{ t(gradeCount("good") === 1 ? "1 good modifier" : "{n} good modifiers", { n: gradeCount("good") }) }}</span>
       <span v-if="gradeCount('fair')" class="g-fair">⚠ {{ t(gradeCount("fair") === 1 ? "1 fair" : "{n} fair", { n: gradeCount("fair") }) }}</span>
       <span v-if="gradeCount('low')" class="g-low">⛔ {{ lowLabel }}</span>
     </p>
-    <GearScore v-if="score" class="gear-score" :score="score" />
-    <div v-if="gearSlots.length && itemText" class="my-gear">
+    <GearScore v-if="score && !neat" class="gear-score" :score="score" />
+    <div v-if="gearSlots.length && itemText" class="my-gear" :class="{ wide: picking || noGearSaved }">
       <span v-if="savedHere" class="saved-here">✓ {{ t("Saved as my gear ({slot})", { slot: slotLabel(savedHere) }) }}</span>
       <template v-for="slot in gearSlots" :key="slot">
         <button
@@ -866,7 +891,7 @@ onUnmounted(() => headObserver.disconnect());
       ><template v-if="item.trials"> · {{ t("{n} trials", { n: item.trials }) }}</template>
     </p>
     <p v-else-if="!possible" class="warn note-warn">{{ t("Unknown base type: possible mods unavailable.") }}</p>
-    <p v-else-if="noneApplies && showPossibleMods" class="note-warn none-applies">
+    <p v-else-if="noneApplies && showPossibleMods && !(neat && crafting && usable.length)" class="note-warn none-applies">
       {{ t("None of your ticked currencies can be used on this item.") }}
     </p>
 
@@ -944,11 +969,12 @@ onUnmounted(() => headObserver.disconnect());
           :title="ruleTitle(implicitAt(i))"
           @click="toggleEdit(implicitAt(i))"
         >
-          <span class="mod-lines"><span><GameTerms :text="line.text" /></span></span>
+          <span class="mod-lines"><span><GameTerms :text="neat ? splitRolls(line.text).text : line.text" /><span v-if="neat && splitRolls(line.text).rolls" class="rolls">{{ ` ${splitRolls(line.text).rolls}` }}</span></span></span>
+          <span v-if="markOf(implicitAt(i))" class="mark">{{ markOf(implicitAt(i)) }}</span>
           <span v-if="score?.implicits?.[i] != null" class="pts" :title="t('Gear score points of this implicit')">{{ t("{n} pts", { n: score.implicits[i]! }) }}</span>
         </li>
         <li v-else class="glass-row">
-          <span class="mod-lines"><span><GameTerms :text="line.text" /></span></span>
+          <span class="mod-lines"><span><GameTerms :text="neat ? splitRolls(line.text).text : line.text" /><span v-if="neat && splitRolls(line.text).rolls" class="rolls">{{ ` ${splitRolls(line.text).rolls}` }}</span></span></span>
           <span v-if="line.augment" class="augment">{{ gameName(line.augment) }}</span>
         </li>
         <li v-if="g.kind === 'implicit' && rules && editing === implicitAt(i)" class="rule-edit">
@@ -967,18 +993,20 @@ onUnmounted(() => headObserver.disconnect());
       <h3 class="tab-label">{{ t("Unique modifiers") }}</h3>
       <ul class="current">
         <li v-for="(mod, i) in uniqueMods" :key="i" class="glass-row" :data-role="mod.kind === 'implicit' ? 'implicit' : 'defence'" :class="{ implicit: mod.kind === 'implicit' }">
-          <span class="mod-lines"><span v-for="line in mod.lines" :key="line"><GameTerms :text="line" /></span></span>
+          <span class="mod-lines"><span v-for="line in mod.lines" :key="line"><GameTerms :text="neat ? splitRolls(line).text : line" /><span v-if="neat && splitRolls(line).rolls" class="rolls">{{ ` ${splitRolls(line).rolls}` }}</span></span></span>
         </li>
       </ul>
     </div>
-    <div v-else-if="!trialKey" class="groups" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
+    <template v-else-if="!trialKey">
+    <div v-for="part in parts" :key="part" class="groups" :class="part" :style="{ gridTemplateColumns: `repeat(${columns}, 1fr)` }">
     <div v-for="group in groups" :key="group.label" class="group" :data-role="SIDE[group.key]">
+      <template v-if="part !== 'can'">
       <h3 class="tab-label">
         {{ t(group.label) }}
         <template v-if="group.slot.max > 0">
           {{ group.slot.used }}/{{ group.slot.max }}
           <span v-if="group.slot.used < group.slot.max" class="free">{{ t("{n} free", { n: group.slot.max - group.slot.used }) }}</span>
-          <span v-else class="muted">{{ t("full") }}</span>
+          <span v-else-if="!neat" class="muted">{{ t("full") }}</span>
         </template>
       </h3>
       <ul class="current">
@@ -1003,7 +1031,7 @@ onUnmounted(() => headObserver.disconnect());
           "
           @click="rules && types[index] && toggleEdit(index)"
         >
-          <span class="tier" :class="tierClass(mod.tier)">T{{ mod.tier }}<span v-if="tiers" class="of">/{{ tiers.length }}</span></span>
+          <span class="tier" :class="tierClass(mod.tier)">T{{ mod.tier }}<span v-if="tiers && !neat" class="of">/{{ tiers.length }}</span></span>
           <span v-if="removeChances" class="chance"
             ><span class="remove-chance">{{ removeChanceLabel(removedBy) }}</span
             ><span v-if="fracture !== undefined" class="fracture-chance"
@@ -1012,9 +1040,10 @@ onUnmounted(() => headObserver.disconnect());
           >
           <span class="mod-lines"
             ><span v-for="(line, j) in mod.lines" :key="line"
-              ><GameTerms :text="line" /><span v-if="j === 0 && isFractured(mod)" class="fractured-badge">◈ {{ t("Fractured") }}</span></span
+              ><GameTerms :text="neat ? splitRolls(line).text : line" /><span v-if="neat && splitRolls(line).rolls" class="rolls">{{ ` ${splitRolls(line).rolls}` }}</span><span v-if="j === 0 && isFractured(mod)" class="fractured-badge">◈ {{ t("Fractured") }}</span></span
             ></span
           >
+          <span v-if="markOf(index)" class="mark">{{ markOf(index) }}</span>
           <span v-if="shares[index]" class="share" :title="shareTitle(index)">{{ shares[index]!.percent }}%</span>
           <span v-if="score?.parts[index] != null" class="pts" :title="t('Gear score points of this tier')">{{ t("{n} pts", { n: score.parts[index]! }) }}</span>
         </li>
@@ -1027,8 +1056,10 @@ onUnmounted(() => headObserver.disconnect());
         </li>
         </template>
       </ul>
-      <template v-if="showPossibleMods && showPossible(group)">
+      </template>
+      <template v-if="part !== 'has' && showPossibleMods && showPossible(group)">
         <p class="possible-title" :class="{ destructive: destructiveTitle(group) }">
+          <template v-if="neat">{{ t(group.label) }} · </template>
           <template v-if="combined">{{ addingTitle(group) }}</template>
           <template v-else>{{ possibleTitle(group) }}</template>
           ({{ group.possible!.length }}):
@@ -1074,6 +1105,7 @@ onUnmounted(() => headObserver.disconnect());
       </template>
     </div>
     </div>
+    </template>
     <template v-if="enchants.length && !hidden.includes('enchants')">
       <h3 class="tab-label" data-role="plain">{{ t("Vaal Orb: corruption enchantments") }}</h3>
       <p class="possible-title corrupt">{{ t("One of these can be added ({n}):", { n: enchants.length }) }}</p>
@@ -1107,6 +1139,7 @@ onUnmounted(() => headObserver.disconnect());
     </p>
   </section>
   <aside v-if="crafting" class="currency-bar">
+    <span v-if="neat" class="bar-title">{{ t("Currencies") }}</span>
     <div v-for="(column, i) in barColumns" :key="i" class="bar-column">
     <button
       v-for="c in column"
@@ -1119,6 +1152,7 @@ onUnmounted(() => headObserver.disconnect());
       <img :src="iconOf(c.id)" :alt="t(gameName(c.name))" />
     </button>
     </div>
+    <button v-if="neat" class="link every" :aria-expanded="everyCurrency" @click="everyCurrency = !everyCurrency; emit('layout')">{{ t(everyCurrency ? "Show only usable" : "Show all") }}</button>
   </aside>
   </div>
 </template>
@@ -1276,4 +1310,59 @@ p.grades { gap: 0.1em 0.8em; font-weight: 700; font-size: 0.93em; }
 .guaranteed .price.unknown { color: var(--muted); font-weight: 400; }
 .source { color: var(--muted); font-size: calc(var(--u) * 0.8); line-height: 1.25; padding: 0.1em 0.9em 0.2em; }
 .source button.link { font-size: 1em; font-weight: 400; color: inherit; text-decoration-style: dotted; }
+/*
+ * LazyTrader 2's Wraeclast theme (neat): one column of calm rows. Everything in the item and the currency
+ * bar is one wrapping row of blocks, so that the currencies come between the modifiers and what they add:
+ * header, warnings, modifiers (1), buttons (2), currencies (3), what they do (4, 5), source (6).
+ */
+.layout.neat { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5em 0.6em; }
+.neat > .item, .neat .facts { display: contents; }
+.neat > *, .neat > .item > *, .neat .facts > * { box-sizing: border-box; flex: 0 0 100%; min-width: 0; }
+.neat > .item > :is(.extra-mods, .unique-mods, .groups) { order: 1; }
+.neat .facts > .my-gear, .neat > .item > .utility-crafts { order: 2; }
+.neat > .currency-bar { order: 3; }
+.neat > .item > .currency-info { order: 4; }
+.neat > .item > :is(.groups.can, .tab-label, .possible-title, .possible) { order: 5; }
+.neat > .item > .source { order: 6; padding: 0; }
+
+.layout.neat .item-head { display: block; min-height: 0; margin: 0; padding-bottom: 0.6em; }
+.window .layout.neat .item-head { padding-left: 0; padding-right: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.neat .item-head .gear-score { float: right; margin-left: 1em; }
+.neat .item-head h2:is(.base:not(h2 + .base), :not(.base)) { font-size: calc(var(--u) * 1.6); line-height: 1.2; }
+.layout.neat .item-head h2 { color: var(--name-normal); }
+.layout.neat .item-head[data-rarity="Magic"] h2 { color: var(--name-magic); }
+.layout.neat .item-head[data-rarity="Rare"] h2 { color: var(--name-rare); }
+.layout.neat .item-head[data-rarity="Unique"] h2 { color: var(--name-unique); }
+.layout.neat .item-head h2 + .base { display: inline; color: var(--text2); font: inherit; }
+.neat .item-head .meta { display: inline; color: var(--muted); }
+
+.neat .groups { gap: 0.5em; }
+.neat .tab-label { padding: 0; background: none; color: var(--muted); font-size: calc(var(--u) * 0.87); font-weight: 600; }
+.neat .current li { min-height: 2.3em; margin-top: 0.25em; padding: 0.25em 0.9em; gap: 0.8em; }
+/* Over the game: as little height as possible. */
+.panel .neat .current li { min-height: 1.9em; margin-top: 0.15em; padding-block: 0.12em; }
+.neat .extra-mods .mod-lines, .neat .unique-mods .mod-lines { padding: 0; }
+.neat .extra-mods .current li { padding-left: 3.8em; }
+.neat .current .tier, .neat .current .tier.t1 { justify-content: flex-start; min-width: 2.1em; height: auto; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--muted); font-size: 1em; font-weight: 700; }
+.neat .current .tier.t1 { color: var(--accent); }
+.neat .current li:is(.g-good, .g-fair, .g-low) { box-shadow: none; }
+.neat .current li:is(.g-good, .g-fair, .g-low):not(.removable, .fractured) .mod-lines { color: var(--current-mods); }
+.neat .current li:is(.g-good, .g-fair, .g-low) .mod-lines > span:first-child::before { content: none; }
+.neat .mod-lines { flex: 1; min-width: 0; }
+.neat .possible .mod-lines { flex: 0 1 auto; }
+.rolls { color: var(--muted); font-size: 0.87em; }
+.mark { flex: none; font-size: calc(var(--u) * 0.87); font-weight: 600; white-space: nowrap; }
+.neat .current :is(.pts, .share, .augment) { margin-left: 0; padding-left: 0; }
+.neat .pts { color: var(--muted); font-weight: 400; }
+.neat .pts::before { content: none; }
+
+.neat .facts > .my-gear, .neat > .item > .utility-crafts:not([open]) { flex: 0 1 auto; }
+.neat .facts > .my-gear.wide { flex-basis: 100%; }
+.neat .my-gear button { padding: 0.3em 0.9em; font-size: calc(var(--u) * 0.93); box-shadow: inset 0 0 0 1px var(--edge); }
+.layout.neat .currency-bar { position: static; flex-wrap: wrap; align-items: center; gap: 0.3em 0.6em; max-height: none; margin: 0; padding: 0.3em 0; background: none; }
+.neat .bar-title { color: var(--muted); font-size: calc(var(--u) * 0.87); font-weight: 600; }
+.neat .bar-column { flex-flow: row wrap; gap: 0.3em; width: auto; min-width: 0; }
+.neat .currency { border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); }
+.neat .every { color: var(--accent); font-size: calc(var(--u) * 0.87); text-decoration: none; }
+.neat .every:hover { text-decoration: underline; }
 </style>

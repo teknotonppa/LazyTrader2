@@ -195,7 +195,7 @@ onUnmounted(() => unlisten?.());
           {{ t(a.label) }}
         </label>
       </div>
-      <label class="check next" :title="t('Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the worst modifier; never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.')">
+      <label class="check next" :title="t('Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the modifiers (three ticked or more: at least three in four of them are enough, then half, two at the fewest; otherwise the worst one is left out); never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.')">
         <input type="checkbox" :checked="trade().autoLoosen ?? true" @change="update({ autoLoosen: ($event.target as HTMLInputElement).checked })" />
         {{ t("Under 3 results, search again without the least telling filters") }}
       </label>

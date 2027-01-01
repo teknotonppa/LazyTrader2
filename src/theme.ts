@@ -1,5 +1,7 @@
+import { computed, ref } from "vue";
+
 /** In the picker's order, the default first. Stained Glass is the look itself (theme.css, no attribute); the others only change its colours, and the two of slate its material (slate.css). */
-export const THEMES = ["stained-slate", "glass", "slate", "amethyst", "minimal"] as const;
+export const THEMES = ["stained-slate", "glass", "slate", "amethyst", "minimal", "wraeclast", "wraeclast-night"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** The settings' own default (settings.rs) and the page's (index.html). */
@@ -19,8 +21,14 @@ function cache(): Storage | undefined {
   try { return typeof localStorage === "undefined" ? undefined : localStorage; } catch { return undefined; }
 }
 
+/** The theme this window shows: Wraeclast (LazyTrader 2) also lays the price check out in its own way (TradePanel). */
+export const shownTheme = ref<Theme>(DEFAULT_THEME);
+/** Either colour of Wraeclast: the same layout, in brown or night blue. */
+export const wraeclastLook = computed(() => shownTheme.value.startsWith("wraeclast"));
+
 /** Shows a theme in this window only, without remembering it. */
 export function setRootTheme(theme: Theme) {
+  shownTheme.value = theme;
   if (theme === "glass") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
 }

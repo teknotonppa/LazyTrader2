@@ -10,6 +10,8 @@
 
 :root {
   --font: "Atkinson Hyperlegible Next", "Golos Text", "Segoe UI", var(--han, "Malgun Gothic"), "Segoe UI Symbol", "Segoe UI Emoji", sans-serif;
+  /* The name of a window and of an item. */
+  --title-font: var(--font);
 
   /* Texts */
   --text: #ffffff;
@@ -150,4 +152,30 @@
 :root[data-theme="stained-slate"] {
   --edge: #6b7090;
   --plain: rgb(23 25 26 / var(--glass)); --info-pane: rgb(21 38 79 / var(--glass));
+}
+
+/* LazyTrader 2: near-black with a little gold, where it says something. Its shapes are wraeclast.css. */
+:root[data-theme^="wraeclast"] {
+  --title-font: "Palatino Linotype", "Book Antiqua", Georgia, var(--font);
+  --text: #ece7dd; --text2: #d3cabb; --muted: #ada495; --accent: #e3c583; --good: #86d08f; --warn: #ecc275; --bad: #f59a8d; --info: #a9c8de; --link: #e3c583; --heart: #e08a7c;
+  --glow-rgb: 42 37 29; --lead-rgb: 14 13 12; --pane-rgb: 26 23 20; --page-rgb: 14 13 12; --raised-rgb: 33 29 24; --field-rgb: 20 18 15;
+  --edge: #4a4032; --line: #2a251f; --line2: #82786a;
+  --btn: rgb(43 37 29 / var(--glass)); --btn-hover: rgb(62 53 41 / var(--glass)); --btn-off: rgb(28 25 21 / var(--glass));
+  --sel: #d6b87a; --sel-pane: rgb(214 184 122 / var(--ink-glass)); --sel-ink: #17120a; --main1: rgb(212 179 112 / var(--ink-glass)); --main2: rgb(204 169 100 / var(--ink-glass)); --main-ink: #17120a; --focus: #e3c583;
+  --defence: rgb(26 23 20 / var(--glass)); --implicit: rgb(26 23 20 / var(--glass)); --prefix: rgb(26 23 20 / var(--glass)); --suffix: rgb(26 23 20 / var(--glass)); --plain: rgb(26 23 20 / var(--glass));
+  --defence-lit: rgb(66 56 42 / var(--glass)); --implicit-lit: rgb(66 56 42 / var(--glass)); --prefix-lit: rgb(66 56 42 / var(--glass)); --suffix-lit: rgb(66 56 42 / var(--glass)); --plain-lit: rgb(66 56 42 / var(--glass));
+  --defence-text: #d3cabb; --implicit-text: #d3cabb; --prefix-text: #d3cabb; --suffix-text: #d3cabb; --plain-text: #d3cabb;
+  --warn-pane: rgb(52 40 18 / var(--glass)); --bad-pane: rgb(76 24 20 / var(--glass)); --bad-line: #cf5f52; --bad-text: #ffe9e5; --good-pane: rgb(26 50 31 / var(--glass)); --good-line: #86d08f; --info-pane: rgb(33 29 24 / var(--glass));
+  --head-r: 9; --head-g: 8; --head-b: 7; --head-art: none; --disc: rgb(33 29 24 / var(--glass));
+  --current-mods: #ece7dd; --possible-mods: #d3cabb; --can-roll: #86d08f; --destructive: #f59a8d; --price-bars: #d6b87a;
+  --name-normal: #ece7dd; --name-magic: #b3b9ff; --name-rare: #f0dc8c; --name-unique: #e59a62;
+}
+/* The same in night blue: only its grounds and lines, the gold and the texts stay. */
+:root[data-theme="wraeclast-night"] {
+  --glow-rgb: 30 42 62; --lead-rgb: 13 17 24; --pane-rgb: 21 27 37; --page-rgb: 13 17 24; --raised-rgb: 30 38 51; --field-rgb: 17 22 31;
+  --edge: #36445a; --line: #222b3a; --line2: #73829a;
+  --btn: rgb(30 38 51 / var(--glass)); --btn-hover: rgb(48 61 82 / var(--glass)); --btn-off: rgb(21 27 37 / var(--glass));
+  --defence: rgb(21 27 37 / var(--glass)); --implicit: rgb(21 27 37 / var(--glass)); --prefix: rgb(21 27 37 / var(--glass)); --suffix: rgb(21 27 37 / var(--glass)); --plain: rgb(21 27 37 / var(--glass));
+  --defence-lit: rgb(48 61 82 / var(--glass)); --implicit-lit: rgb(48 61 82 / var(--glass)); --prefix-lit: rgb(48 61 82 / var(--glass)); --suffix-lit: rgb(48 61 82 / var(--glass)); --plain-lit: rgb(48 61 82 / var(--glass));
+  --info-pane: rgb(30 38 51 / var(--glass)); --head-r: 8; --head-g: 10; --head-b: 15; --disc: rgb(30 38 51 / var(--glass));
 }

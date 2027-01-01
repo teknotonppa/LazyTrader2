@@ -507,6 +507,66 @@ versioon on muutettu ja miksi.
     `src/components/FlipPanel.vue`, `src/flip-plan.ts`, `src/exchange-items.ts`, komento
     `exchange_flips` (`src-tauri/src/exchange/`). Kultamaksut ja kuvakkeet tiedostossa
     `src/data/exchange-items.json`; patchin jälkeen `node scripts/build-exchange-items.mjs`.
+    Myyntihinta on enintään viimeisimmän yhteisen tunnin hinta (`sell_price_last` / `sellPriceLast`), myös kun ero kasvaa
+    ostohinnan laskusta. Testit: `flip-plan.test.ts`, `scan.rs`.
+
+18. **Suomenkielinen käyttöliittymä (1.1.2027, odottaa oikolukua ja kokeilua pelissä)**: `src/i18n-fi.ts`,
+    valitaan kielivalikosta (Auto ei valitse sitä). Modit, esineet, valuutat ja pelitermit jäävät
+    englanniksi, koska pelissä ei ole suomea (`gameLanguage`, `src/i18n-game.ts`). Sanasto: modi, rolli,
+    pohja, hintahaku, kauppasivu, listaus; tier, prefix, suffix, socket, quality englanniksi. Yhdistäessä
+    tekijän uudet tekstit pitää kääntää myös tänne: `src/i18n-sources.test.ts` luettelee puuttuvat.
+
+19. **Runeshape-sarakkeen "Hae kaikki" (1.1.2027, odottaa kokeilua pelissä)**: yksi painallus hakee listan gemit jonossa,
+    yksi kerrallaan `trade.rs`:n tahdilla (`PACE`, noin 3 gemiä 10 sekunnissa). Yksittäiset painallukset menevät samaan jonoon
+    eivätkä peru toisiaan. Enintään 35 s odotus jatkuu itsestään; pidempi odotus, virhe tai listan sulkeutuminen tyhjentää jonon.
+    Koodi: `LabelsView.vue` (`searchQueue`), `LabelColumn.vue` (`all`). Experimental-sivun ohjeteksti korjattu.
+    Testit: `labels-gem-price-view.test.ts`, `price-column-view.test.ts`.
+
+20. **poe.ninjan hinnat päivittyvät itsestään (1.1.2027, odottaa kokeilua pelissä)**: pääikkuna katsoo minuutin välein hintojen iän
+    ja hakee yli tunnin vanhat uudelleen, kun peli on käynnissä (`keepPricesFresh`, `src/prices.ts`; komento `game_running`).
+    Iän mukaan eikä tasatunnein, jotta kaikki kopiot eivät hae yhtä aikaa. Myös ruudun luku (Runeshape-lista) pyytää uudet hinnat;
+    näkyvä lista ei odota niitä. Testit: `prices.test.ts`, `runeshape-labels-view.test.ts`.
+
+21. **Runeshape-sarakkeen ulkoasu (1.1.2027, odottaa kokeilua pelissä)**: jokainen laatikko osoittaa nuolella riviinsä ja kertoo palkinnon nimen
+    ja levelin. Hinnat samassa yksikössä, pyynnöt merkillä ≈, alkuperäinen valuutta pienellä; listausten määrä vain alle 10:llä. Kallein korostuu
+    (myös pyyntihinta, asetus "screenReadBest"), vähintään 5 ex kirkkaana. Well of Souls -sarake ennallaan. Koodi: `LabelColumn.vue` (`Line`),
+    `LabelsView.vue` (`lines`, `columnPrice`), `labels.rs` (`name`, `worth`). Testi: `price-column-view.test.ts`.
+
+22. **Varallisuuden virheilmoitus liian matalasta pelistä (1.1.2027)**: neuvoo suurentamaan ikkunan (`wealth.rs`), ja edellisen lukukerran
+    keltaiset huomautukset ovat piilossa virheen ajan (`WealthPanel.vue`). Raja pysyy 1080:ssä: pienennetyillä julkisilla kuvilla 982 px:ssä
+    26 % määristä jäi lukematta ja 950 px:ssä tuli yksi väärä. Testit: `wealth.rs`, `wealth-error-view.test.ts`.
+
+23. **Wraeclast-teema ja hintahaun uusi ulkoasu, vaihe 1 (1.1.2027)**: uusi teema `wraeclast` (`theme.ts`, `theme.css`,
+    `wraeclast.css`, `settings.rs`), vanhat teemat ennallaan. Hintahaku on sama `TradePanel.vue`: `neat` muuttaa vain
+    piirtämisen, hakukysely tulee samoista riveistä. Uutta: hintayhteenveto (`priceSummary`), järjestys Cheapest/Newest,
+    suodattimien määrä, myyjän online-piste. Testit: `trade-panel-wraeclast-view.test.ts` (sama haku molemmilla ulkoasuilla).
+    Yhdistäessä: tekijän muutokset `TradePanel.vue`n pohjaan, `.neat`-tyylit ovat tiedoston lopussa.
+
+24. **Runeshape-sarake Wraeclast-tyyliin (1.1.2027)**: ohuet reunat, kulta vain kalleimmalla, "poe.ninja" vain otsikossa
+    (`LabelColumn.vue`, `LabelsView.vue`, vain tässä teemassa). Kaikissa teemoissa: uncut gem ilman leveliä saa rivin
+    "ei hintaa" tyhjän aukon sijaan (`runeRewards`, `rune-prices.ts`).
+
+25. **Pääikkuna ja esineen modit Wraeclast-tyyliin (1.1.2027)**, vain tässä teemassa (`neat`): välilehdet yläpalkissa
+    (`TitleBar.vue`, `MainView.vue`), tukinappi GGG-tekstin rivillä (`DonateBar.vue`), tekstitesti, modidatan versio ja adminin
+    Currency Exchange -lista asetusten alla. `ItemView.vue`: iso gear score (`GearScore.vue` `big`), rollit modin perässä
+    (`src/item/mod-rolls.ts`), merkit sanoina, vain sopivat valuutat ja "Näytä kaikki" modien ja lisättävien modien välissä,
+    Quality ja socketit nappina (`UtilityCrafts.vue`). Haku, laskenta ja säännöt ennallaan.
+
+26. **Hintahaun korjaukset pelikokeilun jälkeen (1.1.2027)**, vain Wraeclast-teemassa: mediaani isoimpana, selitysrivit yhtenä
+    rivinä (loput hiiren alla, `summaryDetails`; `SearchAge.vue` `brief`), listauksissa pelkkä ↗, myyjän koko nimi avatussa
+    rivissä, ominaisuuksien nimet kokonaan, piste tierin vierestä pois ja tiiviimpi pohja (`--dense`, `wraeclast.css`).
+
+27. **Hintahaun listaukset tiiviimmiksi (1.1.2027)**, vain Wraeclast-teemassa: rivit noin 29 px, gear score -laatikot yhtä leveät,
+    "Ei kannata listata" -esineen listaukset napin takana (`listFolded`, raja `minWorth`), yksi hinta kun kaikki pyytävät samaa
+    (`onePrice`), minimikentän numero keskellä ja nuolet sen päällä hiiren alla.
+
+28. **Haku vaatii osan modeista, ei pudota niitä (1.1.2027)**, kaikissa teemoissa: kun esineen ensimmäinen haku löytää alle 3,
+    vähintään kolmesta ruksatusta modista riittää ensin 3/4 (4 → 3, 6 → 5) ja vasta sitten puolet (vähintään 2; 4 → 2, 6 → 3) `count`-ryhmänä; hinta on silloin aina "karkea arvio" (`atLeast`, `atLeastOf`,
+    `canShareCount` / `trade.ts`; `keepAtLeast` / `TradePanel.vue`). Implicit, itemtaso ym. jäävät pois ensin kuten ennen, 1–2 modia
+    vanhalla tavalla. Voimassa Kumoa-painallukseen tai uuteen esineeseen asti, myös kun arvoa muuttaa.
+
+29. **Teema "Wraeclast, yönsininen" (1.1.2027)**, `wraeclast-night`: sama asettelu kuin Wraeclastissa, vain pohjat ja viivat sinisinä
+    (`theme.css`, `--glow-rgb`). Kumpikin tunnistetaan yhdestä paikasta: `wraeclastLook` (`theme.ts`), CSS `[data-theme^="wraeclast"]`.
 
 ## Oma nimi ja päivitykset (19.12.2026)
 

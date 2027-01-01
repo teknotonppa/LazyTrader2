@@ -30,7 +30,7 @@ const sections = computed<Section[]>(() => {
   const k = s?.shortcuts;
   const mod = keyLabel(k?.modCheck);
   const list: (Section | false)[] = [
-    { icon: "palette", title: "Theme", steps: [t("Choose Stained slate (default: coloured glass on dark stone), Stained glass, Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.")] },
+    { icon: "palette", title: "Theme", steps: [t("Choose Stained slate (default: coloured glass on dark stone), Stained glass, Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, Minimal, or Wraeclast (the game's dark look in brown or night blue, with a calmer price check) in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.")] },
     {
       icon: "settings",
       title: "First setup",
