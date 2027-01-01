@@ -51,6 +51,48 @@ describe("economy snapshot refresh", () => {
     expect(JSON.parse(localStorage.getItem("lazypoe2-prices")!).league).toBe("New");
   });
 
+  it("keeps the prices fresh by itself while the game runs, and asks for nothing otherwise", async () => {
+    vi.useFakeTimers();
+    try {
+      respond();
+      const answer = invoke.getMockImplementation()!;
+      let running = false;
+      invoke.mockImplementation(async (command, args) => (command === "game_running" ? running : answer(command, args)));
+      const { keepPricesFresh, prices, refreshPrices } = await import("./prices");
+      const league = { enabled: true, league: "New" };
+      let settings = league;
+      const asked = (command: string) => invoke.mock.calls.filter(([c]) => c === command).length;
+      await refreshPrices(league as never);
+      const first = prices.snapshot!.fetchedAt;
+      invoke.mockClear();
+      const stop = keepPricesFresh(() => settings as never);
+      // Recent prices: not even the game is looked for.
+      await vi.advanceTimersByTimeAsync(58 * 60_000);
+      expect(invoke).not.toHaveBeenCalled();
+      // Old ones, the game closed: nothing leaves.
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(asked("game_running")).toBeGreaterThan(0);
+      expect(asked("price_overview")).toBe(0);
+      running = true;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(prices.snapshot!.fetchedAt).toBeGreaterThan(first);
+      const once = asked("price_overview");
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(asked("price_overview")).toBe(once);
+      await vi.advanceTimersByTimeAsync(32 * 60_000);
+      expect(asked("price_overview")).toBe(2 * once);
+      // Prices turned off, then the window closed.
+      settings = { ...league, enabled: false };
+      await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+      settings = league;
+      stop();
+      await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+      expect(asked("price_overview")).toBe(2 * once);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe("a category that doesn't answer", () => {
     const LEAGUE = { enabled: true, league: "New" } as never;
     /** Each category answers one item of its own, and the rates as poe.ninja repeats them. */

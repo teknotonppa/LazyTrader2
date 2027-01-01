@@ -393,6 +393,7 @@ pub fn run() {
             trade_session::travel_sign_in,
             trade_session::travel_sign_out,
             prices::price_leagues,
+            prices::game_running,
             prices::price_overview,
             upstream::upstream_release,
             upstream::repoe_version,

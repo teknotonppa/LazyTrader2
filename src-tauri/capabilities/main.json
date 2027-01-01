@@ -71,6 +71,7 @@
     "allow-debug-status",
     "allow-debug-line",
     "allow-price-leagues",
+    "allow-game-running",
     "allow-price-overview",
     "allow-upstream-release",
     "allow-repoe-version",

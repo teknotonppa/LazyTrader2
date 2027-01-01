@@ -24,6 +24,12 @@ async fn get(url: reqwest::Url) -> Result<Value, String> {
     serde_json::from_slice(&body).map_err(|e| e.to_string())
 }
 
+/// Whether the game is open: the prices are refreshed by themselves only then (prices.ts).
+#[tauri::command]
+pub fn game_running() -> bool {
+    crate::win::find_game_window().is_some()
+}
+
 /// Trade leagues poe.ninja has prices for (current league, its hardcore version, Standard…).
 #[tauri::command]
 pub async fn price_leagues() -> Result<Value, String> {

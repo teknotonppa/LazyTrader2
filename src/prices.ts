@@ -173,6 +173,21 @@ function retryIn(ms: number) {
 /** The league itself couldn't be found: nothing to attach a retry to but this window. */
 let noLeague = { fails: 0, at: 0 };
 
+/** How often the age of the prices is looked at. */
+const LOOK_EVERY = 60 * 1000;
+/**
+ * LazyTrader 2: prices an hour old are fetched again by themselves while the game runs, so that the next item or list
+ * read already has recent ones. By their age, not on the hour: every copy would ask at once.
+ */
+export function keepPricesFresh(settings: () => Settings["prices"] | undefined): () => void {
+  const look = setInterval(async () => {
+    const s = prices.snapshot;
+    if (!settings()?.enabled || (s && Date.now() - s.fetchedAt < MAX_AGE)) return;
+    if (await invoke<boolean>("game_running").catch(() => false)) void refreshPrices(settings());
+  }, LOOK_EVERY);
+  return () => clearInterval(look);
+}
+
 /** What the categories received say, in the league's primary currency. */
 function readOverviews(overviews: (Overview & { page?: string })[]): Pick<Snapshot, "values" | "units" | "primary"> & Required<Pick<Snapshot, "trends" | "pages">> {
   const pages: Record<string, string> = {};

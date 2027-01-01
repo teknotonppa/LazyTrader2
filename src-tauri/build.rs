@@ -41,6 +41,7 @@ const COMMANDS: &[&str] = &[
     "travel_sign_in",
     "travel_sign_out",
     "price_leagues",
+    "game_running",
     "price_overview",
     "upstream_release",
     "repoe_version",
