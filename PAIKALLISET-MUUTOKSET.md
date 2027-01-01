@@ -164,6 +164,17 @@ versioon on muutettu ja miksi.
     pysyy yhdessä sarakkeessa (`stacked`). Testit: `src/prices-beside.test.ts`.
   - Poistettu oma gemien automaattihaku (`gem-rewards.ts`) ja sen asetus "Also search the gems without a level": tekijän "See the price" -nappi korvaa ne.
   - Jätetty edelleen pois: "Minimum values" -liukusäädin ja tekijän `rarityFilter`.
+- **1.1.2027: tekijän 0.3.64 yhdistetty** (`origin/main` 142785f, haara `paivitys-0.3.64`). Tarkistettu ennen kääntämistä: ei uusia riippuvuuksia,
+  ei telemetriaa eikä julkaisuversioon uusia verkko-osoitteita; ikkunaoikeuksia poistui (uusi vain `open_by_itself`).
+  - **Mukaan:** ikkunat lataavat vain oman koodinsa, venäjä/korea/kiina ladataan vasta tarvittaessa (pelin omat nimet nyt `i18n-game.ts`),
+    kevyempi tyhjäkäynti, uusi liiga huomataan tunnissa, päivitystarkistus kerran päivässä ohjelman ollessa auki, Windows-käyttäjänimi
+    pois lokista, Wealth tallentaa myös täyteen muistiin.
+  - **Ensikäynnistys** (`SetupView.vue`): kieli, pikanäppäimet, kokeile. Näkyy kerran kaikille, myös päivittäjille; ei aukea pelin päälle.
+    Hintanäkymän valinta poistettu (3 vaihetta, tekstit muutettu kaikille kielille).
+  - **Ei otettu: hintahaun simple view.** Poistettu `PriceVerdict`, `PriceViewSwitch`, `ViewPicture`, `simple-rows`, `suggested-price` ja asetus
+    `trade.view`. TradePanel ja TradeSettings = meidän. Tekijän `simple`/`brief`-propsit jäivät käyttämättöminä NinjaPriceen ja TradeListingsiin.
+  - **Ritual-hinnat** (`src/ritual`, `src-tauri/src/ritual`): vain kehitysversiossa (`debug_assertions` / `import.meta.env.DEV`), testi `release.test.ts` vahtii.
+  - mod-data.json: tekijän uudempi data + meidän `physicalRunes`.
 - Koodi tarkistettu ennen kääntämistä: ei keyloggeria, telemetriaa eikä muuta haitallista.
   - Näppäimistö-hook (`hotkeys.rs`) lukee vain näppäinten vapautukset ja tallentaa näppäinkohtaisen
     kyllä/ei-bitin; mitään ei kirjata eikä lähetetä. Virustorjunta voi silti varoittaa.
@@ -560,7 +571,7 @@ Omat muutokset ovat haarassa `paikallinen`. Ylläpitäjän LazyTrader 2 (admin) 
 tekijältä on tullut uusi LazyPoe2.
 
 1. `git fetch origin`
-2. **Tarkista muutokset ennen kääntämistä**: `git log -p 80688dd..origin/main` – erityisesti
+2. **Tarkista muutokset ennen kääntämistä**: `git log -p 142785f..origin/main` – erityisesti
    `src-tauri/`, `package.json`, `Cargo.toml`, `tauri.conf.json`, `capabilities/` ja
    `.github/workflows/`. Päivitä yllä oleva commit-tunniste tarkistetun version tunnisteeseen.
 3. Kokeiluhaara: `git checkout -b paivitys-<versio> paikallinen` ja `git merge origin/main`.

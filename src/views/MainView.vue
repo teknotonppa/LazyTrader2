@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import AppIcon from "../components/AppIcon.vue";
-import { computed, onMounted, onUnmounted, provide, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from "vue";
 import { OPEN_OPTIONS } from "../options-place";
-import { applyLanguage, t } from "../i18n";
+import { applyLanguage, languageFailed, languageReady, LANGUAGES, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import OptionsPanel from "../components/OptionsPanel.vue";
@@ -19,9 +19,12 @@ import NotepadPanel from "../components/NotepadPanel.vue";
 import { createPlayedReturn } from "../wealth/played-return";
 import WealthPanel from "../components/WealthPanel.vue";
 import SpanishNote from "../components/SpanishNote.vue";
+import SetupView from "../components/SetupView.vue";
+import { useFirstSetup } from "../first-setup";
+import { spanishNoteHeld } from "../spanish-note";
 import { invoke } from "@tauri-apps/api/core";
 import { onPageScale, pageScale } from "../page-scale";
-import { dailyUpdateCheck, installUpdate, updateState } from "../updates";
+import { followUpdates, installUpdate, updateState } from "../updates";
 import { APP_NAME } from "../app-name";
 import { dataOutdated, upstreamNewer, upstreamState, watchUpstream } from "../upstream";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
@@ -32,7 +35,8 @@ import MarketView from "../components/MarketView.vue";
 import ExchangeScanner from "../components/ExchangeScanner.vue";
 import type { ParsedItem } from "../item/parser";
 import type { ItemCopyEvent } from "../events";
-import { modData, modDataVersion, readItem, refreshModData } from "../mod-data";
+import { modData, modDataVersion, readCopied, readItem, refreshModData } from "../mod-data";
+import { canRead } from "../item/local-data";
 import { profileRules, saveProfileRules } from "../profiles";
 
 const item = ref<ParsedItem | null>(null);
@@ -77,12 +81,29 @@ function openNotepad(event?: { payload?: unknown }) {
   notepadOpen.value = true;
 }
 watch([optionsOpen, helpOpen, wealthOpen], (views) => { if (views.some(Boolean)) notepadOpen.value = false; });
+/** The first setup: in the place of the main page, until it is over. */
+const setup = useFirstSetup(settings, () => optionsOpen.value || helpOpen.value || wealthOpen.value || notepadOpen.value);
+const { open: setupOpen, shown: setupShown, reopened: setupReopened, place: setupPlace } = setup;
+watch(setupShown, (on) => (spanishNoteHeld.value = on));
+// Left for the options, one opened from there is over.
+watch([optionsOpen, helpOpen], ([options, help]) => { if ((options || help) && setupReopened.value) void setup.end(); });
+async function endSetup() {
+  if (await setup.end()) optionsOpen.value = true;
+}
+function openSetup() {
+  openedFrom = null;
+  optionsOpen.value = false;
+  // After the watch above, which only knows of views that open.
+  setup.reopen();
+}
+const crashShown = ref(false);
 /** The title bar's pin. */
 const pinned = ref(false);
 watch([optionsOpen, helpOpen], ([options, help]) => { if (options || help) wealthOpen.value = false; });
 watch(optionsOpen, (open) => open && (helpOpen.value = false));
 watch(helpOpen, (open) => open && (optionsOpen.value = false));
-watch(() => settings.value?.language, applyLanguage, { immediate: true });
+// Until the settings are there: the language last shown (main.ts).
+watch(() => settings.value?.language, (setting) => setting && applyLanguage(setting), { immediate: true });
 watch(() => settings.value?.textColors, applyTextColors, { immediate: true, deep: true });
 watch(() => settings.value?.overlay.strikeRemoved, applyStrikeRemoved, { immediate: true });
 /** Donors don't see the donate bar. */
@@ -124,21 +145,34 @@ async function toggleBookCaptures() {
  * Shows an item. A copy in game (fromGame) keeps the options or help open: the overlay shows the
  * item, and the main window (often pinned on the options) stays where it was, the item ready behind.
  */
-function showItem(text: string, fromGame = false) {
+async function showItem(text: string, fromGame = false) {
   if (!fromGame) {
     openedFrom = null;
     optionsOpen.value = false;
   }
+  const asked = ++shows;
+  let read: ParsedItem | null = null;
+  let failed = "";
+  // The first item in its language: shown once its words are there, unless another one was copied meanwhile.
+  if (canRead(text)) read = readItem(text);
+  else {
+    try { read = await readCopied(text); } catch (e) { failed = String(e); }
+    if (asked !== shows) return;
+  }
   itemText.value = text;
-  item.value = readItem(text);
-  error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
+  item.value = read;
+  error.value = read ? null : t(failed || "This text is not a Path of Exile 2 item.");
 }
+/** Items asked for, and copies that failed: only the last one is shown. */
+let shows = 0;
 
+let stopUpdates: (() => void) | undefined;
 let unlisten: UnlistenFn | undefined;
 let unlistenSettings: UnlistenFn | undefined;
 let unlistenOptions: UnlistenFn | undefined;
 let unlistenHelp: UnlistenFn | undefined;
 let unlistenNotepad: UnlistenFn | undefined;
+let unlistenGame: UnlistenFn | undefined;
 let unlistenSearch: UnlistenFn | undefined;
 // The admin's copy: RePoE newer than the data in use → maybe published already (scripts\julkaise-data.ps1),
 // looked up now rather than within a day, so that the banner goes as soon as the data is there.
@@ -151,7 +185,12 @@ watch(
 /** A search for the options, from a line of the overlay (a new object each time, so it runs again). */
 const optionsSearch = ref<{ text: string } | null>(null);
 provide(OPEN_OPTIONS, (text) => { optionsSearch.value = { text }; optionsOpen.value = true; });
-function dismissMainView() {
+function dismissMainView(byCross = false) {
+  // The cross ends the setup, as Skip setup does; the game coming in front leaves it for later.
+  if (setupShown.value) {
+    if (byCross) void setup.end();
+    else setup.leave();
+  }
   playedReturn.cancel();
   notepadOpen.value = false;
   // Clear the return route first: closing must never reopen an overlay.
@@ -169,7 +208,7 @@ onMounted(async () => {
   fitMainWindow();
   try {
     settings.value = await getSettings();
-    dailyUpdateCheck();
+    stopUpdates = followUpdates();
     watchUpstream(settings.value.admin);
     refreshPrices(settings.value.prices);
     refreshModData();
@@ -193,8 +232,12 @@ onMounted(async () => {
     unlistenSearch = await listen<string>("options-search", ({ payload }) => (optionsSearch.value = { text: payload }));
     unlisten = await listen<ItemCopyEvent>("item-copy", ({ payload }) => {
       if (payload.status === "copied") showItem(payload.text, true);
-      else error.value = t(payload.error);
+      else { shows++; error.value = t(payload.error); }
     });
+    unlistenGame = await listen("game-closed", () => void setup.openWindow().catch(() => {}));
+    // On the page before the window shows.
+    await nextTick();
+    await setup.openWindow();
   } catch {
     // Running in a plain browser (frontend development): no Tauri events.
   }
@@ -203,12 +246,14 @@ onUnmounted(() => {
   stopPageScale();
   leagues.stop();
   playedReturn.cancel();
+  stopUpdates?.();
   unlisten?.();
   unlistenSettings?.();
   unlistenOptions?.();
   unlistenHelp?.();
   unlistenSearch?.();
   unlistenNotepad?.();
+  unlistenGame?.();
 });
 </script>
 
@@ -222,11 +267,14 @@ onUnmounted(() => {
     :options-open="optionsOpen"
     :help-open="helpOpen"
     :back-open="wealthOpen || notepadOpen"
+    :setup-open="setupOpen"
+    :staying="setupShown"
     @toggle-options="optionsOpen = !optionsOpen; enterCode = false"
     @toggle-help="helpOpen = !helpOpen"
     @back="wealthOpen = false; notepadOpen = false"
   />
-  <main class="container">
+  <SetupView v-if="setupShown && settings" v-model:place="setupPlace" :settings="settings" :again="setupReopened" @saved="settings = $event" @end="endSetup" />
+  <main v-else class="container">
     <!-- Wealth and Notepad are left through the title bar's back arrow, so their buttons only show elsewhere. -->
     <template v-if="!wealthOpen && !notepadOpen">
     <button class="wealth-access" @click="wealthOpen = true; optionsOpen = false; helpOpen = false"><AppIcon name="vault" /> {{ t("Wealth") }}</button>
@@ -238,6 +286,10 @@ onUnmounted(() => {
     <div v-if="debugState.recording" class="note-bad recording-banner">
       <span class="dot"></span> {{ t("Recording a problem") }}
       <button @click="optionsOpen = true">{{ t("Options") }}</button>
+    </div>
+    <div v-if="languageFailed" class="note-bad update-banner" role="alert">
+      {{ t("{language} couldn't be loaded.", { language: LANGUAGES[languageFailed] }) }}
+      <button @click="languageReady()">{{ t("Try again") }}</button>
     </div>
     <div v-if="updateState.available" class="note-good update-banner">
       {{ t("{app} {version} is available.", { app: APP_NAME, version: updateState.available.version }) }}
@@ -252,7 +304,7 @@ onUnmounted(() => {
     </div>
     <template v-if="optionsOpen">
       <h1 class="options-title">{{ t("Options") }}</h1>
-      <OptionsPanel :start-unlock="enterCode" :start-search="optionsSearch" />
+      <OptionsPanel :start-unlock="enterCode" :start-search="optionsSearch" @open-setup="openSetup" />
     </template>
     <HelpPage v-else-if="helpOpen" :settings="settings" @open-options="optionsOpen = true" />
     <template v-else>
@@ -302,12 +354,12 @@ onUnmounted(() => {
     </template>
     </template>
   </main>
-  <DonateBar v-if="!supporter" @enter-code="openCodeForm" />
+  <DonateBar v-if="!supporter && !setupShown" @enter-code="openCodeForm" />
   <!-- Outside the scrolling content and the donate bar: always visible, for supporters too. -->
   <GggNotice class="window-notice" />
-  <WhatsNew />
+  <WhatsNew :setup="!settings || setupOpen" :crash="crashShown" />
   <SpanishNote />
-  <CrashDialog />
+  <CrashDialog @shown="(on) => (crashShown = on)" />
   </div>
 </template>
 

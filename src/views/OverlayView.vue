@@ -41,8 +41,9 @@ import MarketView from "../components/MarketView.vue";
 import { exchangeUrl, marketName } from "../item/market";
 import { isTrialKey, type ParsedItem } from "../item/parser";
 import { canPriceCheck } from "../item/gem-trade";
-import { readItem } from "../mod-data";
-import { applyLanguage, t } from "../i18n";
+import { readCopied, readItem } from "../mod-data";
+import { canRead, isLate, loadLanguage, LOCAL_FILES } from "../item/local-data";
+import { applyLanguage, languageFailed, languageReady, t } from "../i18n";
 import { debugState, watchDebugState } from "../debug";
 import type { ItemCopyEvent } from "../events";
 import { applyStrikeRemoved, applyTextColors, getSettings, saveSettings, type Settings } from "../settings";
@@ -79,6 +80,8 @@ const item = ref<ParsedItem | null>(null);
 const lastItem = ref<ParsedItem | null>(null);
 /** Its copied text, for another overlay window. */
 let lastText = "";
+/** What was asked to be shown, copies and screen reads: one still waiting for its language gives way to the next. */
+let asks = 0;
 /** The item checked a screen read may be about: the one shown if it can get modifiers, else the last. */
 const tierItem = computed(() => screenItem(item.value, lastItem.value, modData));
 /** The copied text of the item shown (saved as "my gear" on request). */
@@ -104,12 +107,14 @@ async function saveGear(slot: string, text: string | null) {
 }
 // Each item shown: prices refreshed if they're over an hour old (one request at most).
 watch(item, () => {
+  leagues.check();
   if (settings.value?.prices) refreshPrices(settings.value.prices);
 });
 const error = ref<string | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const settings = ref<Settings | null>(null);
-watch(() => settings.value?.language, applyLanguage, { immediate: true });
+// Until the settings are there: the language last shown (main.ts).
+watch(() => settings.value?.language, (setting) => setting && applyLanguage(setting), { immediate: true });
 watch(() => settings.value?.textColors, applyTextColors, { immediate: true, deep: true });
 // Every background lets the game show through as much as the user chose (theme.css: --glass).
 const glass = computed(() => glassOf(settings.value?.overlay.opacity));
@@ -726,15 +731,10 @@ onMounted(async () => {
     }),
   );
   unlisteners.push(
-    await listen<{ lines: ScreenLine[]; error: string | null; window: string; auto: boolean; session: number; rumours?: { rows: string[][]; sides: [number, number] } | null; runeshape?: RuneTable | null }>("screen-read", async ({ payload }) => {
+    await listen<{ lines: ScreenLine[]; error: string | null; window: string; session: number; rumours?: { rows: string[][]; sides: [number, number] } | null; runeshape?: RuneTable | null; ritual?: import("../ritual/ritual").Favours | null }>("screen-read", async ({ payload }) => {
       if (!forMe(payload.window)) return;
       cancelBook();
       const revision = ocrRevision;
-      // Read again by itself (the page changed): new labels, or none; never the panel.
-      if (payload.auto) {
-        if (!(await showPriceLabels(payload.lines, true, payload.session)) && !(await showTierLabels(payload.lines, payload.session))) invoke("hide_labels").catch(() => {});
-        return;
-      }
       // The game's Currency tab: its prices are already there, or about to be.
       if (stashRead?.session === payload.session && (await stashRead.shown)) return;
       if (revision !== ocrRevision) return;
@@ -743,10 +743,16 @@ onMounted(async () => {
         await openScreenRead({ lines: payload.lines, error: null, rumours: payload.rumours.rows }, payload.session, payload.rumours.sides);
         return;
       }
+      // Beta only (src/ritual): the Ritual's Favours window. A released version has none of it.
+      if (import.meta.env.DEV && payload.ritual) {
+        const { showRitual } = await import("../ritual/show");
+        if (revision === ocrRevision) await showRitual(payload.ritual, payload.session, settings.value);
+        return;
+      }
       // Priced items on screen (the Runeshape tome's runes…): their prices beside each line,
       // over the game, instead of this panel.
       if (payload.runeshape && (await showRunePrices(payload.runeshape, payload.session))) return;
-      if (await showPriceLabels(payload.lines, false, payload.session)) return;
+      if (await showPriceLabels(payload.lines, payload.session)) return;
       // The Well of Souls' options: the tier of each, beside its line on screen. A unique with modifiers
       // of its own (Heart of the Well) has no tiers: its options and its whole list, in the panel.
       const { target, matches } = readTiers(tierItem.value, payload.lines, modData);
@@ -760,14 +766,21 @@ onMounted(async () => {
   );
   unlisteners.push(
     // A screen read asked to another window, which is pinned: with the item its tiers are for.
-    await listen<{ window: string; read: NonNullable<typeof screenRead.value>; session: number; sides?: [number, number] | null; text: string }>("screen-read-here", ({ payload }) => {
+    await listen<{ window: string; read: NonNullable<typeof screenRead.value>; session: number; sides?: [number, number] | null; text: string }>("screen-read-here", async ({ payload }) => {
       if (!forMe(payload.window)) return;
-      if (payload.text) lastItem.value = readItem(payload.text);
+      if (payload.text && !canRead(payload.text)) {
+        const ask = ++asks;
+        // Without its words: the read is shown, without the item.
+        const read = await readCopied(payload.text).catch(() => null);
+        if (ask !== asks) return;
+        lastItem.value = read;
+      } else if (payload.text) lastItem.value = readItem(payload.text);
       lastText = payload.text;
       avoid = payload.sides ?? undefined;
       showScreenRead(payload.read, payload.session);
     }),
   );
+  if (import.meta.env.DEV) unlisteners.push(await (await import("../ritual/show")).prepareRitual(() => settings.value));
   // The first press as fast as the next ones: the modifiers are made ready in small steps, once the start is over.
   let readyTimer = 0;
   const stopReady = watch(
@@ -799,10 +812,15 @@ onMounted(async () => {
   );
   // Alt held on an item: the game's own tooltip, read once, gets the colours of the user's marks.
   unlisteners.push(
-    await listen<{ session: number; window: string; tooltip: ReadTooltip; language: TooltipLanguage | null }>("tooltip-read", ({ payload }) => {
+    await listen<{ session: number; window: string; tooltip: ReadTooltip; language: TooltipLanguage | null }>("tooltip-read", async ({ payload }) => {
       const colors = settings.value?.tooltipMarks;
       if (!forMe(payload.window) || !colors?.enabled) return;
       const start = performance.now();
+      // Only the first time, when no item was copied yet in this language.
+      const spoken = payload.language ?? undefined;
+      if (isLate(spoken) && !LOCAL_FILES[spoken]) {
+        try { await loadLanguage(spoken); } catch (e) { return debugLog(`Alt colours: ${e}`); }
+      }
       const marks = tooltipMarks(payload.tooltip, modData, profileRules(settings.value), colors, mapProfile(settings.value), payload.language, waystoneStats(settings.value));
       // Told even with nothing to colour: a problem recording says why nothing shows.
       invoke("show_tooltip_marks", { session: payload.session, took: Math.round(performance.now() - start), ...marks }).catch((e) => debugLog(`Alt colours: ${e}`));
@@ -846,24 +864,37 @@ onMounted(async () => {
   unlisteners.push(
     await listen<ItemCopyEvent>("item-copy", async ({ payload }) => {
       if (!forMe(payload.window)) return;
+      const ask = ++asks;
+      if (languageFailed.value) void languageReady();
       if (payload.status !== "copied" && kept()) {
         // Nothing copied: what is pinned stays, and Advanced Crafting or Trading opens in another window, on the same item.
         const { trade } = payload;
         if (trade !== "craft" && trade !== "advanced") return;
         if (await showElsewhere("item-copy", itemText.value ? { status: "copied", text: itemText.value, trade } : { ...payload })) return;
       }
+      let read: ParsedItem | null = null;
+      let failed = "";
+      if (payload.status === "copied") {
+        if (canRead(payload.text)) read = readItem(payload.text);
+        else {
+          // The first item in its language: nothing changes on screen until its words are there.
+          const { closings } = lifetime;
+          try { read = await readCopied(payload.text); } catch (e) { failed = String(e); }
+          if (ask !== asks || closings !== lifetime.closings) return;
+        }
+      }
       if (notice.value) notice.value.alone = false;
       screenRead.value = null;
       cancelBook();
       if (payload.status === "copied") {
-        item.value = readItem(payload.text);
+        item.value = read;
         if (item.value) rememberItem(item.value, payload.text);
         if (item.value && hasModPool(item.value, modData)) {
           lastItem.value = item.value;
           lastText = payload.text;
         }
         itemText.value = payload.text;
-        error.value = item.value ? null : t("This text is not a Path of Exile 2 item.");
+        error.value = item.value ? null : t(failed || "This text is not a Path of Exile 2 item.");
         // A trial key has nothing to craft: its price check at once (LazyTrader 2).
         const priceFirst = payload.trade === "panel" || (!!item.value && isTrialKey(item.value) && payload.trade !== "compare");
         tradeMode.value = priceFirst && !!item.value && (tradeable.value || !!market.value);
@@ -986,9 +1017,7 @@ async function showRunePrices(table: RuneTable, session: number): Promise<boolea
  * Price labels beside the priced items a screen read found, over the game (labels window).
  * False when there's none: the screen read panel shows the modifiers instead.
  */
-type PriceTag = { x: number; y: number; height: number; text: string; muted: boolean; key: string; value?: number; gem?: GemAsk };
-/** The labels last put (without the note), to keep a line one read misses (read again: same page). */
-let lastTags: PriceTag[] = [];
+type PriceTag = { x: number; y: number; height: number; text: string; muted: boolean; value?: number; gem?: GemAsk };
 function unquoted(line: string): { text: string; gem?: GemAsk } {
   const reward = gemReward(line);
   if (!reward) return { text: t("no price") };
@@ -998,7 +1027,7 @@ function unquoted(line: string): { text: string; gem?: GemAsk } {
   if (!name) return { text: t("gem not recognised") };
   return { text: t("See the price"), gem: { name, level: reward.level, league: league.value || prices.snapshot!.league } };
 }
-async function showPriceLabels(lines: ScreenLine[], again = false, session?: number): Promise<boolean> {
+async function showPriceLabels(lines: ScreenLine[], session: number): Promise<boolean> {
   const units = settings.value?.prices?.enabled ? settings.value.prices.units : [];
   const values = prices.snapshot?.values;
   if (!values || !units.length) return false;
@@ -1011,28 +1040,18 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
   const unpriced = rewards.filter((l) => kept.has(l));
   if (!found.length && !unpriced.length) return false;
   const tags: PriceTag[] = [
-    ...found.map((m) => ({ x: m.x + m.width, y: m.y, height: m.height, text: priceLabel(m.name, units, m.count) || "?", muted: false, key: m.name, value: values[m.name] === undefined ? undefined : values[m.name] * m.count })),
+    ...found.map((m) => ({ x: m.x + m.width, y: m.y, height: m.height, text: priceLabel(m.name, units, m.count) || "?", muted: false, value: values[m.name] === undefined ? undefined : values[m.name] * m.count })),
     // Rewards poe.ninja has no price for: said so, greyed. A gem (skill or support) gets a button: its
     // price is only searched, on the trade site, when the user clicks on it (LabelsView.vue).
-    ...unpriced.map((l) => ({ x: l.x + l.width, y: l.y, height: l.height, ...unquoted(l.text), muted: true, key: l.text })),
+    ...unpriced.map((l) => ({ x: l.x + l.width, y: l.y, height: l.height, ...unquoted(l.text), muted: true })),
   ];
-  // Read again on the same page (most lines found again): a line this read missed keeps its
-  // label, so it doesn't blink on and off from one read to the next.
-  const keys = new Set(tags.map((tag) => tag.key));
-  if (again && lastTags.filter((tag) => keys.has(tag.key)).length * 2 >= lastTags.length) {
-    for (const old of lastTags) {
-      if (!tags.some((tag) => Math.abs(tag.y - old.y) < old.height)) tags.push(old);
-    }
-  }
-  lastTags = tags;
   // The most expensive line stands out (Options → Experimental), when there are several.
   const priced = tags.filter((tag) => tag.value !== undefined);
   const highest = settings.value?.screenReadBest && priced.length > 1 ? Math.max(...priced.map((tag) => tag.value!)) : undefined;
-  const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean; gem?: GemAsk }[] = tags.map(({ x, y, height, text, muted, value, gem }) => ({
+  const labels: { x: number; y: number; height: number; text: string; muted: boolean; best?: boolean; gem?: GemAsk }[] = tags.map(({ x, y, height, text, muted, value, gem }) => ({
     x, y, height, text, muted, gem, best: highest !== undefined && value === highest,
   }));
   // Above the first line: the prices come from an experimental screen read.
-  // Of all the labels, kept ones included.
   const first = noteAnchor(tags.map((tag) => ({ ...tag, width: 0 })))!;
   labels.push({
     x: first.x,
@@ -1040,8 +1059,6 @@ async function showPriceLabels(lines: ScreenLine[], again = false, session?: num
     height: first.height,
     text: t("Experimental OCR: a line may be missed or misread"),
     muted: true,
-    // Read again by itself (Options → Experimental): "OCR ON" with a green dot while it runs.
-    live: !!settings.value?.screenReadFollow,
   });
   try {
     await invoke("show_labels", { session, labels, names: [...found.map((m) => m.name), ...unpriced.map(l=>l.text)] });
@@ -1089,7 +1106,7 @@ async function showTierLabels(lines: ScreenLine[], session?: number): Promise<bo
   if (!found.length) return false;
   if (session !== undefined && (await showTierColumn(lines, found, session))) return true;
   const ranks = found.flatMap((m) => m.rank ?? []);
-  const labels: { x: number; y: number; height: number; text: string; muted: boolean; live?: boolean; best?: boolean }[] = found.map((m) => ({
+  const labels: { x: number; y: number; height: number; text: string; muted: boolean; best?: boolean }[] = found.map((m) => ({
     x: m.x + m.width,
     y: m.y,
     height: m.height,
@@ -1124,6 +1141,7 @@ async function openScreenRead(read: NonNullable<typeof screenRead.value>, sessio
   showScreenRead(read, session);
 }
 function showScreenRead(read: NonNullable<typeof screenRead.value>, session: number) {
+  asks++;
   if (notice.value) notice.value.alone = false;
   screenRead.value = read;
   tradeMode.value = false;

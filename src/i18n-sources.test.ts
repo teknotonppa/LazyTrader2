@@ -1,3 +1,4 @@
+import "./every-language";
 import { expect, it } from "vitest";
 import { ES } from "./i18n-es";
 import { KO } from "./i18n-ko";

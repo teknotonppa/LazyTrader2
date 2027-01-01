@@ -78,9 +78,9 @@ async function loadSellers() {
   }
 }
 
-// Sellers asked for: searched once per item (one request).
+// Sellers asked for: searched once per item (one request). Each source on its own: another setting saved changes none of them, and searches nothing.
 watch(
-  () => [props.sellers, props.name, props.league, props.item, props.options?.saleType] as const,
+  [() => props.sellers, () => props.name, () => props.league, () => props.item, () => props.options?.saleType] as const,
   ([sellers]) => {
     sellerGeneration++;
     loading.value = false;
@@ -108,7 +108,7 @@ onMounted(layout);
 
     <PairRates v-if="one" :name="name" :stack="item.stackSize" @layout="layout" />
 
-    <section v-if="sellers" class="prices">
+    <section v-if="sellers && (error || loading || offers)" class="prices">
       <TradeError v-if="error" :key="error" :error="error" @site="exchange && openUrl(exchange)" />
       <p v-if="loading" class="total">{{ t("Searching…") }}</p>
       <template v-else-if="offers">

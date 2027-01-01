@@ -240,10 +240,6 @@ export interface Settings {
   myGear: Record<string, string>;
   /** Experimental: the screen read shortcut (OCR); off, its key is left to the game. */
   screenRead: boolean;
-  /** Experimental: the screen read again by itself when the page under the price labels changes. */
-  screenReadFollow: boolean;
-  /** Seconds between two reads of that list while its labels are shown. */
-  screenReadInterval: number;
   /** The most expensive line's price label stands out, in this colour ("#rrggbb"). */
   screenReadBest: boolean;
   screenReadBestColor: string;
@@ -292,6 +288,10 @@ export interface Settings {
   supporter: { name: string; code: string } | null;
   /** The version whose "What's new" was seen ("" in settings from before it existed). */
   lastSeenVersion: string;
+  /** The first setup (first-setup.ts) is over; it already opened the window by itself; these settings come from a first start. */
+  setupDone: boolean;
+  setupOpened: boolean;
+  newPlayer: boolean;
 }
 
 /** The trade site's listing types ("status"): Instant Buyout, Instant Buyout and In Person, In Person… */

@@ -58,19 +58,21 @@ koneella Windowsin omalla tekstintunnistuksella.
 
 ## What's new
 
-**In 0.3.63**
+**In 0.3.64**
 
-- 🏷️ **The prices beside the filters** — in the price check, the listings open at the right of the filters instead of under them. At the edge of the screen, the window moves left just enough to show both.
-- 👁️ **Runeshape: the prices in a column beside the window** — **Alt + B** no longer covers it. A gem poe.ninja has no price for has a **See the price** button: one click, one search on the trade site.
-- 🕳️ **Well of Souls: the tiers in a column beside the window** — the tier and the roll of each option, level with it.
-- 🎯 **A waystone's own stats, marked by their value** — click one in the map check to choose when it is good, best, dangerous or brick for your build. Off by default.
-- 🎨 **A new default theme, Stained slate** — coloured glass on dark stone. Stained glass changes to it once; to go back: **Options → Language and window → Theme → Stained glass**.
-- 📌 **Fixed** — a pinned window is no longer replaced by the next check; with Alt held, some items stayed without colours; a failed copy now says what to do.
+- 💡 **A simple view of the price check** — a suggested price, the prices it comes from, a few lines to tick and the four cheapest listings. **Simple** and **Full**, under the item's name, switch at any time. The suggested price comes from what sellers ask, not from sales.
+- 👋 **A first setup** — language, main shortcuts and the view of the price check. It opens once for everyone; if you already have settings, one click keeps them all.
+- 🪶 **Lighter** — Russian, Korean and Chinese are loaded only when needed: 526 to 456 MB of memory on our test PC, from that change alone. Less work for the processor while LazyPoe2 waits.
+- 🔄 **A new version is looked for once a day** while LazyPoe2 stays open. Nothing is installed without your click.
+- 🔧 **Fixed** — a league that starts while LazyPoe2 is open; Wealth when the storage is full; names left in the log and in problem recordings.
 
-The prices beside the filters, the pinned window and the Runeshape column were tried in the game. The rest was not yet: if something looks wrong, please tell us on [Discord](https://discord.gg/97XVhFRtr5).
+The simple view was opened in the game, and a very broad search was fixed after that. That fix and the rest were not tried in the game yet: if something looks wrong, please tell us on [Discord](https://discord.gg/97XVhFRtr5).
 
 **In recent versions**
 
+- **The price check's listings beside the filters** (0.3.63).
+- **Runeshape prices and Well of Souls tiers in a column beside the window**, with Alt + B (0.3.63).
+- **A waystone's own stats, marked by their value**, off by default (0.3.63).
 - **Expedition**: on the Atlas' Uncharted Waters, Alt + B shows each island rumour with its tier (0.3.62).
 - **How close each modifier is to its best roll**, off by default (0.3.62).
 - **Your tier colours on the game's own tooltip**, while you hold Alt on an item (0.3.58), waystones and tablets included (0.3.60).
@@ -83,7 +85,7 @@ Every change is in the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
-Rendered by the actual Vue frontend of LazyPoe2 0.3.63, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
+Rendered by the actual Vue frontend of LazyPoe2 0.3.64, most of them in its default theme, Stained slate, with a simulated backend and generic sample data. These are browser captures, not live game captures; items, sellers, prices and Wealth amounts are illustrative. Native window behaviour is not demonstrated here.
 
 | Advanced Crafting | Saved crafts |
 |:---:|:---:|
@@ -144,6 +146,14 @@ Rendered by the actual Vue frontend of LazyPoe2 0.3.63, most of them in its defa
 | Alt + B on Heart of the Well: where each option falls in its range, and the whole list |
 |:---:|
 | ![Heart of the Well read on screen: three sample options, each with its range and the place of its value in it, then the list of possible prefixes with those three marked at the top](docs/well-heart-glass.png) |
+
+| Simple view of the price check: one suggested price and what it is based on (sample listings) |
+|:---:|
+| ![Simple view of the price check for sample gloves: a suggested price of 5 Divine with "Many similar listings", the 10 cheapest asking 4 to 7 Divine, five lines with their tiers, and the four cheapest listings with their gear score](docs/price-simple-slate.png) |
+
+| First setup: one of its four short steps, which view the price check opens with |
+|:---:|
+| ![First setup, step 3 of 4: Simple or Full, each with a small drawing of the view, Simple being chosen, and the buttons Skip setup, Back and Next](docs/first-setup-slate.png) |
 
 | Price check of a waystone: its exact tier and the stats it shows, ticked at first |
 |:---:|
@@ -232,6 +242,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 **Price check**
 
 - 🏷️ **Price check** — hover an item and press **Alt + F**: the overlay lists its defences (at 20% quality), weapon DPS, totals (life, resistances, attributes) and modifiers, each with its tier, ticks the best ones, and shows the 10 or 20 cheapest offers from the official trade site. They open at the right of the filters (the window moves left just enough at the edge of the screen), or under them when the game is too narrow for both. Hover the item's name for the bases of the same type. Untick, move a slider or type a min / max, and search again. **Minimum values** lowers every minimum at once, from 100 down to 50% of the item's values, for this item only. **Similar**, **Exact**, **Base only**, **Tick all** and **Untick all** in one click; **Trade site ↗** (or **Alt + T**) opens the same search on pathofexile.com. Enchantments, instilled passive skills and sockets have their own rows, unticked at first. When nothing is listed, it shows the filters that limit the search.
+- 💡 **Simple or full price check** — two buttons under the item's name. **Simple** shows a suggested price, the prices it comes from, a few lines to tick and the four cheapest listings with their gear score. The suggested price is the middle one of what the cheapest sellers ask, never a promise of a sale, and it is left out, with the reason, when the listings can't give a fair one. When more than 200 listings match a rare or magic item, the price comes with a warning: yours may be worth more. **Full** has every filter and option. A new player starts in Simple; if you used LazyPoe2 before, yours stays Full until you change it. Changing view sends nothing to the trade site and keeps your ticks.
 - ⚒️ **Crafting bases** — a normal or magic item you can still craft is searched from its own item level. If the base is exceptional (quality above 20%, or one more socket than its type usually has), that is ticked too, and marked **exceptional**. On rare, unique and corrupted items it is only marked.
 - 🚦 **The item's state** — Corrupted, Mirrored, Sanctified and Fractured start on **With or without**, whatever your item, with one exception: a **unique**, unidentified or not, starts on its own Corrupted state (corrupted copies for a corrupted one, uncorrupted copies for the others). A note under the list says so, and Options → Price check can start uniques on **With or without** too. Choose **Yes** or **No** in the lists to filter, in the price check or in Advanced Trading.
 - ⚙️ **Search your way** — the listings (Instant Buyout by default), the tiers ticked (T1 to T2, or the item's best ones), totals searched by total, by modifier or both, totals always ticked (defences, resistances, life, attributes, DPS), or everything / nothing ticked at first. Normal and magic items are searched among items of the same rarity (rare ones whatever the rarity): change it for one search, or in the options. Your own listings are hidden from the prices once you give your account name in the options.
@@ -265,6 +276,7 @@ Chat commands are optional, and **nothing is on by default**; each has its own s
 - ⬆️ **Updates in one click**, a log and a "Copy diagnostic info" button for bug reports.
 - 🎙️ **Record a problem** — something goes wrong? Start a recording in Options → About, do it again, stop, and copy the report: it shows what LazyPoe2 did (shortcuts, the game window, the item read, what the overlay showed). Questions and reports are welcome on [Discord](https://discord.gg/97XVhFRtr5).
 - 🌍 **English, French, Spanish, Russian, Korean and Traditional Chinese** — the interface (⚙ Options → Language, English by default), and items copied from a game in any of these languages. **Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI. The developer doesn't speak these languages, so mistakes are likely. Please report them!** [GitHub](../../issues/new/choose) · [Discord](https://discord.gg/97XVhFRtr5). No native speaker has reviewed them, they haven't been tried in the real game, and some names or crafting explanations can remain in English. Choose the language yourself: these four are never picked automatically. Alt + B reads the texts of a game in English, French or Spanish. With the game in Russian, Korean or Traditional Chinese, texts on screen (Well of Souls, Runeshape tome) and the time given by /played can't be read yet.
+- 👋 **First setup** — once, when LazyPoe2 first opens: language, main shortcuts and which price check opens by default, Simple or Full. Each choice is saved at once, and **Skip setup** is always there. If you already used LazyPoe2, one screen shows your settings as they are, and one click keeps them. It never opens over the game. **Open the setup**, at the top of the options, brings it back.
 - 🪶 **Lives in the system tray**, offers opt-in Start with Windows in the installed app, opens from a hot corner or a shortcut, and only one copy runs at a time. Optional quit with Path of Exile 2 is off by default and waits 10 seconds after the game closes.
 - 🔄 **Up to date without new versions** — the mod data is refreshed every day and downloaded by the app.
 
@@ -298,7 +310,7 @@ It isn't built or tested by LazyPoe2's author, and it can be behind the Windows 
 
 ## Getting started
 
-1. Start LazyPoe2: an icon appears in the system tray, near the clock. Click it to open the window, and the ⚙ button for the options (tick *Start with Windows* there).
+1. Start LazyPoe2: a short setup opens the first time (language, shortcuts, price check, *Start with Windows*). Its icon stays in the system tray, near the clock: click it to open the window, and the ⚙ button for the options.
 2. In Path of Exile 2, hover an item and press **Alt + V** for the mod check, or **Alt + F** for the price check (change them in the settings).
 3. Click the coin button in the overlay to show the currency bar, and tick the currencies you want to use.
 4. For the price check, pick your league at the top of the options, and the way it searches under *Price check*.
