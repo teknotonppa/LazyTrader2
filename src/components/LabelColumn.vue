@@ -3,6 +3,7 @@
 // game's window: one pane level with each line of the game. A line that wasn't read leaves its place empty. Every
 // size comes from the game's own, so it fits a game of any height; every colour is the theme's, or follows the background chosen.
 // Its place and width never change once it shows: an answer longer than the button it replaces stays in its pane.
+import { t } from "../i18n";
 import { computed, nextTick, onMounted, ref, watch, type ComponentPublicInstance } from "vue";
 
 /** In physical pixels, from the game's top-left corner, as the labels. */
@@ -27,9 +28,28 @@ export interface Row {
   /** A gem without a quote: its button, then what it answers. */
   gem?: { text: string; more?: string; press?: boolean; busy?: boolean; asked?: boolean };
 }
+/** LazyTrader 2: a box of the Runeshape column, with an arrow to its reward. */
+export interface Line {
+  name: string;
+  /** Under the name: the gem's level, or where the price comes from. */
+  sub: string;
+  price: string;
+  /** Under the price. */
+  notes?: string;
+  /** In Exalted Orbs; 0: unknown. */
+  worth: number;
+  /** A button or what a search says, not a price. */
+  answer?: boolean;
+  best?: boolean;
+  good?: boolean;
+}
 const props = defineProps<{
   column: Column;
   rows: Row[];
+  /** The Runeshape column's boxes, one for each row. */
+  lines?: Line[];
+  /** LazyTrader 2: "Search all", under the header's words. Without a text its place stays, empty. */
+  all?: { text: string; press?: boolean; busy?: boolean };
   /** The button under the mouse. */
   hovered: string | null;
   /** Keeps the elements of the buttons. */
@@ -45,7 +65,7 @@ const PANE = 0.86;
 /** The header's height, and the space around the panes, in letters. */
 const [HEADER, MARGIN] = [3.33, 0.63];
 /** The width kept for a gem's answers, in letters. */
-const ANSWERS = 14.5;
+const ANSWERS = 20.5;
 /** Letters smaller than this part of their size are too small: the column goes to the other side. */
 const SMALLEST = 0.6;
 
@@ -55,7 +75,7 @@ const width = ref(0);
 /** What the header's words take: a sentence needs more than two lines. */
 const words = ref<HTMLElement | null>(null);
 const tall = ref(0);
-const gems = computed(() => props.rows.some((r) => r.gem));
+const gems = computed(() => !!props.lines || props.rows.some((r) => r.gem));
 const size = computed(() => {
   const dpr = window.devicePixelRatio || 1;
   const row = props.column.row / dpr;
@@ -66,15 +86,19 @@ const size = computed(() => {
   const top = Math.max(0, Math.min(...middles) - around - header);
   return { x: props.column.x / dpr, left: props.column.left / dpr, row, letter, middles, header, top, height: Math.max(...middles) + around - top };
 });
+/** Beside the window, smaller if the game ends close to it; else before the rewards: never over them. */
+const beside = computed(() => {
+  const { x, left } = size.value;
+  const room = window.innerWidth - x - 2;
+  return !width.value || (!props.column.before && (room >= width.value * SMALLEST || room >= left));
+});
 const place = computed(() => {
   const { x, left, top, height } = size.value;
   const room = window.innerWidth - x - 2;
-  // Beside the window, smaller if the game ends close to it; else before the rewards: never over them.
-  const beside = !width.value || (!props.column.before && (room >= width.value * SMALLEST || room >= left));
-  const scale = width.value ? Math.max(0.3, Math.min(1, (beside ? room : left) / width.value)) : 1;
+  const scale = width.value ? Math.max(0.3, Math.min(1, (beside.value ? room : left) / width.value)) : 1;
   const letter = size.value.letter * scale;
   return {
-    left: `${beside ? x : Math.max(0, left - width.value * scale)}px`, visibility: width.value ? undefined : "hidden",
+    left: `${beside.value ? x : Math.max(0, left - width.value * scale)}px`, visibility: width.value ? undefined : "hidden",
     top: `${top}px`, height: `${height}px`, fontSize: `${letter}px`,
     ...(gems.value ? { width: `${letter * ANSWERS}px` } : { minWidth: `${letter * 12}px` }),
     "--best": "var(--accent)", ...props.colors,
@@ -95,26 +119,29 @@ watch(() => props.column, measure);
 </script>
 
 <template>
-  <section ref="panel" class="panel column" :class="{ 'see-through': glass < 1, own: colors.background }" :style="place">
+  <section ref="panel" class="panel column" :class="{ 'see-through': glass < 1, own: colors.background, arrows: lines, right: !beside }" :style="place">
     <header class="item-head" :style="{ height: `${size.header}px` }">
       <div ref="words">
         <h2>{{ column.title }} <span v-if="column.tag && !column.tagBelow" class="badge">{{ column.tag }}</span></h2>
-        <p :class="{ sentence: !column.tag }">{{ column.note }} <span v-if="column.tag && column.tagBelow" class="badge">{{ column.tag }}</span></p>
+        <p :class="{ sentence: !column.tag }">{{ lines && rows.some((r) => r.gem) ? `${t("≈ asked by sellers")} · ${column.note}` : column.note }} <span v-if="column.tag && column.tagBelow" class="badge">{{ column.tag }}</span></p>
+        <div v-if="all" :ref="keep('all')" class="all" :class="{ press: all.press, hover: all.press && hovered === 'all' }" :role="all.press ? 'button' : undefined">{{ all.text }}</div>
       </div>
     </header>
+    <template v-for="({ id, label: l, gem }, i) in rows" :key="id">
+    <svg v-if="lines" class="arrow" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" :class="{ best: lines[i]!.best, press: gem?.press, hover: gem?.press && hovered === id }" :style="{ top: `${size.middles[i]! - size.top - (size.row * PANE) / 2}px`, height: `${size.row * PANE}px` }"><path d="M7.5 1H99.5V99H7.5L0.5 50Z" vector-effect="non-scaling-stroke" /></svg>
     <div
-      v-for="({ id, label: l, gem }, i) in rows"
-      :key="id"
       :ref="gem && keep(id)"
       class="pane"
       :data-large="column.size ? '' : undefined"
-      :class="gem ? { gem: true, press: gem.press, hover: gem.press && hovered === id, asked: gem.asked, muted: !gem.press && !gem.asked } : { muted: l.muted, best: l.best }"
+      :class="lines ? { line: true, best: lines[i]!.best, good: lines[i]!.good, says: lines[i]!.answer, press: gem?.press, hover: gem?.press && hovered === id } : gem ? { gem: true, press: gem.press, hover: gem.press && hovered === id, asked: gem.asked, muted: !gem.press && !gem.asked } : { muted: l.muted, best: l.best }"
       :role="gem?.press ? 'button' : undefined"
       :style="{ top: `${size.middles[i]! - size.top - (size.row * PANE) / 2}px`, height: `${size.row * PANE}px` }"
     >
-      <template v-if="gem"><span class="answer"><span>{{ gem.text }}</span><small v-if="gem.more">{{ gem.more }}</small></span></template>
+      <template v-if="lines"><span class="what"><span>{{ lines[i]!.name }}</span><small v-if="lines[i]!.sub">{{ lines[i]!.sub }}</small></span><span class="price"><span>{{ lines[i]!.price }}</span><small v-if="lines[i]!.notes">{{ lines[i]!.notes }}</small></span></template>
+      <template v-else-if="gem"><span class="answer"><span>{{ gem.text }}</span><small v-if="gem.more">{{ gem.more }}</small></span></template>
       <template v-else><span v-if="l.best" class="star" aria-hidden="true">★</span><span class="text">{{ l.text }}<small v-if="l.detail">{{ l.detail }}</small></span><span v-if="!column.size" class="unit"><img v-if="l.icon" :src="l.icon" alt="" /></span></template>
     </div>
+    </template>
   </section>
 </template>
 
@@ -130,6 +157,31 @@ h2 { font-size: 1.05em; }
 p.sentence { width: 0; min-width: 100%; white-space: normal; }
 p { color: var(--text2); font-size: 0.85em; }
 .panel .pane { position: absolute; left: 0.4em; right: 0.4em; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end; padding: 0 0.6em; font-size: 1.05em; font-weight: 600; white-space: nowrap; }
+/* The Runeshape column: a box for each reward, pointing at it. Box and arrow are one shape, behind the texts. */
+.panel .pane.line { left: 1.15em; justify-content: space-between; gap: 0.8em; padding: 0 0.7em 0 0.35em; border: none; border-radius: 0; background: none; box-shadow: none; font-size: 1em; line-height: 1.15; }
+.arrow { position: absolute; left: -0.45em; width: calc(100% + 0.05em); overflow: visible; }
+.arrow path { fill: var(--pane); stroke: var(--line2); stroke-width: 1px; stroke-linejoin: round; }
+.arrow.best path { stroke: var(--best); stroke-width: 2px; }
+.arrow.press path { fill: var(--btn); stroke: var(--accent); }
+.arrow.press.hover path { fill: var(--btn-hover); stroke-width: 2.5px; }
+.panel .pane.line.press, .panel .pane.line.press.hover { background: none; box-shadow: none; }
+/* Before the rewards: the other way. */
+.right .arrow { left: 0.4em; transform: scaleX(-1); }
+.panel.right .pane.line { left: 0.4em; right: 1.15em; padding: 0 0.35em 0 0.7em; }
+.what, .price { display: flex; flex-direction: column; min-width: 0; }
+.what { flex: 0 1 auto; }
+.price { flex: 0 0 auto; max-width: 62%; align-items: flex-end; text-align: right; font-size: 1.15em; font-weight: 800; color: var(--text2); }
+.line.says .price { font-size: 1em; font-weight: 600; white-space: normal; }
+.what > *, .price small { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.line small { font-size: 0.8em; font-weight: 400; color: var(--text2); white-space: nowrap; }
+.price small { font-size: 0.7em; }
+.line.says .price small { font-size: 0.8em; }
+.line.good .price, .line.press .price { color: var(--text); }
+.line.best .price { color: var(--best); }
+.panel .pane.line.best { box-shadow: none; font-weight: 600; color: var(--text); }
+.all { box-sizing: border-box; height: 1.75em; margin: 0.3em 0; display: flex; align-items: center; justify-content: center; border-radius: 0.5em; font-size: 0.94em; font-weight: 600; color: var(--muted); }
+.all.press { color: var(--text); background: var(--btn); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.all.press.hover { background: var(--btn-hover); box-shadow: inset 0 0 0 3px var(--accent); }
 .pane.muted { color: var(--muted); font-weight: 400; }
 .panel .pane.muted:not([data-large]) { font-size: 0.9em; }
 .panel .pane.best { color: var(--best); font-weight: 800; box-shadow: inset 0 0 0 2px var(--best); }
@@ -158,4 +210,18 @@ p { color: var(--text2); font-size: 0.85em; }
 .panel.own .item-head { background: var(--pane); text-shadow: inherit; }
 .panel.own h2 { text-shadow: inherit; }
 .panel.own .item-head::before, .panel.own .item-head::after { content: none !important; }
+/* LazyTrader 2's Wraeclast: thin lines, and gold on the best price alone. */
+:root[data-theme^="wraeclast"] .column.arrows {
+  border-color: var(--line);
+  /* Its arrows go past its edge, so nothing is clipped: the header stops at the edge itself. */
+  .item-head { background: var(--band); box-shadow: 0 -0.4em 0 0.4em var(--band); }
+  .badge { padding: 0; background: none; color: var(--muted); font-family: var(--font); font-size: 0.8em; font-weight: 400; }
+  .arrow path { stroke: var(--line); }
+  .arrow.best path { stroke: var(--best); stroke-width: 1.25px; }
+  .arrow.press path { stroke: var(--line2); }
+  .arrow.press.hover path { stroke: var(--text2); stroke-width: 1.25px; }
+  .price { font-weight: 600; }
+  .all.press { box-shadow: inset 0 0 0 1px var(--line2); }
+  .all.press.hover { box-shadow: inset 0 0 0 1px var(--text2); }
+}
 </style>

@@ -36,6 +36,12 @@ it("prefers a name with a price to a line nobody knows", () => {
   expect(rewards(["2x Orh ol Annulrrert"], ["2x Orh ol Annulrrert"], ["2x Orb of Annulment"])).toEqual(["2 Orb of Annulment"]);
   expect(rewards(["2x Something Else"], ["2x Something Else"])).toEqual(["2x Something Else"]);
 });
+it("keeps the place of an uncut gem without its level, never another level's price", () => {
+  const names = ["Uncut Spirit Gem (Level 19)", "Uncut Spirit Gem (Level 20)", "Chaos Orb"];
+  const of = (...reads: string[][]) => runeRewards({ reads: reads.map((r) => read(1440, ...r)), row: 63, side: 800, left: 300 }, names, modData).map((r) => r.name ?? `? ${r.text}`);
+  expect(of(["2x Chaos Orb", "Uncut Spirit Gem"], ["2x Chaos Orb", "Uncut Spirit Gem"])).toEqual(["Chaos Orb", "? Uncut Spirit Gem"]);
+  expect(of(["Uncut Spirit Gem"], ["Uncut Spirit Gem (Level 19)"])).toEqual(["Uncut Spirit Gem (Level 19)"]);
+});
 it("says a price in divines from one up, else in the unit chosen", () => {
   expect(runePrice("Orb of Annulment", 2, ["exalted"], 383, 219)).toEqual({ text: "1.14 div", unit: "divine" });
   expect(runePrice("Chaos Orb", 10, ["exalted"], 383, 29)).toEqual({ text: "290 ex", unit: "exalted" });

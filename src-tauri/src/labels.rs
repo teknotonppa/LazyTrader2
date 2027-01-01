@@ -173,6 +173,11 @@ pub struct Label {
     /// Smaller, under the text; empty: none.
     #[serde(default)]
     pub detail: String,
+    /// LazyTrader 2: the reward's name and its worth in Exalted Orbs (0: unknown), for the Runeshape column.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub worth: f64,
 }
 
 /// The gem a label can ask the trade site about.

@@ -161,6 +161,53 @@ it("counts down the wait the trade site asks for, then only gives the button bac
   expect(calls("trade_search")).toHaveLength(1);
 });
 
+it("searches the gems clicked one after the other, none of them lost", async () => {
+  const answers: ((_: unknown) => void)[] = [];
+  search = () => new Promise((r) => answers.push(r));
+  await show(gem(20), gem(20, "Leylines"), gem(20, "Healing Runes"));
+  await press("0");
+  await press("1");
+  await press("1");
+  // The second waits its turn, and its clicks aren't for the game.
+  expect(texts()).toEqual(["Searching…", "in the queue", "See the price"]);
+  expect(calls("trade_search")).toHaveLength(1);
+  expect(calls("label_buttons").pop()).toMatchObject({ busy: true, buttons: [{ id: "0" }, { id: "1" }, { id: "2" }] });
+  answers[0]!({ id: "q", total: 0, result: [] });
+  await flush();
+  expect(texts()).toEqual(["no listing", "Searching…", "See the price"]);
+  answers[1]!({ id: "q", total: 0, result: [] });
+  await flush();
+  expect(calls("trade_search").map((c) => c.query.query.type)).toEqual(["Skyfall", "Leylines"]);
+});
+
+it("goes on by itself after a short pause", async () => {
+  search = async () => { throw "wait:5"; };
+  await show(gem(20));
+  await press();
+  expect(texts()).toEqual(["in the queue · 5 s"]);
+  search = async () => ({ id: "q", total: 0, result: [] });
+  vi.advanceTimersByTime(6000);
+  await vi.waitFor(() => expect(texts()).toEqual(["no listing"]));
+  expect(calls("trade_search")).toHaveLength(2);
+});
+
+it("forgets the queue at a failure, and when the labels leave", async () => {
+  search = async () => { throw "error sending request"; };
+  await show(gem(20), gem(20, "Leylines"));
+  send("label-press", "0");
+  await press("1");
+  expect(texts()).toEqual(["search failed: try again", "See the price"]);
+  expect(calls("trade_search")).toHaveLength(1);
+  let answer = (_: unknown) => {};
+  search = () => new Promise((r) => (answer = r));
+  await press("0");
+  await press("1");
+  await show();
+  answer({ id: "q", total: 0, result: [] });
+  await flush();
+  expect(calls("trade_search")).toHaveLength(2);
+});
+
 it("says a failure, a login asked for, and searches again on a click only", async () => {
   search = async () => { throw "error sending request"; };
   await show(gem(20));

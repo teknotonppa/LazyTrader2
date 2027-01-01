@@ -42,7 +42,7 @@ onUnmounted(() => unlisten?.());
 </script>
 
 <template>
-  <p class="help">{{ t("poe.ninja has no price for named Skill and Support gems. Level 20 gems of a reward list are searched on the trade site after you press the key, 6 at most each time; press it again for the others. A price is kept for an hour.") }}</p>
+  <p class="help">{{ t('poe.ninja has no price for named Skill and Support gems. In a reward list, "See the price" searches one of them on the trade site and "Search all" every one, about 3 in 10 seconds. A price is kept for an hour, a low one for a day.') }}</p>
   <section v-if="settings" class="experimental">
     <h2>{{ t("Experimental") }} <span class="badge">{{ t("beta") }}</span></h2>
     <label class="check">

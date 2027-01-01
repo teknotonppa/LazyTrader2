@@ -54,6 +54,7 @@ const NOTE = 1;
 let close = () => {};
 let chosen = "en";
 let best = false;
+let league = "New";
 async function open() {
   const mounted = createViewApp(OverlayView, {});
   mounted.config.warnHandler = () => {};
@@ -81,13 +82,14 @@ beforeEach(() => {
   app.listeners.clear();
   chosen = "en";
   best = false;
+  league = "New";
   prices.leagues = [];
   // Runes with the names of two of the gems: never their price.
   prices.snapshot = { league: "New", fetchedAt: Date.now(), units: { exalted: 1 }, values: { "Verisium Pile": 0.027, "Conductive Runes": 5, "Concussive Runes": 7, "Repulsion (Level 19)": 9 } };
   app.invoke.mockReset();
   app.invoke.mockImplementation(async (command: string) => {
     if (command === "price_leagues") return new Promise(() => {});
-    if (command === "get_settings") return { language: chosen, overlay: { scale: 1, opacity: 1 }, prices: { enabled: true, league: "New", units: ["exalted"] }, trade: {}, screenReadBest: best };
+    if (command === "get_settings") return { language: chosen, overlay: { scale: 1, opacity: 1 }, prices: { enabled: true, league, units: ["exalted"] }, trade: {}, screenReadBest: best };
     if (command === "overlay_room") return { width: 1900, height: 1000 };
     return command === "supporter_status" ? true : null;
   });
@@ -109,6 +111,19 @@ it.each(["fr", "es", "ru", "ko", "zh-Hant"])("says it in the application's langu
   const texts = new Set((await labels(ROWS))!.filter((l) => l.muted).map((l) => l.text));
   expect(texts.size).toBe(1);
   expect([...texts][0]).not.toMatch(/price/);
+});
+it("asks for new prices when the ones it shows are over an hour old, without waiting for them", async () => {
+  // Of its own: the other tests leave a refresh of "New" waiting for the leagues.
+  league = "Other";
+  Object.assign(prices.snapshot!, { league, categories: 15, trends: {}, pages: {} });
+  await open();
+  const asked = () => app.invoke.mock.calls.filter(([command]) => command === "price_overview").length;
+  app.invoke.mockClear();
+  expect(await labels(ROWS)).toEqual(expected("See the price"));
+  expect(asked()).toBe(0);
+  prices.snapshot!.fetchedAt = Date.now() - 61 * 60_000;
+  expect(await labels(ROWS)).toEqual(expected("See the price"));
+  expect(asked()).toBe(15);
 });
 // The Atlas' Uncharted Waters names a priced item (its Logbook): its panel, never a price over it.
 it("opens the island rumours instead of labels, and labels the next Runeshape window as before", async () => {
@@ -144,12 +159,14 @@ it.each([1080, 1440, 2160])("puts the prices in a column past the window, never 
   await flush();
   const calls = app.invoke.mock.calls.filter(([command]) => command === "show_labels");
   expect(calls).toHaveLength(1);
-  const { labels: shown, column } = calls[0]![1] as { labels: { x: number; y: number; text: string; best: boolean; icon: string; gem?: { name: string; level?: number; league: string } }[]; column: object };
+  const { labels: shown, column } = calls[0]![1] as { labels: { x: number; y: number; text: string; best: boolean; icon: string; name: string; worth: number; gem?: { name: string; level?: number; league: string } }[]; column: object };
   expect(shown.map((l) => l.y)).toEqual(rows.map((l) => l.y));
   expect(shown.every((l) => l.x > Math.max(...rows.map((r) => r.x + r.width)))).toBe(true);
   expect(shown.map((l) => l.text)).toEqual([...Array(6).fill("See the price"), "0.027 ex", ...Array(4).fill("See the price"), "1.14 div"]);
   expect(shown.map((l) => l.best)).toEqual([...Array(11).fill(false), true]);
   expect(shown.map((l) => l.icon !== "")).toEqual(shown.map((l) => l.text !== "See the price"));
+  // What its box says beside the price; worth in Exalted, for the whole stack.
+  expect([shown[6]!.name, shown[11]!.name, shown[6]!.worth, shown[11]!.worth]).toEqual(["Verisium Pile", "2x Orb of Annulment", 0.027, 438]);
   // A gem without a quote keeps its button, for that gem at the level of its line.
   expect(shown[1]!.gem).toEqual({ name: "Repulsion", level: 20, league: "New" });
   expect(shown[9]!.gem).toMatchObject({ name: "Repulsion" });

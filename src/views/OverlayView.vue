@@ -735,6 +735,8 @@ onMounted(async () => {
       if (!forMe(payload.window)) return;
       cancelBook();
       const revision = ocrRevision;
+      // LazyTrader 2: over an hour old, they are fetched again for the next read; this one doesn't wait.
+      void refreshPrices(settings.value?.prices);
       // The game's Currency tab: its prices are already there, or about to be.
       if (stashRead?.session === payload.session && (await stashRead.shown)) return;
       if (revision !== ocrRevision) return;
@@ -1006,6 +1008,8 @@ async function showRunePrices(table: RuneTable, session: number): Promise<boolea
     muted: !priced[i],
     best: highest !== undefined && worth[i] === highest,
     icon: (priced[i] && currencyIcon(priced[i]!.unit)) || "",
+    name: rewards[i]!.name ? (rewards[i]!.count > 1 ? `${rewards[i]!.count}x ` : "") + rewards[i]!.name : rewards[i]!.text,
+    worth: snapshot.units.exalted ? worth[i]! / snapshot.units.exalted : 0,
   }));
   const column = { x: table.side, left: table.left - Math.round(table.row / 8), row: table.row, title: t("Price"), tag: t("Experimental"), note: `poe.ninja · ${t("{age} ago", { age: elapsed(Date.now() - snapshot.fetchedAt) })}` };
   // Refused (the page was touched meanwhile): nothing else is shown in its place.

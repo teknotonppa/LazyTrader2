@@ -10,11 +10,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { chosenBestColor, getSettings, themeColor, type Settings } from "../settings";
 import { bestOnTheme, chosenColumnColor, columnColors } from "../column-colors";
-import type { Asked, GemAsk } from "../item/gem-asking-price";
+import type { Asked, GemAsk, GemPrice } from "../item/gem-asking-price";
 import { applyLanguage, language, t } from "../i18n";
-import { PRICE_UNITS, valueLabel } from "../prices";
+import { PRICE_UNITS, prices, valueLabel } from "../prices";
 import { glassOf } from "../see-through";
-import LabelColumn, { type Column } from "../components/LabelColumn.vue";
+import { wraeclastLook } from "../theme";
+import LabelColumn, { type Column, type Line } from "../components/LabelColumn.vue";
 
 // Beta only (src/ritual): a released version has none of it.
 const RitualLayer = import.meta.env.DEV ? defineAsyncComponent(() => import("../ritual/RitualLayer.vue")) : null;
@@ -38,6 +39,9 @@ interface Label {
   icon?: string;
   /** Smaller, under the text. */
   detail?: string;
+  /** The Runeshape column: the reward, and its worth in Exalted Orbs (0: unknown). */
+  name?: string;
+  worth?: number;
 }
 const settings = ref<Settings | null>(null);
 const labels = ref<Label[]>([]);
@@ -97,6 +101,24 @@ function askedText(price: Asked, gem: GemAsk) {
   const converted = value !== undefined && PRICE_UNITS.find((u) => units.includes(u.id))?.id !== price.currency ? valueLabel(value, units) : "";
   return t("asked ≈ {price}", { price: amountText(price) + (converted && ` (${converted})`) });
 }
+/** Fewer listings than this don't make a price: the column says how many. */
+const FEW = 10;
+/** The same answer in the Runeshape column: in the unit of the other prices, so that they compare at a glance. */
+function columnPrice({ price, lowest, total, at }: Extract<GemPrice, { state: "price" }>, gem: GemAsk): Pick<Line, "price" | "notes" | "worth"> {
+  const units = settings.value?.prices?.units ?? [];
+  const money = (p: Asked) => valueLabel(asking.value!.worth(p, gem.league) ?? 0, units) || amountText(p);
+  const value = asking.value!.worth(price, gem.league);
+  const other = value !== undefined && PRICE_UNITS.find((u) => units.includes(u.id))?.id !== price.currency;
+  const notes = [
+    total < FEW && (total === 1 ? t("1 listing") : t("{n} listings", { n: total })),
+    other && amountText(price),
+    !other && money(lowest) !== money(price) && t("from {price}", { price: money(lowest) }),
+    now.value - at >= 10 * 60_000 && t("{age} ago", { age: asking.value!.age(new Date(at).toISOString()) }),
+  ].filter((n) => typeof n === "string");
+  const exalted = prices.snapshot?.units.exalted;
+  // One line: the first two.
+  return { price: `≈ ${money(price)}`, notes: notes.slice(0, 2).join(" · "), worth: value !== undefined && exalted ? value / exalted : 0 };
+}
 /** What a gem's label says; `press`: it is a button, a click on it searches. */
 function gemLabel(gem: GemAsk): { text: string; more?: string; press?: boolean; busy?: boolean; asked?: boolean } {
   const levels = gem.level == null ? [t("all levels")] : [];
@@ -123,35 +145,105 @@ function gemLabel(gem: GemAsk): { text: string; more?: string; press?: boolean; 
     }
   }
 }
-const shown = computed(() => labels.value.map((label, i) => ({ label, id: String(i), gem: label.gem ? gemLabel(label.gem) : undefined })));
+/** LazyTrader 2: the gems clicked and not answered yet, by their place in `labels`, searched one after the other. */
+const queue = ref<string[]>([]);
+/** A longer wait than this empties the queue: the countdown and the buttons are back. In ms. */
+const LONGEST_TURN = 35_000;
+/** A gem of the queue that isn't being searched. */
+function queuedLabel(gem: GemAsk): ReturnType<typeof gemLabel> {
+  const found = asking.value?.gemPrice(gem, settings.value?.trade, now.value);
+  if (found && found.state !== "wait") return gemLabel(gem);
+  return { text: t("in the queue"), busy: true, ...(found ? { more: `${Math.max(1, Math.ceil((found.until - now.value) / 1000))} s` } : {}) };
+}
+const shown = computed(() => labels.value.map((label, i) => {
+  const id = String(i);
+  return { label, id, gem: label.gem ? (queue.value.includes(id) ? queuedLabel(label.gem) : gemLabel(label.gem)) : undefined };
+}));
+/** Exalted Orbs from which a price stands out from the small ones. */
+const GOOD = 5;
+/** The Runeshape column's boxes. Undefined: the Well of Souls' tiers, or labels beside their line. */
+const lines = computed<Line[] | undefined>(() => {
+  if (!column.value || column.value.size) return undefined;
+  const all = shown.value.map(({ label, gem }): Line => {
+    if (!label.gem) return { name: label.name ?? "", sub: label.muted || wraeclastLook.value ? "" : "poe.ninja", price: label.text, worth: label.worth ?? 0 };
+    const found = gem?.asked ? asking.value?.gemPrice(label.gem, settings.value?.trade, now.value) : undefined;
+    return {
+      name: label.gem.name, sub: label.gem.level == null ? t("all levels") : t("lvl {n}", { n: label.gem.level }),
+      ...(found?.state === "price" ? columnPrice(found, label.gem) : { price: gem?.text ?? "", notes: gem?.busy ? gem.more : "", worth: 0, answer: true }),
+    };
+  });
+  const top = Math.max(...all.map((l) => l.worth));
+  const best = !!settings.value?.screenReadBest && all.filter((l) => l.worth > 0).length > 1;
+  return all.map((l) => ({ ...l, best: best && l.worth === top, good: l.worth >= GOOD }));
+});
+/** The id of "Search all", among the buttons. */
+const ALL = "all";
+/** "Search all", in the column only. Undefined: fewer than two gems. Without a text: nothing left to search. */
+const searchAll = computed(() => {
+  if (!column.value || labels.value.filter((l) => l.gem).length < 2) return undefined;
+  if (queue.value.length) return { text: t("Searching…"), busy: true };
+  const n = shown.value.filter((s) => s.gem?.press).length;
+  return n ? { text: t("Search all ({n})", { n }), press: true } : { text: "" };
+});
 
 const elements = new Map<string, Element>();
 const keep = (id: string) => (el: Element | ComponentPublicInstance | null) => { el ? elements.set(id, el as Element) : elements.delete(id); };
 /** Tells labels.rs where the buttons are. A second click while one searches still isn't for the game. */
 function placeButtons() {
   if (!shown.value.some((s) => s.gem)) return;
-  const buttons = shown.value.filter((s) => s.gem?.press || s.gem?.busy).flatMap(({ id }) => {
+  const ids = shown.value.filter((s) => s.gem?.press || s.gem?.busy).map((s) => s.id);
+  if (searchAll.value?.text) ids.push(ALL);
+  const buttons = ids.flatMap((id) => {
     const box = elements.get(id)?.getBoundingClientRect();
     return box ? [{ id, x: Math.round(box.left * dpr()), y: Math.round(box.top * dpr()), width: Math.round(box.width * dpr()), height: Math.round(box.height * dpr()) }] : [];
   });
-  invoke("label_buttons", { session, buttons, busy: shown.value.some((s) => s.gem?.busy) }).catch(() => {});
+  invoke("label_buttons", { session, buttons, busy: queue.value.length > 0 || shown.value.some((s) => s.gem?.busy) }).catch(() => {});
 }
 watch(shown, (list) => {
   clearInterval(timer);
   // Seconds to count down, or an answer to forget: only while labels are on screen.
   if (list.some((s) => s.gem)) timer = setInterval(() => (now.value = Date.now()), 1000);
 }, { flush: "post" });
-watch(() => shown.value.map((s) => [s.gem?.text, s.gem?.more, s.gem?.press, s.gem?.busy].join()).join("|"), () => void nextTick(placeButtons), { flush: "post" });
+watch(() => shown.value.map((s) => [s.gem?.text, s.gem?.more, s.gem?.press, s.gem?.busy].join()).join("|") + searchAll.value?.text, () => void nextTick(placeButtons), { flush: "post" });
 
 function press(id: string) {
-  const gem = labels.value[Number(id)]?.gem;
   now.value = Date.now();
+  const wanted = shown.value.filter((s) => s.gem?.press && (id === ALL ? searchAll.value?.press : s.id === id)).map((s) => s.id);
+  queue.value = [...queue.value, ...wanted.filter((i) => !queue.value.includes(i))];
   // Nothing to ask (already asked, or under way): labels.rs hears that nothing waits.
-  if (gem) void asking.value?.askGemPrice(gem, settings.value?.trade).then(() => (now.value = Date.now())).finally(() => nextTick(placeButtons));
+  void nextTick(placeButtons);
+  void searchQueue();
+}
+let searching = false;
+/** One search at a time, at the pace of trade.rs. A failure or a long wait stops it, and so do labels that leave. */
+async function searchQueue() {
+  if (searching) return;
+  searching = true;
+  try {
+    while (queue.value.length) {
+      const read = replaced.value;
+      const gem = labels.value[Number(queue.value[0])]?.gem;
+      if (!gem || !asking.value) { queue.value = []; break; }
+      const { askGemPrice, gemPrice } = asking.value;
+      await askGemPrice(gem, settings.value?.trade);
+      now.value = Date.now();
+      // Other labels took their place, with their own queue.
+      if (read !== replaced.value) continue;
+      const found = gemPrice(gem, settings.value?.trade);
+      if (found?.state === "wait" && found.until - Date.now() <= LONGEST_TURN) {
+        while (read === replaced.value && Date.now() < found.until) await new Promise((r) => setTimeout(r, 100));
+      } else if (found?.state === "wait" || found?.state === "error") queue.value = [];
+      else queue.value = queue.value.slice(1);
+    }
+  } finally {
+    searching = false;
+    void nextTick(placeButtons);
+  }
 }
 
 function close() {
   replaced.value++;
+  queue.value = [];
   labels.value = [];
   column.value = null;
   invoke("hide_labels").catch(() => {});
@@ -176,6 +268,7 @@ onMounted(async () => {
   window.addEventListener("resize", placeButtons);
   unlisten = await listen<{ session: number; labels: Label[]; names: string[]; column?: Column | null }>("labels", ({ payload }) => {
     replaced.value++;
+    queue.value = [];
     if (!enabled) return;
     session = payload.session;
     hovered.value = null;
@@ -201,7 +294,7 @@ onUnmounted(() => {
 <template>
   <div class="layer">
     <component :is="RitualLayer" v-if="RitualLayer" :glass :colors :replaced />
-    <LabelColumn v-if="column" :column :rows="shown" :hovered :keep :glass :colors @placed="placeButtons" />
+    <LabelColumn v-if="column" :column :rows="shown" :lines :all="searchAll" :hovered :keep :glass :colors @placed="placeButtons" />
     <template v-else>
     <span
       v-for="{ label: l, id, gem } in shown"

@@ -26,6 +26,8 @@ export interface RuneReward {
   name?: string;
   count: number;
 }
+/** LazyTrader 2: an uncut gem. The window may not write its level, which its price depends on: then it has none. */
+const UNCUT = /^\W*(?:\d+\s*[x×]\s*)?uncut\s+(?:skill|support|spirit)\s+gem/i;
 const STACK = /\d\s*[x×]\s|\b[x×]\s*\d/i;
 
 /** What most have; the first of them when as many have another. */
@@ -43,6 +45,7 @@ export function runeRewards(table: RuneTable, names: string[], data: ModData): R
       ...priced.map(({ y, height, text, name, count }) => ({ y, height, text, name, count })),
       ...unpricedRewards(lines, priced).map(({ y, height, text }) => ({ y, height, text, count: 1 })),
     ];
+    for (const { y, height, text } of lines) if (UNCUT.test(text) && !found.some((r) => r.y === y)) found.push({ y, height, text: text.trim(), count: 1 });
     for (const reward of found) rows.set(reward.y, [...(rows.get(reward.y) ?? []), reward]);
   }
   return [...rows.values()]
