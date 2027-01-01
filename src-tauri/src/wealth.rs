@@ -34,6 +34,10 @@ const HEIGHTS: std::ops::RangeInclusive<i32> = 1080..=2880;
 /// stash's cells, on the left, in proportion to the height (9 MB at 3840x2160, not 33).
 fn capture_area(game: Rect) -> Result<Rect, String> {
     let Rect { width, height, .. } = game;
+    // LazyTrader 2: what to do about it. Just under 1200 more counts stay unreadable.
+    if height < *HEIGHTS.start() {
+        return Err(format!("The game window is {height} px high. Make it at least 1080 px high, better 1200 or more, then click Refresh again."));
+    }
     if !HEIGHTS.contains(&height) {
         return Err(format!("The game is {height} px high: only heights from 1080 to 2880 are supported."));
     }
@@ -173,8 +177,8 @@ mod tests {
         assert_eq!(size(3840, 2160), Ok((-7, 5, 1404, 1620)));
         assert_eq!(size(5120, 2160), Ok((-7, 5, 1404, 1620)));
         assert_eq!(size(2560, 1377), Ok((-7, 5, 895, 1032)));
-        assert_eq!(size(1920, 1079), Err("The game is 1079 px high: only heights from 1080 to 2880 are supported.".into()));
-        assert!(size(5120, 2881).is_err());
+        assert_eq!(size(1920, 1079), Err("The game window is 1079 px high. Make it at least 1080 px high, better 1200 or more, then click Refresh again.".into()));
+        assert_eq!(size(5120, 2881), Err("The game is 2881 px high: only heights from 1080 to 2880 are supported.".into()));
     }
 
     #[test]
