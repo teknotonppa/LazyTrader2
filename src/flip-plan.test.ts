@@ -4,7 +4,7 @@ import { planFlips, type Flip } from "./flip-plan";
 const FEES = { "Chaos Orb": 160, "Divine Orb": 800, A: 100, B: 100, C: 100, D: 100, E: 100, F: 100 };
 /** Bought at 10 ex, sold at 1 Chaos worth 20 ex: +100 %. */
 const flip = (name: string, more: Partial<Flip> = {}): Flip => ({
-  id: name, name, buyIn: "exalted", buyPrice: 10, sellIn: "chaos", sellPrice: 1, sellPriceEx: 20, gap: 1,
+  id: name, name, buyIn: "exalted", buyPrice: 10, sellIn: "chaos", sellPrice: 1, sellPriceEx: 20, sellPriceLast: 1, gap: 1,
   held: 6, hours: 6, buyUnitsPerHour: 200, sellUnitsPerHour: 200, gaps: [1, 1, 1, 1, 1, 1], ...more,
 });
 
@@ -17,7 +17,7 @@ describe("what to buy with a budget", () => {
   });
 
   it("rounds against itself: enough items for a whole Divine", () => {
-    const d = flip("A", { sellIn: "divine", sellPrice: 0.0965, sellPriceEx: 31.9, buyPrice: 13.2, gap: 1.42, gaps: [1.42] });
+    const d = flip("A", { sellIn: "divine", sellPrice: 0.0965, sellPriceEx: 31.9, sellPriceLast: 0.0965, buyPrice: 13.2, gap: 1.42, gaps: [1.42] });
     const [p] = planFlips([d], 200, 10_000, FEES);
     expect(p).toMatchObject({ count: 11, cost: 146, receive: 1, gold: 1900 });
   });
@@ -27,6 +27,15 @@ describe("what to buy with a budget", () => {
     // 0.75 Chaos each: 8 items for 6 Chaos.
     expect(p).toMatchObject({ count: 8, receive: 6, profit: 40, trend: "closing" });
     expect(planFlips([flip("A", { gaps: [1, 1, 1, 1, 1, 0.2] })], 100, 10_000, FEES)).toEqual([]);
+  });
+
+  it("asks at most the last hour's price, also when the gap grew because the buy price fell", () => {
+    const [p] = planFlips([flip("A", { sellPriceLast: 0.75, gaps: [1, 1, 1, 1, 1, 2] })], 100, 10_000, FEES);
+    expect(p).toMatchObject({ count: 8, receive: 6, profit: 40 });
+    // A last hour dearer than usual promises nothing more.
+    expect(planFlips([flip("A", { sellPriceLast: 2 })], 35, 10_000, FEES)[0]).toMatchObject({ count: 3, receive: 3 });
+    // Too little left of the gap.
+    expect(planFlips([flip("A", { sellPriceLast: 0.55 })], 100, 10_000, FEES)).toEqual([]);
   });
 
   it("takes at most 15 % of an hour's trades", () => {
@@ -45,7 +54,7 @@ describe("what to buy with a budget", () => {
   });
 
   it("makes at most five flips, each item once, within the budget", () => {
-    const all = ["A", "B", "C", "D", "E", "F"].flatMap((n) => [flip(n), flip(n, { sellIn: "divine", sellPrice: 0.0625 })]);
+    const all = ["A", "B", "C", "D", "E", "F"].flatMap((n) => [flip(n), flip(n, { sellIn: "divine", sellPrice: 0.0625, sellPriceLast: 0.0625 })]);
     const plan = planFlips(all, 10_000, 1_000_000, FEES);
     expect(plan).toHaveLength(5);
     expect(new Set(plan.map((p) => p.flip.id)).size).toBe(5);

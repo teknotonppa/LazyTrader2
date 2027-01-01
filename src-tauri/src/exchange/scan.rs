@@ -50,6 +50,8 @@ pub struct Candidate {
     pub sell_in: Base,
     pub sell_price: f64,
     pub sell_price_ex: f64,
+    /// The same market's price in the latest common hour, in its currency.
+    pub sell_price_last: f64,
     /// sell / buy − 1, in Exalted.
     pub gap: f64,
     /// Hours the gap was over `hold_gap`, of the hours both markets traded.
@@ -186,6 +188,7 @@ fn pairs(rows: &[(u64, HourMarket)], rules: &Rules) -> Vec<Candidate> {
                     sell_in: hi,
                     sell_price: over(hi_s, |p| p.price),
                     sell_price_ex: phi,
+                    sell_price_last: common.last().map_or(0.0, |h| hi_s[h].price),
                     gap,
                     held,
                     hours: common.len(),
@@ -291,6 +294,8 @@ mod tests {
         let b: Vec<_> = flips.iter().filter(|c| c.id == ITEM_B).collect();
         assert_eq!(b.iter().map(|c| c.sell_in).collect::<Vec<_>>(), vec![Base::Chaos, Base::Divine]);
         assert_eq!(b[1].gaps.len(), 6);
+        // The usual price, and the last hour's.
+        assert!((b[1].sell_price - 0.06).abs() < 1e-9 && (b[1].sell_price_last - 0.03).abs() < 1e-9);
         assert!((b[1].gaps[0] - (18.0 / 7.4 - 1.0)).abs() < 1e-9 && (b[1].gaps[5] - (9.0 / 7.4 - 1.0)).abs() < 1e-9);
         // The scanner's own list still has each currency once.
         assert_eq!(candidates(&rows, &RULES).iter().filter(|c| c.id == ITEM_B).count(), 1);

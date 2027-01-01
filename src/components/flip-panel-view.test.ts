@@ -22,7 +22,7 @@ afterAll(() => { vi.unstubAllGlobals(); });
 
 /** 7.5 ex each, sold for 1 Chaos worth 16 ex. */
 const essence = {
-  id: "e", name: "Greater Essence of Haste", buyIn: "exalted", buyPrice: 7.5, buyPriceEx: 7.5, sellIn: "chaos", sellPrice: 1, sellPriceEx: 16,
+  id: "e", name: "Greater Essence of Haste", buyIn: "exalted", buyPrice: 7.5, buyPriceEx: 7.5, sellIn: "chaos", sellPrice: 1, sellPriceEx: 16, sellPriceLast: 1,
   gap: 1.13, held: 6, hours: 6, buyUnitsPerHour: 900, sellUnitsPerHour: 900, confidence: "high", gaps: [0.9, 1, 1, 1.1, 1.13, 1.13],
 };
 const thisHour = () => Math.floor(Date.now() / 3_600_000) * 3600;

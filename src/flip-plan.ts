@@ -12,6 +12,8 @@ export interface Flip {
   sellIn: "exalted" | "chaos" | "divine";
   sellPrice: number;
   sellPriceEx: number;
+  /** The last common hour's price, in the currency sold for. */
+  sellPriceLast: number;
   gap: number;
   held: number;
   hours: number;
@@ -62,7 +64,7 @@ export const PLAN_RULES = {
 
 interface Option {
   flip: Flip;
-  /** The price to ask: the median, or less if the last hour's gap was smaller. */
+  /** The price to ask: the median, or less if the last hour's price or gap was smaller. */
   sell: number;
   /** One Chaos or Divine in Exalted. */
   unitEx: number;
@@ -86,7 +88,8 @@ function optionOf(flip: Flip, fees: Record<string, number>): Option | undefined 
   const units = Math.min(flip.buyUnitsPerHour, flip.sellUnitsPerHour);
   if (flip.hours < R.hours || flip.held < flip.hours || units < R.minUnits || units * flip.buyPrice < R.minValueEx || flip.gap >= R.maxGap) return undefined;
   const last = gaps.length ? gaps[gaps.length - 1]! : flip.gap;
-  const sell = flip.sellPrice * Math.min(1, (1 + last) / (1 + flip.gap));
+  // The price itself too: the gap also grows when the buy price falls faster than it.
+  const sell = Math.min(flip.sellPrice * Math.min(1, (1 + last) / (1 + flip.gap)), flip.sellPriceLast);
   const unitEx = flip.sellPriceEx / flip.sellPrice;
   if ((sell * unitEx) / flip.buyPrice < 1 + R.minGap) return undefined;
   return { flip, sell, unitEx, fee, sellFee, units };
