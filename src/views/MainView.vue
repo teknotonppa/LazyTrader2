@@ -33,6 +33,7 @@ import { followLeague } from "../league";
 import { marketName } from "../item/market";
 import MarketView from "../components/MarketView.vue";
 import ExchangeScanner from "../components/ExchangeScanner.vue";
+import FlipPanel from "../components/FlipPanel.vue";
 import type { ParsedItem } from "../item/parser";
 import type { ItemCopyEvent } from "../events";
 import { modData, modDataVersion, readCopied, readItem, refreshModData } from "../mod-data";
@@ -68,6 +69,14 @@ const playedReturn = createPlayedReturn(
 );
 watch([wealthOpen, optionsOpen, helpOpen], () => playedReturn.cancel(), { flush: "sync" });
 const notepadOpen = ref(false);
+/** LazyTrader 2: what to buy on the Currency Exchange with a budget. */
+const flipsOpen = ref(false);
+function openFlips() {
+  openedFrom = null;
+  optionsOpen.value = false;
+  helpOpen.value = false;
+  flipsOpen.value = true;
+}
 /** The note to open for editing (double-click on a screen note); `seq` refocuses the same note again. */
 const noteToEdit = ref<{ id: number; seq: number }>();
 function openNotepad(event?: { payload?: unknown }) {
@@ -78,11 +87,12 @@ function openNotepad(event?: { payload?: unknown }) {
   optionsOpen.value = false;
   helpOpen.value = false;
   wealthOpen.value = false;
+  flipsOpen.value = false;
   notepadOpen.value = true;
 }
 watch([optionsOpen, helpOpen, wealthOpen], (views) => { if (views.some(Boolean)) notepadOpen.value = false; });
 /** The first setup: in the place of the main page, until it is over. */
-const setup = useFirstSetup(settings, () => optionsOpen.value || helpOpen.value || wealthOpen.value || notepadOpen.value);
+const setup = useFirstSetup(settings, () => optionsOpen.value || helpOpen.value || wealthOpen.value || notepadOpen.value || flipsOpen.value);
 const { open: setupOpen, shown: setupShown, reopened: setupReopened, place: setupPlace } = setup;
 watch(setupShown, (on) => (spanishNoteHeld.value = on));
 // Left for the options, one opened from there is over.
@@ -99,7 +109,7 @@ function openSetup() {
 const crashShown = ref(false);
 /** The title bar's pin. */
 const pinned = ref(false);
-watch([optionsOpen, helpOpen], ([options, help]) => { if (options || help) wealthOpen.value = false; });
+watch([optionsOpen, helpOpen], ([options, help]) => { if (options || help) wealthOpen.value = flipsOpen.value = false; });
 watch(optionsOpen, (open) => open && (helpOpen.value = false));
 watch(helpOpen, (open) => open && (optionsOpen.value = false));
 // Until the settings are there: the language last shown (main.ts).
@@ -266,22 +276,24 @@ onUnmounted(() => {
     @pinned="(on) => (pinned = on)"
     :options-open="optionsOpen"
     :help-open="helpOpen"
-    :back-open="wealthOpen || notepadOpen"
+    :back-open="wealthOpen || notepadOpen || flipsOpen"
     :setup-open="setupOpen"
     :staying="setupShown"
     @toggle-options="optionsOpen = !optionsOpen; enterCode = false"
     @toggle-help="helpOpen = !helpOpen"
-    @back="wealthOpen = false; notepadOpen = false"
+    @back="wealthOpen = false; notepadOpen = false; flipsOpen = false"
   />
   <SetupView v-if="setupShown && settings" v-model:place="setupPlace" :settings="settings" :again="setupReopened" @saved="settings = $event" @end="endSetup" />
   <main v-else class="container">
-    <!-- Wealth and Notepad are left through the title bar's back arrow, so their buttons only show elsewhere. -->
-    <template v-if="!wealthOpen && !notepadOpen">
+    <!-- Wealth, Notepad and Market are left through the title bar's back arrow, so their buttons only show elsewhere. -->
+    <template v-if="!wealthOpen && !notepadOpen && !flipsOpen">
     <button class="wealth-access" @click="wealthOpen = true; optionsOpen = false; helpOpen = false"><AppIcon name="vault" /> {{ t("Wealth") }}</button>
     <button class="wealth-access" @click="openNotepad()"><AppIcon name="notebook-pen" /> {{ t("Notepad") }}</button>
+    <button class="wealth-access" @click="openFlips()"><AppIcon name="coins" /> {{ t("Market") }}</button>
     </template>
     <NotepadPanel v-if="notepadOpen && settings" :settings="settings" :focus-note="noteToEdit" @saved="settings = $event" />
     <WealthPanel v-else-if="wealthOpen" :settings="settings" :pinned="pinned" @played-sending="playedReturn.begin()" @played-finished="playedReturn.finish()" @chat-options="optionsSearch = { text: t('Send /played') }; optionsOpen = true" />
+    <FlipPanel v-else-if="flipsOpen && settings" :league="settings.prices?.league ?? ''" :book-key="settings.admin ? settings.shortcuts.bookRead.label : ''" />
     <template v-else>
     <div v-if="debugState.recording" class="note-bad recording-banner">
       <span class="dot"></span> {{ t("Recording a problem") }}

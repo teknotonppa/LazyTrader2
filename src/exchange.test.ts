@@ -59,7 +59,11 @@ describe("the candidate list", () => {
     expect(invoke).toHaveBeenCalledWith("exchange_sync", { league: "Fate of the Vaal", hours: 12 });
     expect(exchangeState.league).toBe("Fate of the Vaal");
     expect(exchangeState.candidates).toHaveLength(1);
+    expect(invoke).toHaveBeenCalledWith("exchange_flips", { league: "Fate of the Vaal", hours: 6 });
+    expect(exchangeState.flips).toHaveLength(1);
     expect(exchangeState.busy).toBe(false);
+    resetExchange();
+    expect(exchangeState.flips).toEqual([]);
   });
 
   it("shows a league that can't be resolved as the error", async () => {

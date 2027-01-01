@@ -76,6 +76,7 @@
     "allow-repoe-version",
     "allow-exchange-sync",
     "allow-exchange-candidates",
+    "allow-exchange-flips",
     "allow-price-details",
     "allow-trade-exchange",
     "allow-trade-travel",

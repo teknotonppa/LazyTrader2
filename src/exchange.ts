@@ -4,6 +4,8 @@
 import { reactive } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { resolveLeague } from "./prices";
+import { LISTED_FEES } from "./exchange-items";
+import type { Flip as BudgetFlip } from "./flip-plan";
 
 export type Base = "exalted" | "chaos" | "divine";
 export type Confidence = "high" | "medium" | "low";
@@ -25,7 +27,7 @@ export interface ExchangeCandidate {
   confidence: Confidence;
 }
 
-/** Gold per unit asked for, as read in the game; the user adds more from the list. */
+/** Gold per unit asked for, as read in the game: these win over the public list (exchange-items.ts). */
 export const DEFAULT_FEES: Record<string, number> = {
   "Chaos Orb": 160,
   "Exalted Orb": 120,
@@ -48,15 +50,16 @@ function savedFees(): Record<string, number> {
   }
 }
 
-/** The fees known: the defaults and those the user typed. */
-export const fees = reactive<Record<string, number>>({ ...DEFAULT_FEES, ...savedFees() });
+const KNOWN_FEES: Record<string, number> = { ...LISTED_FEES, ...DEFAULT_FEES };
+/** The fees known: the lists' and those the user typed. */
+export const fees = reactive<Record<string, number>>({ ...KNOWN_FEES, ...savedFees() });
 
 /** A fee read in the game (gold per unit asked for), kept between runs. */
 export function setFee(name: string, gold: number): void {
   if (!name || !Number.isFinite(gold) || gold < 0) return;
   fees[name] = Math.round(gold);
   if (typeof localStorage === "undefined") return;
-  const own = Object.fromEntries(Object.entries(fees).filter(([k, v]) => DEFAULT_FEES[k] !== v));
+  const own = Object.fromEntries(Object.entries(fees).filter(([k, v]) => KNOWN_FEES[k] !== v));
   localStorage.setItem(FEES_KEY, JSON.stringify(own));
 }
 
@@ -101,8 +104,31 @@ export function byGold<T extends Flip>(list: T[], known: Record<string, number>)
     .map((x) => x.c);
 }
 
+const BUDGET_KEY = "lazytrader.flipBudget";
+type Budget = { exalted: number; gold: number };
+const amount = (n: unknown, otherwise: number) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : otherwise);
+
+/** The budget typed last, kept between runs. */
+function savedBudget(): Budget {
+  let saved: Partial<Budget> | null = null;
+  try {
+    saved = typeof localStorage === "undefined" ? null : JSON.parse(localStorage.getItem(BUDGET_KEY) ?? "null");
+  } catch {
+    // Unreadable: the defaults.
+  }
+  return { exalted: amount(saved?.exalted, 100), gold: amount(saved?.gold, 20_000) };
+}
+export const budget = reactive<Budget>(savedBudget());
+
+export function setBudget(what: keyof Budget, n: number): void {
+  budget[what] = amount(n, 0);
+  if (typeof localStorage !== "undefined") localStorage.setItem(BUDGET_KEY, JSON.stringify(budget));
+}
+
 export const exchangeState = reactive({
   candidates: [] as ExchangeCandidate[],
+  /** Everything bought with Exalted, for the budget's plan (flip-plan.ts). */
+  flips: [] as BudgetFlip[],
   busy: false,
   error: "",
   /** The newest hour stored (its start, unix time). */
@@ -120,6 +146,7 @@ let generation = 0;
 export function resetExchange(setting = ""): void {
   generation++;
   exchangeState.candidates = [];
+  exchangeState.flips = [];
   exchangeState.busy = false;
   exchangeState.error = "";
   exchangeState.latestHour = null;
@@ -127,7 +154,7 @@ export function resetExchange(setting = ""): void {
   exchangeState.setting = setting;
 }
 
-/** Fetches the missing hours (the last 12), then the list over the last 6, for the league the setting points to. */
+/** Fetches the missing hours (the last 12), then the lists over the last 6, for the league the setting points to. */
 export async function refreshExchange(setting: string): Promise<void> {
   if (exchangeState.busy) return;
   const mine = ++generation;
@@ -149,22 +176,30 @@ export async function refreshExchange(setting: string): Promise<void> {
   // A new league for the same setting (a new season with "current league"): the old list goes.
   if (league !== exchangeState.league) {
     exchangeState.candidates = [];
+    exchangeState.flips = [];
     exchangeState.latestHour = null;
   }
   exchangeState.league = league;
-  const list = () => invoke<ExchangeCandidate[]>("exchange_candidates", { league, hours: 6 });
+  const lists = () => Promise.all([
+    invoke<ExchangeCandidate[]>("exchange_candidates", { league, hours: 6 }),
+    invoke<BudgetFlip[]>("exchange_flips", { league, hours: 6 }),
+  ]);
+  const show = ([candidates, flips]: [ExchangeCandidate[], BudgetFlip[]]) => {
+    exchangeState.candidates = candidates;
+    exchangeState.flips = flips;
+  };
   try {
     const sync = await invoke<{ fetched: number; latestHour: number | null }>("exchange_sync", { league, hours: 12 });
     if (mine !== generation) return;
     exchangeState.latestHour = sync.latestHour;
-    const candidates = await list();
-    if (mine === generation) exchangeState.candidates = candidates;
+    const fresh = await lists();
+    if (mine === generation) show(fresh);
   } catch (e) {
     if (mine !== generation) return;
     exchangeState.error = String(e);
-    // The hours already stored still make a list.
-    const stored = await list().catch(() => undefined);
-    if (mine === generation && stored) exchangeState.candidates = stored;
+    // The hours already stored still make the lists.
+    const stored = await lists().catch(() => undefined);
+    if (mine === generation && stored) show(stored);
   } finally {
     if (mine === generation) exchangeState.busy = false;
   }

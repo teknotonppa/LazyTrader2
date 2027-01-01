@@ -46,6 +46,7 @@ const COMMANDS: &[&str] = &[
     "repoe_version",
     "exchange_sync",
     "exchange_candidates",
+    "exchange_flips",
     "price_details",
     "open_by_itself",
     "open_options",

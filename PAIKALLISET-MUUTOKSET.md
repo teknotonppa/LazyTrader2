@@ -501,6 +501,13 @@ versioon on muutettu ja miksi.
     Samalla skannerin nimiluettelo nimeää tasolliset valuutat (Greater/Perfect, `names.rs`), kun
     ne löytyvät kauppasivun datasta yksiselitteisesti.
 
+17. **Market-paneeli (1.1.2027, odottaa kokeilua pelissä)**: pääikkunan Market-nappi, kaikille
+    (Alt+X-kirjanluku ja skanneritaulukko edelleen vain admin-kopiossa). Budjetti (Exalted ja kulta) sisään, ehdotus ulos; hinnat GGG:n julkisesta
+    tuntirajapinnasta Refreshillä. Ei lue peliä eikä tee tilauksia: ne tekee aina pelaaja. Koodi:
+    `src/components/FlipPanel.vue`, `src/flip-plan.ts`, `src/exchange-items.ts`, komento
+    `exchange_flips` (`src-tauri/src/exchange/`). Kultamaksut ja kuvakkeet tiedostossa
+    `src/data/exchange-items.json`; patchin jälkeen `node scripts/build-exchange-items.mjs`.
+
 ## Oma nimi ja päivitykset (19.12.2026)
 
 - **Nimi LazyTrader 2**, tunniste `com.lazytrader2.app`, exe `lazytrader2.exe` (`tauri.local.json`).

@@ -58,6 +58,8 @@ pub struct Candidate {
     /// Median units traded an hour in each market.
     pub buy_units_per_hour: f64,
     pub sell_units_per_hour: f64,
+    /// The gap of each common hour, oldest first.
+    pub gaps: Vec<f64>,
     pub confidence: Confidence,
     #[serde(skip)]
     pub score: f64,
@@ -117,7 +119,8 @@ fn sides(m: &HourMarket) -> [(&str, u64, &str, u64); 2] {
     [(m.a.as_str(), m.vol_a, m.b.as_str(), m.vol_b), (m.b.as_str(), m.vol_b, m.a.as_str(), m.vol_a)]
 }
 
-pub fn candidates(rows: &[(u64, HourMarket)], rules: &Rules) -> Vec<Candidate> {
+/// Every pair of markets of every currency that passes the rules, in id order.
+fn pairs(rows: &[(u64, HourMarket)], rules: &Rules) -> Vec<Candidate> {
     // Each hour's Chaos and Divine rates in Exalted.
     let mut rate: HashMap<(u64, Base), f64> = HashMap::new();
     for (hour, m) in rows {
@@ -139,7 +142,6 @@ pub fn candidates(rows: &[(u64, HourMarket)], rules: &Rules) -> Vec<Candidate> {
     }
     let mut out = Vec::new();
     for (id, by) in &series {
-        let mut best: Option<Candidate> = None;
         for (&lo, lo_s) in by {
             for (&hi, hi_s) in by {
                 if lo == hi || lo_s.len() < rules.min_hours || hi_s.len() < rules.min_hours {
@@ -176,7 +178,7 @@ pub fn candidates(rows: &[(u64, HourMarket)], rules: &Rules) -> Vec<Candidate> {
                 } else {
                     Confidence::Low
                 };
-                let candidate = Candidate {
+                out.push(Candidate {
                     id: id.clone(),
                     buy_in: lo,
                     buy_price: over(lo_s, |p| p.price),
@@ -189,16 +191,30 @@ pub fn candidates(rows: &[(u64, HourMarket)], rules: &Rules) -> Vec<Candidate> {
                     hours: common.len(),
                     buy_units_per_hour: buy_units,
                     sell_units_per_hour: sell_units,
+                    gaps: common.iter().map(|h| hi_s[h].price_ex / lo_s[h].price_ex - 1.0).collect(),
                     confidence,
                     score: gap.min(rules.score_gap_cap) * value.min(rules.score_value_cap),
-                };
-                if best.as_ref().is_none_or(|b| (candidate.confidence, candidate.score) > (b.confidence, b.score)) {
-                    best = Some(candidate);
-                }
+                });
             }
         }
-        out.extend(best);
     }
+    out
+}
+
+/// What is bought with Exalted: every market each currency then sells in, for a budget's plan (flip-plan.ts).
+pub fn from_exalted(rows: &[(u64, HourMarket)], rules: &Rules) -> Vec<Candidate> {
+    pairs(rows, rules).into_iter().filter(|c| c.buy_in == Base::Exalted).collect()
+}
+
+/// Each currency's best pair of markets, best first.
+pub fn candidates(rows: &[(u64, HourMarket)], rules: &Rules) -> Vec<Candidate> {
+    let mut best: BTreeMap<String, Candidate> = BTreeMap::new();
+    for c in pairs(rows, rules) {
+        if best.get(&c.id).is_none_or(|b| (c.confidence, c.score) > (b.confidence, b.score)) {
+            best.insert(c.id.clone(), c);
+        }
+    }
+    let mut out: Vec<Candidate> = best.into_values().collect();
     out.sort_by(|a, b| b.confidence.cmp(&a.confidence).then(b.score.total_cmp(&a.score)));
     out
 }
@@ -260,6 +276,24 @@ mod tests {
         assert_eq!((b.held, b.hours), (6, 6));
         let a = list.iter().find(|c| c.id == ITEM_A).expect("item A's gap is listed");
         assert_eq!(a.confidence, Confidence::High);
+    }
+
+    #[test]
+    fn lists_every_market_a_currency_bought_with_exalted_sells_in() {
+        // Item B also sells in Divine, dearer than in Chaos.
+        let mut rows = hours();
+        rows.extend((0..6u64).map(|h| (h * 3600, m(ITEM_B, 900, DIV, 54))));
+        // The Divine gap closes in the last hour: 0.03 Divine = 9 ex.
+        rows.retain(|(h, x)| !(*h == 5 * 3600 && x.a == ITEM_B && x.b == DIV));
+        rows.push((5 * 3600, m(ITEM_B, 900, DIV, 27)));
+        let flips = from_exalted(&rows, &RULES);
+        assert!(flips.iter().all(|c| c.buy_in == Base::Exalted));
+        let b: Vec<_> = flips.iter().filter(|c| c.id == ITEM_B).collect();
+        assert_eq!(b.iter().map(|c| c.sell_in).collect::<Vec<_>>(), vec![Base::Chaos, Base::Divine]);
+        assert_eq!(b[1].gaps.len(), 6);
+        assert!((b[1].gaps[0] - (18.0 / 7.4 - 1.0)).abs() < 1e-9 && (b[1].gaps[5] - (9.0 / 7.4 - 1.0)).abs() < 1e-9);
+        // The scanner's own list still has each currency once.
+        assert_eq!(candidates(&rows, &RULES).iter().filter(|c| c.id == ITEM_B).count(), 1);
     }
 
     #[test]

@@ -157,10 +157,9 @@ pub struct CandidateView {
     pub name: String,
 }
 
-/// The list over a league's last `hours` stored hours, best first.
-#[tauri::command]
-pub async fn exchange_candidates(app: AppHandle, league: String, hours: u32) -> Result<Vec<CandidateView>, String> {
-    let path = db_path(&app)?;
+/// A list over a league's last `hours` stored hours, with the currencies' names.
+async fn listed(app: &AppHandle, league: String, hours: u32, scan: fn(&[(u64, api::HourMarket)], &scan::Rules) -> Vec<scan::Candidate>) -> Result<Vec<CandidateView>, String> {
+    let path = db_path(app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let c = store::open(&path).map_err(err)?;
         // The window counts back from the newest hour stored, so it holds the same hours however
@@ -168,7 +167,7 @@ pub async fn exchange_candidates(app: AppHandle, league: String, hours: u32) -> 
         let Some(latest) = store::fetched_hours(&c, &league, 0).map_err(err)?.last().copied() else { return Ok(Vec::new()) };
         let rows = store::rows_since(&c, &league, window_start(latest, hours)).map_err(err)?;
         let names = store::names(&c).map_err(err)?;
-        Ok(scan::candidates(&rows, &scan::RULES)
+        Ok(scan(&rows, &scan::RULES)
             .into_iter()
             .map(|candidate| {
                 let name = names.get(&candidate.id).cloned().unwrap_or_else(|| candidate.id.rsplit('/').next().unwrap_or(&candidate.id).to_string());
@@ -178,6 +177,18 @@ pub async fn exchange_candidates(app: AppHandle, league: String, hours: u32) -> 
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The scanner's list, best first.
+#[tauri::command]
+pub async fn exchange_candidates(app: AppHandle, league: String, hours: u32) -> Result<Vec<CandidateView>, String> {
+    listed(&app, league, hours, scan::candidates).await
+}
+
+/// What is bought with Exalted, for a budget's plan (src/flip-plan.ts).
+#[tauri::command]
+pub async fn exchange_flips(app: AppHandle, league: String, hours: u32) -> Result<Vec<CandidateView>, String> {
+    listed(&app, league, hours, scan::from_exalted).await
 }
 
 #[cfg(test)]

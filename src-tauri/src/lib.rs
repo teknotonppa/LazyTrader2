@@ -398,6 +398,7 @@ pub fn run() {
             upstream::repoe_version,
             exchange::exchange_sync,
             exchange::exchange_candidates,
+            exchange::exchange_flips,
             prices::price_details,
             tray::open_by_itself,
             tray::open_options,
