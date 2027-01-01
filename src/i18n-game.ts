@@ -1,9 +1,14 @@
 // The game's own names and modifiers in the interface language. Apart from i18n.ts: they need the mod
 // data, several megabytes that a window without items (a note on screen) has no use for.
+import { computed } from "vue";
 import { language, t, type Language } from "./i18n";
+import type { GameLanguage } from "./item/game-words";
 import { modData } from "./mod-data";
 import { frenchModText, localData, type LocalData } from "./item/french";
 import { localInstilled } from "./item/instilling";
+
+/** The game's language for the words written by it: English where the game has none (Finnish). */
+export const gameLanguage = computed((): GameLanguage => (language.value === "fi" ? "en" : language.value));
 
 /** Game name (currency, omen, essence, bone) in the current interface language. */
 export function gameName(english: string): string {

@@ -3,11 +3,13 @@ import { ES } from "./i18n-es";
 import { KO } from "./i18n-ko";
 import { ZH_HANT } from "./i18n-zh-Hant";
 import { RU } from "./i18n-ru";
+import { FI } from "./i18n-fi";
 import { dictionaryKeys } from "./i18n-keys";
 import spanishSource from "./i18n-es.ts?raw";
 import koreanSource from "./i18n-ko.ts?raw";
 import chineseSource from "./i18n-zh-Hant.ts?raw";
 import russianSource from "./i18n-ru.ts?raw";
+import finnishSource from "./i18n-fi.ts?raw";
 import frenchSource from "./i18n.ts?raw";
 
 const french = new Set(dictionaryKeys(frenchSource, "FR"));
@@ -15,7 +17,7 @@ const PLURAL = /\{(\w+)\|[^{}|]*\|[^{}|]*\|[^{}|]*\}/g;
 /** Korean and Chinese write a month as a number: "12월", "12 月". */
 const MONTH = /\d+월(?= \d+일)|\d+ 月(?= \d+ 日)/g;
 
-describe.each([["ES", ES, spanishSource], ["RU", RU, russianSource], ["KO", KO, koreanSource], ["ZH_HANT", ZH_HANT, chineseSource]] as const)("the %s dictionary", (name, texts, source) => {
+describe.each([["ES", ES, spanishSource], ["RU", RU, russianSource], ["KO", KO, koreanSource], ["ZH_HANT", ZH_HANT, chineseSource], ["FI", FI, finnishSource]] as const)("the %s dictionary", (name, texts, source) => {
   const entries = Object.entries(texts);
   const sorted = (text: string, pattern: RegExp) => (text.replace(PLURAL, "").replace(MONTH, "").match(pattern) ?? []).sort();
   /** Entries whose translated text doesn't hold the same pieces as the English one. */
@@ -70,4 +72,9 @@ it("Traditional Chinese texts have no Hangul, Cyrillic or simplified character, 
   // Common characters that only exist in the simplified script.
   expect(texts.filter((text) => /[们这来时对会说过开关见觉让还进远运连选适边图书买卖价钱货贵种类级数据显认识词语请读写单双传输复检询标签颜长闭头发问题间锁键带护伤闪电灵药宝贝额该没动启机应无]/u.test(text))).toEqual([]);
   expect(texts.filter((text) => /\p{Script=Han}[,;:?!]|[,;:?!]\p{Script=Han}/u.test(text))).toEqual([]);
+});
+
+it("Finnish keeps the game's own words in English: items, currencies, stats and the exchange's fields", () => {
+  for (const text of ["Exalted Orb", "Chaos Orb", "Divine Orb", "Physical Damage", "Fire Resistance", "Critical Hit Chance", "Item Level", "Prefix", "Suffix", "Corrupted"]) expect(FI[text], text).toBe(text);
+  expect([FI["I want"], FI["I have"]]).toEqual(["I Want", "I Have"]);
 });

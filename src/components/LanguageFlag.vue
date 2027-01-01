@@ -20,6 +20,7 @@ defineProps<{ code: Language }>();
     </template>
     <!-- A script, not a country: the character for "traditional". -->
     <template v-else-if="code === 'zh-Hant'"><path fill="#1f6b5a" d="M0 0h30v20H0z"/><text x="15" y="15.6" text-anchor="middle" fill="#fff" font-size="15.5" font-weight="700" font-family="Microsoft JhengHei UI, Microsoft JhengHei">繁</text></template>
+    <template v-else-if="code === 'fi'"><path fill="#fff" d="M0 0h30v20H0z"/><path fill="#003580" d="M8.3 0h5v20h-5zM0 7.5h30v5H0z"/></template>
     <template v-else><path fill="#fff" d="M0 0h30v20H0z"/><path stroke="#b22234" stroke-width="1.54" d="M0 .77h30M0 3.85h30M0 6.92h30M0 10h30M0 13.08h30M0 16.15h30M0 19.23h30"/><path fill="#3c3b6e" d="M0 0h13v10.77H0z"/><path fill="#fff" d="m2 2 .4 1 1 .1-.8.7.3 1-1-.6-.9.6.3-1-.8-.7 1-.1zM6 2l.4 1 1 .1-.8.7.3 1-1-.6-.9.6.3-1-.8-.7 1-.1zM10 2l.4 1 1 .1-.8.7.3 1-1-.6-.9.6.3-1-.8-.7 1-.1zM4 6l.4 1 1 .1-.8.7.3 1-1-.6-.9.6.3-1-.8-.7 1-.1zM8 6l.4 1 1 .1-.8.7.3 1-1-.6-.9.6.3-1-.8-.7 1-.1z"/></template>
   </svg>
 </template>

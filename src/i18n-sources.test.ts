@@ -4,6 +4,7 @@ import { ES } from "./i18n-es";
 import { KO } from "./i18n-ko";
 import { ZH_HANT } from "./i18n-zh-Hant";
 import { RU } from "./i18n-ru";
+import { FI } from "./i18n-fi";
 import frenchSource from "./i18n.ts?raw";
 import { dictionaryKeys } from "./i18n-keys";
 import { PENDING_TRANSLATION } from "./i18n-pending";
@@ -12,16 +13,16 @@ import { TRADE_DATA } from "./item/advanced-trade";
 
 const FR = new Set(dictionaryKeys(frenchSource, "FR"));
 const PENDING = new Set(PENDING_TRANSLATION);
-const missing = (texts: Iterable<string>) => [...new Set(texts)].filter((text) => !PENDING.has(text) && (!FR.has(text) || !(text in ES) || !(text in RU) || !(text in KO) || !(text in ZH_HANT)));
+const missing = (texts: Iterable<string>) => [...new Set(texts)].filter((text) => !PENDING.has(text) && (!FR.has(text) || !(text in ES) || !(text in RU) || !(text in KO) || !(text in ZH_HANT) || !(text in FI)));
 
 it("beta English-only texts are listed once and have no translation yet", () => {
   expect(PENDING.size).toBe(PENDING_TRANSLATION.length);
-  expect(PENDING_TRANSLATION.filter((text) => FR.has(text) || text in ES || text in RU || text in KO || text in ZH_HANT)).toEqual([]);
+  expect(PENDING_TRANSLATION.filter((text) => FR.has(text) || text in ES || text in RU || text in KO || text in ZH_HANT || text in FI)).toEqual([]);
 });
 const unescape = (text: string) => text.replace(/\\(.)/g, "$1");
 
 
-it.each([["Spanish", ES], ["Russian", RU], ["Korean", KO], ["Chinese", ZH_HANT]] as const)("French and %s translate the same texts", (_, texts) => {
+it.each([["Spanish", ES], ["Russian", RU], ["Korean", KO], ["Chinese", ZH_HANT], ["Finnish", FI]] as const)("French and %s translate the same texts", (_, texts) => {
   expect([...FR].filter((k) => !(k in texts))).toEqual([]);
   expect(Object.keys(texts).filter((k) => !FR.has(k))).toEqual([]);
 });
@@ -90,7 +91,7 @@ it("every error of the item copy, the screen read and the prices has a version i
   const found = Object.values(rust).flatMap((source) =>
     [...source.split("#[cfg(test)]")[0]!.matchAll(/(?:Err\((?:format!\()?|const [A-Z_]+: &str = |format!\(|map_err\(\|\w\| (?:format!\()?)"((?:\\.|[^"])+)"/g)].map((m) => unescape(m[1]!)));
   const bare = (text: string) => text.replace(/\{\w*\}/g, "{}");
-  const known = [...FR].filter((k) => k in ES && k in RU && k in KO && k in ZH_HANT).map(bare);
+  const known = [...FR].filter((k) => k in ES && k in RU && k in KO && k in ZH_HANT && k in FI).map(bare);
   // The first ones say more than the rest: "the trade site answered 400: message" is read as "the trade site answered {status}".
   const errors = found.map(bare).filter((text) => /couldn't|can't|failed|copied|runs as|Nothing to|answered/i.test(text) && !/^(Mod check|\[)/.test(text));
   expect(errors.length).toBeGreaterThan(9);
@@ -111,7 +112,7 @@ it("every message Wealth and Send /played can show has a version in each languag
   const shown = texts.filter((text) => !internal.includes(text));
   // Whole, or sentence by sentence, as t() does; a value's name doesn't matter.
   const bare = (text: string) => text.replace(/\$?\{\w*\}/g, "{}");
-  const known = new Set([...FR].filter((k) => k in ES && k in RU && k in KO && k in ZH_HANT).concat([...PENDING]).map(bare));
+  const known = new Set([...FR].filter((k) => k in ES && k in RU && k in KO && k in ZH_HANT && k in FI).concat([...PENDING]).map(bare));
   const inSentence = "/played wasn't sent: {}.";
   const found = (text: string) => known.has(bare(text)) || known.has(inSentence.replace("{}", bare(text))) || text.split(/(?<=[.!?])\s+/).every((s) => known.has(bare(s)));
   expect(shown.filter((text) => !found(text))).toEqual([]);
@@ -120,7 +121,7 @@ it("every message Wealth and Send /played can show has a version in each languag
 it("no text is written straight in a template, without t()", () => {
   const files = import.meta.glob(["./**/*.vue"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   // Names, formats and languages, the same everywhere; the fixed names of currencies in a list.
-  const same = /^(LazyPoe2|Reddit|English|Français|Español|Русский|한국어|繁體中文|· ilvl|· div|OCR ON|POESESSID|Name#1234|XXXX-XXXX-XXXX-XXXX)$/;
+  const same = /^(LazyPoe2|Reddit|English|Français|Español|Русский|한국어|繁體中文|Suomi|· ilvl|· div|OCR ON|POESESSID|Name#1234|XXXX-XXXX-XXXX-XXXX)$/;
   const found: string[] = [];
   for (const [file, source] of Object.entries(files)) {
     const template = source.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->|<option>[^<]*<\/option>/g, "").replace(/\{\{[\s\S]*?\}\}/g, "");

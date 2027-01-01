@@ -8,6 +8,7 @@ export interface Text {
   ru?: string;
   ko?: string;
   "zh-Hant"?: string;
+  fi?: string;
 }
 
 export interface ReleaseNotes {

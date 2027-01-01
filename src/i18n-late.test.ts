@@ -19,7 +19,7 @@ it.each(["en", "fr", "es"] as const)("%s is there at once", async (code) => {
   expect([i18n.language.value, page.documentElement.lang]).toEqual([code, code]);
 });
 
-it.each([["ru", "Настройки"], ["ko", "옵션"], ["zh-Hant", "選項"]] as const)("%s: the language before it stays until its texts are there", async (code, options) => {
+it.each([["ru", "Настройки"], ["ko", "옵션"], ["zh-Hant", "選項"], ["fi", "Asetukset"]] as const)("%s: the language before it stays until its texts are there", async (code, options) => {
   const i18n = await import("./i18n");
   void i18n.applyLanguage("fr");
   const chosen = i18n.applyLanguage(code);
@@ -28,7 +28,7 @@ it.each([["ru", "Настройки"], ["ko", "옵션"], ["zh-Hant", "選項"]] 
   expect([i18n.language.value, i18n.t("Options"), saved.get(KEY)]).toEqual([code, options, code]);
 });
 
-it.each(["ru", "ko", "zh-Hant"] as const)("starts in %s, before the first render, without asking the settings", async (code) => {
+it.each(["ru", "ko", "zh-Hant", "fi"] as const)("starts in %s, before the first render, without asking the settings", async (code) => {
   saved.set(KEY, code);
   const i18n = await import("./i18n");
   const settings = vi.fn(async () => "en" as const);

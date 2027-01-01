@@ -4,4 +4,5 @@ import { loadDictionary } from "./i18n";
 import { loadLanguage, type LateLanguage } from "./item/local-data";
 
 const LATE: LateLanguage[] = ["ru", "ko", "zh-Hant"];
+await loadDictionary("fi");
 await Promise.all(LATE.flatMap((language) => [loadDictionary(language), loadLanguage(language)]));

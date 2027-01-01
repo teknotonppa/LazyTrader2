@@ -10,8 +10,8 @@ import { activeProfile, mapModTexts, markCount, markOf, withMark, withProfile, t
 import { marksOf, STAT_ICONS, statColors, STATS, statName, withoutStats, withStat, withStats, type StatMark, type WaystoneStat } from "../item/waystone-stats";
 import StatLimits from "./StatLimits.vue";
 import { remembered } from "../options-place";
-import { language, t } from "../i18n";
-import { modText } from "../i18n-game";
+import { t } from "../i18n";
+import { gameLanguage, modText } from "../i18n-game";
 
 const settings = ref<Settings | null>(null);
 const search = remembered("maps.search", "");
@@ -114,8 +114,8 @@ onUnmounted(() => unlisten?.());
           <span class="head"></span>
           <span v-for="c in COLUMNS" :key="c.mark" class="head" :style="{ color: colours[c.mark] }">{{ STAT_ICONS[c.mark] }} {{ t(c.title) }}</span>
           <template v-for="s in STATS" :key="s.key">
-            <span class="label">{{ statName(s.key, language) }}</span>
-            <StatLimits :name="statName(s.key, language)" :marks="marksOf(profile, s.key)" :percent="s.percent" @change="setStat(s.key, $event)" />
+            <span class="label">{{ statName(s.key, gameLanguage) }}</span>
+            <StatLimits :name="statName(s.key, gameLanguage)" :marks="marksOf(profile, s.key)" :percent="s.percent" @change="setStat(s.key, $event)" />
           </template>
         </div>
         <p class="help">{{ t("These limits are the active profile's. Good and best: empty or 0, never. Dangerous and brick: an empty box has no limit, both empty is never. When several fit: brick, then dangerous, best, good. The limits set at first are only a starting point: adjust them to your maps.") }}</p>

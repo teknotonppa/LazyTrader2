@@ -11,7 +11,7 @@ import { PENDING_TRANSLATION } from "./i18n-pending";
 const PENDING = new Set(PENDING_TRANSLATION);
 
 /** Each language of the interface, by its own name, in the order of the language menu. */
-export const LANGUAGES = { en: "English", fr: "Français", es: "Español", ru: "Русский", ko: "한국어", "zh-Hant": "繁體中文" } as const;
+export const LANGUAGES = { en: "English", fr: "Français", es: "Español", ru: "Русский", ko: "한국어", "zh-Hant": "繁體中文", fi: "Suomi" } as const;
 export type Language = keyof typeof LANGUAGES;
 export type LanguageSetting = "auto" | Language;
 /** Translated by AI, in languages the developer doesn't speak: marked Beta where they are chosen (BetaLanguageNote.vue). */
@@ -33,6 +33,8 @@ const LATE: Partial<Record<Language, () => Promise<Texts>>> = {
   ru: async () => (await import("./i18n-ru")).RU,
   ko: async () => (await import("./i18n-ko")).KO,
   "zh-Hant": async () => (await import("./i18n-zh-Hant")).ZH_HANT,
+  // LazyTrader 2. The game has no Finnish: its modifiers, items and terms stay in English (not in game-words.ts).
+  fi: async () => (await import("./i18n-fi")).FI,
 };
 /** Undefined when the dictionary is already there. */
 export function loadDictionary(code: Language): Promise<void> | undefined {
@@ -121,9 +123,41 @@ const FR: Record<string, string> = {
   "Minimal": "Minimal",
   "Amethyst and gold": "Améthyste et or",
   "Stained glass": "Vitrail",
+  "Wraeclast": "Wraeclast",
+  "Wraeclast, night blue": "Wraeclast, bleu nuit",
+  "{n} of {total} searched": "{n} sur {total} recherchés",
+  "Required": "Obligatoire",
+  "1 active filter": "1 filtre actif",
+  "{n} active filters": "{n} filtres actifs",
+  "Properties": "Propriétés",
+  "Others": "Autres",
+  "Cheapest": "Moins chère",
+  "Median": "Médiane",
+  "Average": "Moyenne",
+  "Matches": "Résultats",
+  "{n} of {total} loaded": "{n} sur {total} chargées",
+  "What the {n} listings loaded ask, by poe.ninja currency values. Left out: your own, those marked ? and a seller's dearer ones.": "Ce que demandent les {n} annonces chargées, selon les valeurs des monnaies de poe.ninja. Sans les vôtres, celles marquées ? et les plus chères d'un même vendeur.",
+  "Newest": "Plus récentes",
+  "Online": "En ligne",
+  "Offline": "Hors ligne",
+  "Travel to Hideout": "Aller au repaire",
+  "Currencies": "Devises",
+  "Show all": "Tout afficher",
+  "Show only usable": "Seulement les utilisables",
+  "Searched: at least {n} of {total} modifiers": "Cherché : au moins {n} modificateurs sur {total}",
+  "Few results: searched again for at least {n} of these {total} modifiers: {names}.": "Peu de résultats : cherché à nouveau avec au moins {n} de ces {total} modificateurs : {names}.",
+  "at least {n} of {total} modifiers": "au moins {n} modificateurs sur {total}",
+  "Show {n} listings": "Afficher {n} annonces",
+  "Show 1 listing": "Afficher 1 annonce",
+  "Hide the listings": "Masquer les annonces",
+  "Searched without 1 filter": "Cherché sans 1 filtre",
+  "Searched without {n} filters": "Cherché sans {n} filtres",
+  "Good": "Bon",
+  "Fair": "Correct",
+  "Too low": "Trop bas",
   "Stained slate": "Vitrail et ardoise",
   "Slate and gold": "Ardoise et or",
-  "Choose Stained slate (default: coloured glass on dark stone), Stained glass, Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, or Minimal in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.": "Choisissez Vitrail et ardoise (par défaut : des verres colorés sur une pierre sombre), Vitrail, Ardoise et or (sobre : pierre sombre, fins liserés or), Améthyste et or, ou Minimal dans Options > Langue et fenêtre. Le thème est gardé pour toutes les fenêtres ; le style des notes à l'écran et les couleurs que vous avez choisies sont conservés.",
+  "Choose Stained slate (default: coloured glass on dark stone), Stained glass, Slate and gold (sober: dark stone, thin gold lines), Amethyst and gold, Minimal, or Wraeclast (the game's dark look in brown or night blue, with a calmer price check) in Options > Language and window. The theme is saved for all windows; screen note styles and the colours you chose are preserved.": "Choisissez Vitrail et ardoise (par défaut : des verres colorés sur une pierre sombre), Vitrail, Ardoise et or (sobre : pierre sombre, fins liserés or), Améthyste et or, Minimal, ou Wraeclast (le style sombre du jeu en brun ou bleu nuit, avec des prix plus faciles à lire) dans Options > Langue et fenêtre. Le thème est gardé pour toutes les fenêtres ; le style des notes à l'écran et les couleurs que vous avez choisies sont conservés.",
   "Choose English, French, Spanish, Russian, Korean or Traditional Chinese in Options > Language and window. An item copied from a game in one of these languages is read whatever the interface language. Spanish, Russian, Korean and Traditional Chinese are in beta: translated by AI, in languages the developer doesn't speak. Mistakes are likely and some names can stay in English: please report them on GitHub or Discord, with the buttons under the language.": "Choisissez anglais, français, espagnol, russe, coréen ou chinois traditionnel dans Options > Langue et fenêtre. Un objet copié depuis un jeu dans l'une de ces langues est lu quelle que soit la langue de l'interface. L'espagnol, le russe, le coréen et le chinois traditionnel sont en bêta : traduits par une IA, dans des langues que le développeur ne parle pas. Des erreurs sont probables et certains noms peuvent rester en anglais : merci de les signaler sur GitHub ou Discord, avec les boutons sous la langue.",
   "Open Notepad from the main window or assign its shortcut in Options → Shortcuts; no key is assigned by default.": "Ouvrez le Bloc-notes depuis la fenêtre principale ou configurez son raccourci dans Options → Raccourcis ; aucune touche par défaut.",
   "Copy puts the exact saved text on the clipboard. You can prepare regex rules with poe.re; Notepad never runs regex automatically or sends text to the game.": "Copier place le texte sauvegardé exact dans le presse-papiers. Vous pouvez préparer des règles regex avec poe.re ; le Bloc-notes ne les exécute jamais automatiquement et ne transmet aucun texte au jeu.",
@@ -340,7 +374,7 @@ const FR: Record<string, string> = {
   "Open the setting": "Ouvrir le réglage",
   "Coins (Prospero's Coin)": "Pièces (Pièce de Prospero)",
   "Total: {price}": "Total : {price}",
-  "poe.ninja has no price for named Skill and Support gems. Level 20 gems of a reward list are searched on the trade site after you press the key, 6 at most each time; press it again for the others. A price is kept for an hour.": "poe.ninja n'a pas de prix pour les gemmes nommées. Les gemmes de niveau 20 d'une liste de récompenses sont cherchées sur le site d'échange après l'appui sur la touche, 6 au plus à chaque fois ; appuyez de nouveau pour les autres. Un prix est gardé une heure.",
+  "poe.ninja has no price for named Skill and Support gems. In a reward list, \"See the price\" searches one of them on the trade site and \"Search all\" every one, about 3 in 10 seconds. A price is kept for an hour, a low one for a day.": "poe.ninja n'a pas de prix pour les gemmes nommées. Dans une liste de récompenses, « Voir le prix » en cherche une sur le site d'échange et « Tout chercher » les cherche toutes, environ 3 en 10 secondes. Un prix est gardé une heure, un petit prix une journée.",
   "search failed": "échec de la recherche",
   "Highlight the most expensive line": "Mettre en valeur la ligne la plus chère",
   "Background of the prices": "Fond des prix",
@@ -375,6 +409,9 @@ const FR: Record<string, string> = {
   "The first limits are only an estimate, from every possible set of 6 modifiers: change them as you like.": "Les limites de départ sont une simple estimation, tirée de toutes les combinaisons possibles de 6 modificateurs : changez-les comme vous voulez.",
   "Hover one of these stats to see the lowest and the highest it can be on a waystone of that tier with 6 modifiers, and with as many as yours. It is added up from the game's modifiers; revives and monster level have none, so theirs isn't shown.": "Survolez une de ces stats pour voir la valeur la plus basse et la plus haute possibles sur une pierre de ce tier avec 6 modificateurs, et avec autant que la vôtre. C'est l'addition des modificateurs du jeu ; les résurrections et le niveau des monstres n'en ont pas, leurs bornes ne sont donc pas affichées.",
   "See the price": "Voir le prix",
+  "Search all ({n})": "Tout chercher ({n})",
+  "in the queue": "en attente",
+  "≈ asked by sellers": "≈ prix demandé",
   "all levels": "tous niveaux",
   "asked ≈ {price}": "demandé ≈ {price}",
   "from {price}": "à partir de {price}",
@@ -1148,8 +1185,8 @@ const FR: Record<string, string> = {
   Undo: "Annuler",
   "Search again with your ticks as they were": "Chercher à nouveau avec vos cases comme avant",
   "Under 3 results, search again without the least telling filters": "Sous 3 résultats, chercher à nouveau sans les filtres les moins parlants",
-  "Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the worst modifier; never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.":
-    "Seulement la première recherche d'un objet : un implicite, les emplacements libres, les châsses, le niveau d'objet, la même base, la même rareté, puis le pire modificateur ; jamais les totaux, défenses ou DPS. Jusqu'à 2 recherches de plus. Le panneau dit ce qu'il a écarté, avec un bouton pour annuler.",
+  "Only the first search of an item: an implicit, open slots, sockets, item level, same base, same rarity, then the modifiers (three ticked or more: at least three in four of them are enough, then half, two at the fewest; otherwise the worst one is left out); never totals, defences or DPS. Up to 2 more searches. The panel says what it left out, with a button to undo it.":
+    "Seulement la première recherche d'un objet : un implicite, les emplacements libres, les châsses, le niveau d'objet, la même base, la même rareté, puis les modificateurs (trois cochés ou plus : au moins trois sur quatre suffisent, puis la moitié, deux au minimum ; sinon le pire est écarté) ; jamais les totaux, défenses ou DPS. Jusqu'à 2 recherches de plus. Le panneau dit ce qu'il a écarté, avec un bouton pour annuler.",
   "any {kind}": "tout objet de type {kind}",
   "The {n} cheapest listings, by poe.ninja currency values (listings marked ? are left out): to be among them, list at their dearest price or less. Oldest: how long the longest listed of them has been for sale.":
     "Les {n} annonces les moins chères, aux valeurs de poe.ninja (les annonces marquées ? sont écartées) : pour en être, mettez en vente à leur prix le plus haut ou moins. La plus ancienne : depuis quand la plus ancienne d'entre elles est en vente.",
@@ -1651,6 +1688,7 @@ const FR: Record<string, string> = {
   "Windows can't leave LazyPoe2 out of the screen read (Windows 10 2004 or later needed).": "Windows ne peut pas exclure LazyPoe2 de la lecture d'écran (Windows 10 2004 ou plus récent requis).",
   "A Refresh is already running.": "Une actualisation est déjà en cours.",
   "Path of Exile 2 isn't running.": "Path of Exile 2 n'est pas lancé.",
+  "The game window is {height} px high. Make it at least 1080 px high, better 1200 or more, then click Refresh again.": "La fenêtre du jeu fait {height} px de haut. Agrandissez-la à 1080 px au moins, mieux encore 1200 ou plus, puis cliquez de nouveau sur Actualiser.",
   "The game is {height} px high: only heights from 1080 to 2880 are supported.": "Le jeu fait {height} px de haut : seules les hauteurs de 1080 à 2880 sont prises en charge.",
   "The game window can be 1080 to 2880 px high, 4K and ultrawide included. An amount that can't be read for certain, often over bright item art, is shown as unreadable and left out of the total. An empty slot counts as 0; one that isn't recognised for certain is shown as unreadable too.": "La fenêtre du jeu peut faire de 1080 à 2880 px de haut, 4K et ultralarge compris. Une quantité qui ne se lit pas avec certitude, souvent sur une image claire, est affichée comme illisible et laissée hors du total. Un emplacement vide compte pour 0 ; s'il n'est pas reconnu avec certitude, il est aussi affiché comme illisible.",
   "Reading at this size ({size}) is new and still being tested: compare the counts with the game. Unreadable counters are left out of the total, so it can be too low. “Unreadable” (“Unknown” in the list) is not a wrong count.": "La lecture à cette taille ({size}) est nouvelle et encore en test : comparez les quantités avec le jeu. Les compteurs illisibles ne sont pas dans le total, qui peut donc être trop bas. « Illisible » (« Inconnu » dans la liste) n'est pas une quantité fausse.",
@@ -3081,7 +3119,8 @@ const LOCAL_APP: string = import.meta.env.VITE_APP_NAME || "";
 const ABOUT_UPSTREAM = /\{base\}|newest LazyPoe2|LazyPoe2's releases/;
 export function ownName(english: string, text: string, app = LOCAL_APP): string {
   if (!app || app === "LazyPoe2" || ABOUT_UPSTREAM.test(english)) return text;
-  return text.replace(/LazyPoe2/g, app).replace(/on Discord or GitHub/g, "on GitHub").replace(/sur Discord ou GitHub/g, "sur GitHub");
+  return text.replace(/LazyPoe2/g, app).replace(/on Discord or GitHub/g, "on GitHub").replace(/sur Discord ou GitHub/g, "sur GitHub")
+    .replace(/Discordiin tai GitHubiin/g, "GitHubiin").replace(/GitHubissa tai Discordissa/g, "GitHubissa");
 }
 
 /**
@@ -3089,6 +3128,7 @@ export function ownName(english: string, text: string, app = LOCAL_APP): string 
  * Apart from the dictionaries: texts this short would also match parts of the sentences built in code.
  */
 const SHORT: Partial<Record<Language, Record<string, string>>> = {
+  fi: { d: "pv" },
   ru: {
     s: "с", min: "мин", h: "ч", d: "д", div: "бож.", Phys: "физ.", APS: "атак/с", Crit: "крит.", Armour: "броня", Evasion: "уклонение", ES: "энергощит",
     Divine: "бож.", Exalted: "возв.", Chaos: "хаос", Annul: "отмены", Regal: "царей", Alch: "алх.", Aug: "усил.", Transmute: "превр.", Vaal: "ваал",
