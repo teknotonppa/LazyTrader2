@@ -1,8 +1,10 @@
-LazyTrader 2 1.0.7
+LazyTrader 2 1.0.8
 
-- Trial-avaimet (Inscribed Ultimatum, Barya): Alt+V avaa suoraan hintatsekin, joka hakee saman tyyppiset avaimet vähintään samalla area levelillä. Listauksissa näkyy trialien määrä.
-- Hintatsekin numeroruuduissa isommat nuolet. Klikkaus valitsee koko luvun, joten kirjoitettu luku korvaa vanhan, ja Enter tekee haun.
-- Korjattu: overlay sulkeutui joskus, kun numeroruudun jälkeen klikkasi overlayn tyhjää kohtaa. Klikkaus peliin kirjoittamisen aikana vain lopettaa kirjoittamisen.
-- Overlayn alareuna ei enää jää piiloon, kun sisältöä tulee lisää (esim. hidas vastaus kauppasivulta).
-- Selkeämpi esinenäkymä: "Can add" -lista on järjestetty todennäköisyyden mukaan, suurin ensin. Tier-sarakkeessa näkyy paras tier ja valuutan hinta yhtenä lukuna; kaikki tierit ja yksiköt näkyvät hoverissa.
-- Mukana alkuperäisen LazyPoe2:n 0.3.28: lisää craftauksen esikatseluita (mm. catalystit, socketit, augmentit, Flux ja Runeforging), päivitetty pelin data ja korjauksia. Pääikkuna sulkeutuu, kun palaat peliin.
+- Uusi Market-paneeli (pääikkunan Market-nappi): syötä budjetti (Exalted ja kulta) ja paina Refresh, niin se ehdottaa, mitä Currency Exchangesta kannattaa ostaa, montako ja mihin hintaan myydä. Voitot ovat arvioita tuntikeskiarvoista: tarkista myyntihinta aina pelissä ennen ostoa ja aloita pienellä summalla.
+- Hintahaku on rauhallisempi: ylhäällä vain tärkeimmät napit, harvinaiset suodattimet More filters -valikossa. Hinnat aukeavat suodattimien viereen.
+- Hintahaussa uutta: tunnistamattomat uniquet kuvineen, listauksen vertailu omaan esineeseen, listausten järjestäminen modirivillä, Refresh-nappi, Fractured-modien haku, Corrupted/Mirrored-valinnat sekä gemien level, quality ja socketit.
+- Kauppasivun haut tahdistetaan, jotta sivu ei estäisi niitä yhtä helposti. Lyhyt tauko ja odotusaika näkyvät paneelissa.
+- Runeshape-listan gemeille hinta napista (See the price), ja hinta jää muistiin.
+- Pääikkunan nasta muistetaan myös sulkemisen ja uudelleenkäynnistyksen jälkeen.
+- Mukana alkuperäisen LazyPoe2:n versiot 0.3.64:ään asti: uusi oletusteema Stained slate, kevyempi muistin ja prosessorin käyttö, uusia Wealth-välilehtiä ja paljon korjauksia.
+- Päivityksen jälkeen aukeaa kerran asetusikkuna. "Keep these settings" säilyttää omat asetuksesi.
